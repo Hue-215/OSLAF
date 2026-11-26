@@ -5,7 +5,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js" integrity="sha384-XjKyOOlGwcjNTAIQHIpgOno0Hl1YQqzUOEleOLALmuqehneUG+vnGctmUb0ZY0l8" crossorigin="anonymous"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js" integrity="sha384-BSxuMLxX+FCbTdYec3TbXlnMGEEM2QXTFdtDaveen71o+jswm2J36+xFqp8k4VHM" crossorigin="anonymous"></script>
 <style>
-/* 1カラム。モック用の操作欄、ヘッダー、本文、固定フッターの帯を縦に重ね、各帯の内側で本文幅40remに揃える */
+/* 1カラム。モック用の操作欄、ヘッダー、本文、固定フッターの帯を縦に重ね、各帯の内側で本文幅を40remに統一する */
 :root {
   --bg: #FAFAFA;
   --fg: #1F1B1A;
@@ -85,7 +85,7 @@ math { font-family: var(--font-math); font-size: 1.1em; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .inner {
-  max-width: calc(var(--content-width) + 2rem);
+  max-width: calc(var(--content-width) + var(--gutter-left) + var(--gutter-right));
   margin-inline: auto;
   padding-left: var(--gutter-left);
   padding-right: var(--gutter-right);
@@ -103,6 +103,7 @@ math { font-family: var(--font-math); font-size: 1.1em; }
 }
 .mockbar-title { font-family: var(--font-heading); font-weight: var(--weight-heading); }
 .mockbar label { display: flex; align-items: center; gap: var(--space-2); }
+.mockbar-error { color: var(--incorrect); font-weight: var(--weight-heading); }
 .mockbar select {
   background: var(--bg);
   color: var(--fg);
@@ -118,9 +119,11 @@ math { font-family: var(--font-math); font-size: 1.1em; }
   gap: var(--space-2);
   padding-block: var(--space-4);
 }
-.app-header .progress { grid-column: 1 / -1; }.header-text { min-width: 0; }
+.app-header .progress { grid-column: 1 / -1; }
+.header-text { min-width: 0; }
 .back-btn {
   flex: none;
+  overflow: hidden;
   width: 2.75rem; height: 2.75rem; margin-left: calc(-1 * var(--space-2));
   display: inline-grid; place-items: center;
   border: none; border-radius: var(--radius);
@@ -210,7 +213,8 @@ main.inner {
   font-variant-numeric: tabular-nums; text-align: center; color: var(--accent);
 }
 .order-handle {
-  width: 2.75rem; height: 2.75rem;
+  width: 2.75rem;
+  overflow: hidden; height: 2.75rem;
   display: inline-grid; place-items: center;
   border: none; border-radius: var(--radius);
   background: transparent; color: var(--fg-muted);
@@ -310,7 +314,9 @@ main.inner {
     <span class="mockbar-title" id="mock-title"></span>
     <label><span id="plan-label"></span><select id="plan-select"></select></label>
     <label><span id="page-label"></span><select id="page-select"></select></label>
-    <label><span id="theme-label"></span><select id="theme-select"></select></label>  </div>
+    <label><span id="theme-label"></span><select id="theme-select"></select></label>
+    <span class="mockbar-error" id="load-error" role="alert" hidden></span>
+  </div>
 </div>
 
 <header class="app-header">
@@ -347,7 +353,9 @@ main.inner {
     "page": "ページ",
     "theme": "テーマ",
     "plans": { "A": "A：再回答なし", "B": "B：正解するまで再回答", "C": "C：1回だけ再回答" },
-    "themes": { "auto": "自動", "light": "ライト", "dark": "ダーク" },    "complete": "完了画面",
+    "themes": { "auto": "自動", "light": "ライト", "dark": "ダーク" },
+    "loadError": "読み込みに失敗：{names}",
+    "complete": "完了画面",
     "kinds": {
       "explain": "説明",
       "choice-single": "選択（単一）",
@@ -520,7 +528,7 @@ main.inner {
     if (typeof katex === 'undefined') return `<code>${esc(src)}</code>`;
     return katex.renderToString(src, { output: 'mathml', displayMode: display, throwOnError: false });
   };
-  // $...$ を数式、$$...$$ を独立した数式として描画する
+  // $...$ を行内の数式、$$...$$ を別行立ての数式として描画する。数式の中に $ は使えない
   const rich = (s) => {
     let out = '';
     let last = 0;
@@ -536,7 +544,8 @@ main.inner {
 
   const pages = LESSON.pages;
   const questionCount = pages.filter((p) => p.type !== 'explain').length;
-  const state = { plan: 'A', page: 0, complete: false, pages: [] };
+  // 案の初期値は、採用した案（1回だけ再回答）
+  const state = { plan: 'C', page: 0, complete: false, pages: [] };
 
   function newPageState(p) {
     if (p.type === 'explain') return {};
@@ -559,7 +568,7 @@ main.inner {
     return s.pairs.every((r, i) => r === p.answer[i]);
   }
 
-  // 組み合わせの操作（仕様書の操作の表に対応）
+  // 組み合わせの操作（docs/lesson-screen.md の組み合わせの操作の表に対応）
   function matchClick(s, side, idx) {
     const partner = (sd, i) => (sd === 'L' ? s.pairs[i] : s.pairs.indexOf(i));
     const unpair = (sd, i) => {
@@ -787,7 +796,7 @@ main.inner {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }
 
-  // ユニット一覧は対象外のため、モックではページ1に戻る
+  // ユニット一覧は対象外のため、モックでは回答をリセットしてページ1に戻る（完了画面の「閉じる」も同じ）
   const backBtn = document.getElementById('back-btn');
   backBtn.setAttribute('aria-label', UI.back);
   backBtn.title = UI.back;
@@ -834,7 +843,7 @@ main.inner {
     }
   });
 
-  // 並び替えのつまみにフォーカスした状態で、↑↓キーで1つずつ移動する
+  // ドラッグできない利用者向けに、ドラッグハンドルの↑↓キーで1つずつ移動する
   main.addEventListener('keydown', (e) => {
     const handle = e.target.closest('.order-handle');
     if (!handle || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
@@ -867,19 +876,33 @@ main.inner {
     const current = document.documentElement.dataset.theme;
     themeSelect.value = current === 'light' || current === 'dark' ? current : 'auto';
 
-    // 案を切り替えたときは、すべての回答をリセットする
+    // 案ごとに再回答の回数の扱いが異なるため、案を切り替えたときはすべての回答をリセットする
     planSelect.addEventListener('change', () => { state.plan = planSelect.value; resetAll(); render(); });
     pageSelect.addEventListener('change', () => goTo(Number(pageSelect.value)));
     themeSelect.addEventListener('change', () => {
       if (themeSelect.value === 'auto') delete document.documentElement.dataset.theme;
       else document.documentElement.dataset.theme = themeSelect.value;
-    });  }
+    });
+  }
   function syncMockbar() {
     planSelect.value = state.plan;
     pageSelect.value = String(state.complete ? pages.length : state.page);
   }
 
+  // 外部ライブラリを読み込めなかった場合は、操作欄に表示する
+  function reportLoadErrors() {
+    const missing = [];
+    if (typeof katex === 'undefined') missing.push('KaTeX');
+    if (typeof Sortable === 'undefined') missing.push('SortableJS');
+    if (missing.length === 0) return;
+    const el = document.getElementById('load-error');
+    el.textContent = fmt(UI.mock.loadError, { names: missing.join('、') });
+    el.hidden = false;
+    console.error(`Failed to load: ${missing.join(', ')}`);
+  }
+
   setupMockbar();
+  reportLoadErrors();
   resetAll();
   render();
 })();

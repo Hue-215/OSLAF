@@ -33,7 +33,7 @@ OSLAF（Open-source learning application framework、仮称）の技術選定。
 | ライセンス | MIT | 配布物に含まれるnpm依存はMIT・BSD・Apache-2.0・ISC・パブリックドメインに限定し、license-checkerで確認（JSXGraphはMITを選択）。ビルド専用ツールは対象外。生成物に埋め込むフォントのライセンスは別途確認 |
 | フレームワーク | Astro + @astrojs/node（standalone） | 教材ページは静的生成。ユーザーの状態を扱うページのみ`prerender = false` |
 | UI | React | 出題画面などをislandとして配置 |
-| アイコン | Material Symbols（Outlined） | Apache-2.0。本文のフォント（Noto Sans JP）と線の太さを揃える。画面の仕様は[出題画面と学習フロー](lesson-screen.md) |
+| アイコン | Material Symbols（Outlined） | Apache-2.0。可変ウェイトのため、本文のフォント（Noto Sans JP）に線の太さを合わせられる。使い方は[出題画面と学習フロー](lesson-screen.md) |
 | サーバーとの通信 | Astro Actions | |
 | ORM | Drizzle | SQLite・PostgreSQL・D1に対応 |
 | DB | SQLite | ローカルで使用。公開時に再選定。認証の導入前から進捗をユーザーIDに紐付けて保存 |
@@ -54,3 +54,4 @@ OSLAF（Open-source learning application framework、仮称）の技術選定。
 - フレームワークとコンテンツのリポジトリ構成と、コンテンツの取り込み方法
 - 複数ユーザー対応の要件と、ユーザーIDの列以外のデータモデル。進捗保存の実装前に決定する
 - 教材コンテンツのライセンス
+- 並び替えのドラッグ操作の実装方法（モックではSortableJSを使用）
