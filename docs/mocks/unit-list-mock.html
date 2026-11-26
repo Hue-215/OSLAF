@@ -1,0 +1,720 @@
+<title>ユニット一覧モック</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=arrow_back,check,check_circle,chevron_right&display=block">
+<style>
+/* 1カラム。モック用の操作欄、ヘッダー、本文の帯を縦に重ねる。ユニット一覧は本文幅40rem、マップは画面幅いっぱいまで使い、収まらない分は図の領域を横にスクロールする */
+:root {
+  --bg: #FAFAFA;
+  --fg: #1F1B1A;
+  --fg-muted: #6E6461;
+  --fg-faint: #E4DEDB;
+  --accent: #8D3A1F;
+  --correct: #1E7A4C;
+  --incorrect: #B4234F;
+
+  --font-heading: "Noto Sans JP", "Hiragino Sans", "Yu Gothic UI", system-ui, sans-serif;
+  --font-body: "Noto Sans JP", "Hiragino Sans", "Yu Gothic UI", system-ui, sans-serif;
+  --weight-heading: 700;
+  --weight-body: 400;
+  --icon-weight: 400;
+
+  --size-xs: 0.8125rem;
+  --size-sm: 0.875rem;
+  --size-md: 1rem;
+  --size-lg: 1.125rem;
+  --size-xl: 1.375rem;
+  --line-body: 1.75;
+  --line-tight: 1.4;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+
+  --radius: 0.5rem;
+  --border: 1px;
+  --border-strong: 2px;
+  --content-width: 40rem;
+  --gutter-left: max(16px, env(safe-area-inset-left, 0px));
+  --gutter-right: max(16px, env(safe-area-inset-right, 0px));
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #000000; --fg: #EDE7E4; --fg-muted: #A0938E; --fg-faint: #2A2422;
+    --accent: #D9805F; --correct: #5CC48E; --incorrect: #F0789A;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #000000; --fg: #EDE7E4; --fg-muted: #A0938E; --fg-faint: #2A2422;
+  --accent: #D9805F; --correct: #5CC48E; --incorrect: #F0789A;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-weight: var(--weight-body);
+  font-size: var(--size-md);
+  line-height: var(--line-body);
+  margin: 0;
+}
+button, select { font: inherit; color: inherit; }
+a { color: inherit; }
+:focus-visible { outline: var(--border-strong) solid var(--accent); outline-offset: 2px; }
+.icon {
+  font-family: "Material Symbols Outlined";
+  font-weight: normal; font-style: normal;
+  font-size: 1.25em; line-height: 1;
+  letter-spacing: normal; text-transform: none; white-space: nowrap;
+  display: inline-block; vertical-align: middle; overflow: hidden;
+  width: 1em; height: 1em;
+  font-feature-settings: "liga";
+  font-variation-settings: "wght" var(--icon-weight), "opsz" 24, "FILL" 0, "GRAD" 0;
+  user-select: none;
+}
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.inner {
+  max-width: calc(var(--content-width) + var(--gutter-left) + var(--gutter-right));
+  margin-inline: auto;
+  padding-left: var(--gutter-left);
+  padding-right: var(--gutter-right);
+}
+.is-wide main.inner { max-width: none; }
+
+/* モック用の操作欄 */
+.mockbar { border-bottom: var(--border) solid var(--fg-faint); }
+.mockbar .inner {
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding-block: var(--space-2);
+  font-size: var(--size-xs); line-height: var(--line-tight); color: var(--fg-muted);
+}
+.mockbar-title { font-family: var(--font-heading); font-weight: var(--weight-heading); }
+.mockbar label { display: flex; align-items: center; gap: var(--space-2); }
+.mockbar select {
+  background: var(--bg); color: var(--fg);
+  border: var(--border) solid var(--fg-faint); border-radius: var(--radius);
+  padding: var(--space-1) var(--space-2); font-size: var(--size-xs);
+}
+
+/* ヘッダー */
+.app-header .inner {
+  display: flex; align-items: center; gap: var(--space-2);
+  padding-block: var(--space-4) var(--space-2);
+}
+.header-btn {
+  flex: none;
+  width: 2.75rem; height: 2.75rem; margin-left: calc(-1 * var(--space-2));
+  display: inline-grid; place-items: center;
+  border: none; border-radius: var(--radius);
+  background: transparent; color: var(--fg); cursor: pointer;
+}
+.header-btn:hover { background: var(--fg-faint); }
+.header-text { min-width: 0; }
+.screen-label { margin: 0; font-size: var(--size-xs); line-height: var(--line-tight); color: var(--fg-muted); }
+.screen-title {
+  margin: 0; font-family: var(--font-heading); font-weight: var(--weight-heading);
+  font-size: var(--size-xl); line-height: var(--line-tight);
+}
+
+main.inner { display: grid; gap: var(--space-4); padding-block: var(--space-2) var(--space-8); }
+
+/* ユニット一覧：未完了の前提と完了数 */
+.unit-prereq { margin: 0; font-size: var(--size-xs); line-height: var(--line-tight); color: var(--fg-muted); }
+.unit-progress {
+  display: inline-flex; align-items: center; gap: var(--space-1);
+  font-size: var(--size-sm); color: var(--fg-muted); font-variant-numeric: tabular-nums;
+}
+.unit-progress .icon { color: var(--accent); }
+
+/* マップ */
+.map-scroll { overflow-x: auto; overflow-y: hidden; padding: 0 4px var(--space-2); }
+.map { position: relative; margin-inline: auto; }
+.map svg { position: absolute; inset: 0; overflow: visible; }
+.edge { fill: none; stroke: var(--fg-muted); stroke-width: 1.5; stroke-linejoin: round; }
+.edge.is-hl { stroke: var(--accent); stroke-width: 2.5; }
+.arrow { fill: var(--fg-muted); }
+.arrow-hl { fill: var(--accent); }
+.col-head {
+  position: absolute; top: 0;
+  display: grid; place-items: center;
+  font-family: var(--font-heading); font-weight: var(--weight-heading); font-size: var(--size-sm);
+  color: var(--fg-muted); line-height: var(--line-tight);
+  border-bottom: var(--border) solid var(--fg-faint);
+}
+.col-head.is-current { color: var(--accent); border-bottom: var(--border-strong) solid var(--accent); }
+.node {
+  position: absolute;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+  border: var(--border-strong) solid var(--fg-faint); border-radius: var(--radius);
+  background: var(--bg); text-align: left; cursor: pointer;
+  line-height: var(--line-tight);
+}
+.node:hover { border-color: var(--fg-muted); }
+.node.is-hl { border-color: var(--accent); }
+.node.is-current { border-color: var(--accent); background: var(--accent); color: var(--bg); }
+.node.is-current .node-state, .node.is-current .node-state .icon { color: var(--bg); }
+.node-name { font-family: var(--font-heading); font-weight: var(--weight-heading); font-size: var(--size-sm); overflow-wrap: anywhere; }
+.node-state { font-size: var(--size-xs); color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+.node-state .icon { color: var(--accent); }
+
+/* ユニットごとの見出しと進捗バー */
+.unit-secs { display: grid; gap: var(--space-8); }
+.unit-sec { display: grid; gap: var(--space-3); scroll-margin-block: var(--space-8); }
+.unit-sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+.unit-sec-title { margin: 0; font-family: var(--font-heading); font-weight: var(--weight-heading); font-size: var(--size-lg); line-height: var(--line-tight); }
+.unit-sec.is-current .unit-sec-title { color: var(--accent); }
+.bar { height: 0.375rem; border-radius: 999px; background: var(--fg-faint); overflow: hidden; }
+.bar-fill { height: 100%; background: var(--accent); }
+
+/* レッスンの行。チェックの欄は未完了でも幅を取り、レッスン名の左端を揃える */
+.lesson-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.lesson-row {
+  display: grid; grid-template-columns: 1.5rem minmax(0, 1fr) auto; align-items: center;
+  gap: var(--space-3);
+  min-height: 3.75rem;
+  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-3);
+  border: var(--border) solid var(--fg-faint); border-radius: var(--radius);
+  text-decoration: none; line-height: var(--line-tight);
+}
+.lesson-row:hover { background: var(--fg-faint); }
+.lesson-row.is-next { border: var(--border-strong) solid var(--accent); }
+.lesson-check { display: inline-grid; place-items: center; color: var(--accent); }
+.lesson-check .icon { --icon-weight: 600; font-size: 1.5rem; }
+/* 右端の「問題n問 >」。次のレッスンだけ背景をアクセントで塗る。位置が揃うよう、塗らない行も同じ余白を取る */
+.lesson-end {
+  display: inline-flex; align-items: center; gap: var(--space-1);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  font-size: var(--size-sm); color: var(--fg-muted); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.lesson-row.is-next .lesson-end { background: var(--accent); color: var(--bg); }
+.lesson-name { min-width: 0; font-family: var(--font-heading); font-weight: var(--weight-heading); font-size: var(--size-md); }
+
+</style>
+
+<div class="mockbar">
+  <div class="inner">
+    <span class="mockbar-title" id="mock-title"></span>
+    <label><span id="theme-label"></span><select id="theme-select"></select></label>
+    <label><span id="progress-label"></span><select id="progress-select"></select></label>
+  </div>
+</div>
+
+<header class="app-header">
+  <div class="inner" id="header"></div>
+</header>
+
+<main class="inner" id="main"></main>
+
+<script type="application/json" id="ui-text">
+{
+  "listLabel": "ユニット一覧",
+  "mapLabel": "マップ",
+  "mapTitle": "全科目",
+  "openMap": "マップに戻る",
+  "backToList": "ユニット一覧に戻る",
+  "progress": "{done} / {total}",
+  "completed": "完了",
+  "lessonDone": "完了したレッスン",
+  "prereq": "未完了の前提：{list}",
+  "prereqItem": "{unit}（{subject}）",
+  "listSep": "、",
+  "lessonMeta": "問題{q}問",
+  "mock": {
+    "title": "モック用の操作",
+    "theme": "テーマ",
+    "themes": { "auto": "自動", "light": "ライト", "dark": "ダーク" },
+    "progress": "進捗",
+    "progresses": { "sample": "サンプル", "none": "すべて未着手" }
+  }
+}
+</script>
+
+<script type="application/json" id="curriculum">
+{
+  "lessonUrl": "https://claude.ai/artifact/CVN6mT12K63zgViQm4BNq5",
+  "subjects": [
+    {
+      "id": "math",
+      "name": "数学基礎",
+      "units": [
+        {
+          "id": "trig",
+          "name": "三角関数",
+          "prereqs": [],
+          "lessons": [
+            "三角比",
+            "単位円と弧度法",
+            "三角関数のグラフ",
+            "加法定理"
+          ]
+        },
+        {
+          "id": "vec",
+          "name": "ベクトル",
+          "prereqs": [
+            "trig"
+          ],
+          "lessons": [
+            "ベクトルの表し方",
+            "合成と分解",
+            "成分表示",
+            "内積"
+          ]
+        },
+        {
+          "id": "calc",
+          "name": "微積分",
+          "prereqs": [
+            "vec"
+          ],
+          "lessons": [
+            "極限",
+            "微分",
+            "積分",
+            "微分方程式の基礎"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "phys",
+      "name": "物理基礎",
+      "units": [
+        {
+          "id": "si",
+          "name": "SI単位系",
+          "prereqs": [],
+          "lessons": [
+            "基本単位",
+            "組立単位",
+            "接頭語と単位換算"
+          ]
+        },
+        {
+          "id": "mech",
+          "name": "力学",
+          "prereqs": [
+            "si",
+            "vec"
+          ],
+          "lessons": [
+            "力の表し方",
+            "力のつり合い",
+            "力のモーメント",
+            "剛体のつり合い"
+          ]
+        },
+        {
+          "id": "dim",
+          "name": "次元解析",
+          "prereqs": [
+            "mech"
+          ],
+          "lessons": [
+            "次元の表し方",
+            "次元の整合性"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mat",
+      "name": "材料力学",
+      "units": [
+        {
+          "id": "stress",
+          "name": "応力とひずみ",
+          "prereqs": [
+            "mech"
+          ],
+          "lessons": [
+            "垂直応力",
+            "ひずみとフックの法則",
+            "応力ひずみ線図"
+          ]
+        },
+        {
+          "id": "react",
+          "name": "はりの反力",
+          "prereqs": [
+            "stress"
+          ],
+          "lessons": [
+            "支持の種類",
+            "単純支持はりの反力",
+            "片持ちはりの反力"
+          ]
+        },
+        {
+          "id": "bmd",
+          "name": "せん断力と曲げモーメント",
+          "prereqs": [
+            "react",
+            "calc"
+          ],
+          "lessons": [
+            "せん断力と曲げモーメントの定義",
+            "片持ちはりの曲げモーメント",
+            "単純支持はりの曲げモーメント",
+            "分布荷重"
+          ]
+        },
+        {
+          "id": "defl",
+          "name": "はりのたわみ",
+          "prereqs": [
+            "bmd",
+            "calc"
+          ],
+          "lessons": [
+            "たわみの微分方程式",
+            "片持ちはりのたわみ"
+          ]
+        }
+      ]
+    }
+  ],
+  "sampleProgress": {
+    "trig": 4,
+    "vec": 4,
+    "calc": 2,
+    "si": 3,
+    "mech": 4,
+    "stress": 3,
+    "react": 3,
+    "bmd": 1
+  }
+}
+</script>
+
+<script>
+(() => {
+  const UI = JSON.parse(document.getElementById('ui-text').textContent);
+  const DATA = JSON.parse(document.getElementById('curriculum').textContent);
+
+  const fmt = (s, vars) => s.replace(/\{(\w+)\}/g, (_, k) => vars[k]);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const icon = (name) => `<span class="icon" aria-hidden="true">${name}</span>`;
+
+  // ユニットをidで参照できるようにし、科目の列番号と科目内の順番を付ける
+  const units = new Map();
+  DATA.subjects.forEach((subject, col) => {
+    subject.units.forEach((u, i) => units.set(u.id, { ...u, subject, col, index: i }));
+  });
+
+  const state = { screen: 'list', subject: DATA.subjects[0].id, picked: null, hover: null, focus: null, progress: 'sample' };
+
+  const doneCount = (u) => (state.progress === 'sample' ? (DATA.sampleProgress[u.id] || 0) : 0);
+  const status = (u) => {
+    const d = doneCount(u);
+    if (d === 0) return 'none';
+    return d >= u.lessons.length ? 'done' : 'doing';
+  };
+  const prereqText = (u) => {
+    const list = u.prereqs.map((id) => units.get(id)).filter((p) => status(p) !== 'done');
+    if (list.length === 0) return '';
+    return fmt(UI.prereq, { list: list.map((p) => fmt(UI.prereqItem, { unit: p.name, subject: p.subject.name })).join(UI.listSep) });
+  };
+  const progressText = (u) => fmt(UI.progress, { done: doneCount(u), total: u.lessons.length });
+  const completedIcon = () => `${icon('check_circle')}<span class="sr-only">${UI.completed}</span>`;
+
+  // ---- ユニット一覧 ----
+  // 次のレッスン：学習中のユニットと、科目内で最初の未完了のユニットそれぞれで、最初の未完了のレッスン
+  function nextLessonIndex(u, subject) {
+    const firstUndone = subject.units.find((x) => status(x) !== 'done');
+    return status(u) === 'doing' || firstUndone?.id === u.id ? doneCount(u) : -1;
+  }
+
+  function lessonState(u, i, next) {
+    if (i < doneCount(u)) return 'is-done';
+    return i === next ? 'is-next' : '';
+  }
+
+  function renderList() {
+    const subject = DATA.subjects.find((s) => s.id === state.subject);
+    const secs = subject.units.map((raw) => {
+      const u = units.get(raw.id);
+      const prereq = prereqText(u);
+      const ratio = (doneCount(u) / u.lessons.length) * 100;
+      return `<section class="unit-sec${u.id === state.picked ? ' is-current' : ''}" id="unit-${u.id}">
+        <div class="unit-sec-head">
+          <h2 class="unit-sec-title">${esc(u.name)}</h2>
+          <span class="unit-progress">${status(u) === 'done' ? completedIcon() : ''}${progressText(u)}</span>
+        </div>
+        <div class="bar"><div class="bar-fill" style="width:${ratio}%"></div></div>
+        ${prereq ? `<p class="unit-prereq">${esc(prereq)}</p>` : ''}
+        ${renderLessons(u, nextLessonIndex(u, subject))}
+      </section>`;
+    }).join('');
+    return `<div class="unit-secs">${secs}</div>`;
+  }
+
+  // モック用の仮の値：問題数を、ユニットとレッスンの位置から決める
+  function questionCount(u, i) {
+    return 3 + ((u.index * 3 + i + u.col) % 3);
+  }
+
+  function renderLessons(u, next) {
+    return `<ol class="lesson-list">${u.lessons.map((name, i) => {
+      const cls = lessonState(u, i, next);
+      const done = cls === 'is-done';
+      return `<li><a class="lesson-row ${cls}" href="${esc(DATA.lessonUrl)}" target="_blank" rel="noopener">
+        <span class="lesson-check">${done ? `${icon('check')}<span class="sr-only">${UI.lessonDone}</span>` : ''}</span>
+        <span class="lesson-name">${esc(name)}</span>
+        <span class="lesson-end">${esc(fmt(UI.lessonMeta, { q: questionCount(u, i) }))}${icon('chevron_right')}</span>
+      </a></li>`;
+    }).join('')}</ol>`;
+  }
+
+  // ---- マップ ----
+  const NODE_W = 152;
+  const NODE_H = 52;
+  const GAP_X = 44;
+  const GAP_Y = 56;
+  const HEAD_H = 40;
+  const LANE_STEP = 6;
+
+  // 行：前提より下、かつ同じ科目の前のユニットより下になる最小の行
+  const rowCache = new Map();
+  function row(u) {
+    if (rowCache.has(u.id)) return rowCache.get(u.id);
+    let r = 0;
+    u.prereqs.forEach((id) => { r = Math.max(r, row(units.get(id)) + 1); });
+    if (u.index > 0) r = Math.max(r, row(units.get(u.subject.units[u.index - 1].id)) + 1);
+    rowCache.set(u.id, r);
+    return r;
+  }
+
+  const layout = (() => {
+    const pos = new Map();
+    const occupied = new Set();
+    let rows = 0;
+    units.forEach((u) => {
+      const r = row(u);
+      rows = Math.max(rows, r + 1);
+      pos.set(u.id, { col: u.col, row: r, x: u.col * (NODE_W + GAP_X), y: HEAD_H + GAP_Y / 2 + r * (NODE_H + GAP_Y) });
+      occupied.add(`${u.col}:${r}`);
+    });
+    const width = DATA.subjects.length * NODE_W + (DATA.subjects.length - 1) * GAP_X;
+    const height = HEAD_H + GAP_Y / 2 + rows * NODE_H + (rows - 1) * GAP_Y + 8;
+
+    // 矢印の経路。同じ列で間に枠がなければ縦の直線、それ以外は
+    // 前提の枠の横から列の間の通路へ出て下り、行の間の通路を横に進んで、上から入る
+    const raw = [];
+    units.forEach((u) => {
+      u.prereqs.forEach((pid) => {
+        const a = pos.get(pid);
+        const b = pos.get(u.id);
+        let blocked = false;
+        for (let r = a.row + 1; r < b.row; r += 1) if (occupied.has(`${a.col}:${r}`)) blocked = true;
+        if (a.col === b.col && !blocked) {
+          raw.push({ from: pid, to: u.id, straight: true, a, b });
+        } else {
+          // 出る方向は、対象が右の列なら右、左の列なら左。同じ列なら右（最後の列のみ左）
+          const lastCol = DATA.subjects.length - 1;
+          const dir = b.col > a.col ? 1 : b.col < a.col ? -1 : (a.col === lastCol ? -1 : 1);
+          const lane = dir > 0 ? a.col : a.col - 1;
+          raw.push({ from: pid, to: u.id, straight: false, a, b, dir, lane });
+        }
+      });
+    });
+    // 同じ通路を通る矢印は、少しずつずらして重ならないようにする
+    const laneCount = new Map();
+    const rowCount = new Map();
+    // 下まで続く矢印ほど前提の列の側に置き、同じ通路の矢印が交差しないようにする
+    const bent = raw.filter((e) => !e.straight).sort((x, y) => (x.dir > 0 ? y.b.row - x.b.row : x.b.row - y.b.row));
+    bent.forEach((e) => {
+      e.laneIdx = laneCount.get(e.lane) || 0;
+      laneCount.set(e.lane, e.laneIdx + 1);
+      e.rowIdx = rowCount.get(e.b.row) || 0;
+      rowCount.set(e.b.row, e.rowIdx + 1);
+    });
+    const edges = raw.map((e) => {
+      const bx = e.b.x + NODE_W / 2;
+      if (e.straight) {
+        return { ...e, d: `M${bx} ${e.a.y + NODE_H} V${e.b.y - 2}` };
+      }
+      const nLane = laneCount.get(e.lane);
+      const nRow = rowCount.get(e.b.row);
+      const laneX = (e.lane + 1) * (NODE_W + GAP_X) - GAP_X / 2 + (e.laneIdx - (nLane - 1) / 2) * LANE_STEP;
+      const turnY = e.b.y - GAP_Y / 2 + (e.rowIdx - (nRow - 1) / 2) * LANE_STEP;
+      const sx = e.dir > 0 ? e.a.x + NODE_W : e.a.x;
+      const sy = e.a.y + NODE_H / 2;
+      return { ...e, d: `M${sx} ${sy} H${laneX} V${turnY} H${bx} V${e.b.y - 2}` };
+    });
+    return { width, height, pos, edges };
+  })();
+
+  function ancestors(id) {
+    const set = new Set();
+    const walk = (uid) => units.get(uid).prereqs.forEach((p) => { if (!set.has(p)) { set.add(p); walk(p); } });
+    walk(id);
+    return set;
+  }
+
+  // 強調の対象。ポインターを乗せたユニット、フォーカスしたユニット、マップから最後に選んだユニットの順に優先する
+  function focusUnit() { return state.hover || state.focus || state.picked; }
+
+  // 強調するユニットの集合：強調の対象と、前提をたどったすべてのユニット
+  function highlightSet() {
+    const target = focusUnit();
+    const hl = target ? ancestors(target) : new Set();
+    if (target) hl.add(target);
+    return hl;
+  }
+
+  // 矢印の層。強調した矢印を最後に描き、前面に出す
+  function edgePaths(hl) {
+    return layout.edges
+      .map((e) => ({ ...e, isHl: hl.has(e.from) && hl.has(e.to) }))
+      .sort((a, b) => a.isHl - b.isHl)
+      .map((e) => `<path class="edge${e.isHl ? ' is-hl' : ''}" d="${e.d}" marker-end="url(#${e.isHl ? 'arrow-hl' : 'arrow'})"/>`)
+      .join('');
+  }
+
+  function renderMap() {
+    const hl = highlightSet();
+    const { width, height, pos } = layout;
+
+    const heads = DATA.subjects.map((s, col) => `<div class="col-head${s.id === state.subject ? ' is-current' : ''}"
+      style="left:${col * (NODE_W + GAP_X)}px;width:${NODE_W}px;height:${HEAD_H}px">${esc(s.name)}</div>`).join('');
+
+    const nodes = [];
+    units.forEach((u) => {
+      const p = pos.get(u.id);
+      const st = status(u);
+      let cls = 'node';
+      if (u.id === state.picked) cls += ' is-current';
+      else if (hl.has(u.id)) cls += ' is-hl';
+      const stateHtml = st === 'done' ? completedIcon() : st === 'doing' ? progressText(u) : '';
+      nodes.push(`<button type="button" class="${cls}" data-node="${u.id}"
+        style="left:${p.x}px;top:${p.y}px;width:${NODE_W}px;height:${NODE_H}px">
+        <span class="node-name">${esc(u.name)}</span>
+        <span class="node-state">${stateHtml}</span>
+      </button>`);
+    });
+
+    return `<div class="map-scroll" id="map-scroll">
+      <div class="map" style="width:${width}px;height:${height}px">
+        <svg width="${width}" height="${height}" aria-hidden="true">
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="arrow" d="M0 0 L10 5 L0 10 Z"/></marker>
+            <marker id="arrow-hl" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path class="arrow-hl" d="M0 0 L10 5 L0 10 Z"/></marker>
+          </defs>
+          <g id="edges">${edgePaths(hl)}</g>
+        </svg>
+        ${heads}
+        ${nodes.join('')}
+      </div>
+    </div>`;
+  }
+
+  // ---- 描画と操作 ----
+  const header = document.getElementById('header');
+  const main = document.getElementById('main');
+
+  function renderHeader() {
+    if (state.screen === 'list') {
+      const subject = DATA.subjects.find((s) => s.id === state.subject);
+      header.innerHTML = `<button type="button" class="header-btn" id="open-map" aria-label="${UI.openMap}" title="${UI.openMap}">${icon('arrow_back')}</button>
+        <div class="header-text"><p class="screen-label">${UI.listLabel}</p><h1 class="screen-title">${esc(subject.name)}</h1></div>`;
+    } else {
+      header.innerHTML = `<button type="button" class="header-btn" id="back-list" aria-label="${UI.backToList}" title="${UI.backToList}">${icon('arrow_back')}</button>
+        <div class="header-text"><p class="screen-label">${UI.mapLabel}</p><h1 class="screen-title">${UI.mapTitle}</h1></div>`;
+    }
+  }
+
+  function render(focusId) {
+    document.body.classList.toggle('is-wide', state.screen === 'map');
+    renderHeader();
+    main.innerHTML = state.screen === 'list' ? renderList() : renderMap();
+    if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
+  }
+
+  // フォーカスとスクロール位置を保つため、全体は描き直さず、枠はクラスのみ更新する。矢印は強調したものを前面に描くため、矢印の層だけを描き直す
+  function updateHighlight() {
+    const hl = highlightSet();
+    main.querySelectorAll('.node').forEach((n) => {
+      n.classList.toggle('is-hl', hl.has(n.dataset.node) && n.dataset.node !== state.picked);
+    });
+    document.getElementById('edges').innerHTML = edgePaths(hl);
+  }
+
+  header.addEventListener('click', (e) => {
+    if (e.target.closest('#back-list')) {
+      state.screen = 'list';
+      state.hover = null;
+      state.focus = null;
+      render('open-map');
+      if (state.picked) document.getElementById(`unit-${state.picked}`)?.scrollIntoView({ block: 'center', behavior: 'auto' });
+      return;
+    }
+    if (!e.target.closest('#open-map')) return;
+    state.screen = 'map';
+    state.hover = null;
+    state.focus = null;
+    render('back-list');
+    // 遷移元の科目の列が中央に来るようにスクロールする
+    const scroller = document.getElementById('map-scroll');
+    const col = DATA.subjects.findIndex((s) => s.id === state.subject);
+    if (scroller) scroller.scrollLeft = Math.max(0, col * (NODE_W + GAP_X) - (scroller.clientWidth - NODE_W) / 2);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  });
+
+  main.addEventListener('click', (e) => {
+    const node = e.target.closest('[data-node]');
+    if (node) {
+      const u = units.get(node.dataset.node);
+      state.screen = 'list';
+      state.subject = u.subject.id;
+      state.picked = u.id;
+      state.hover = null;
+      state.focus = null;
+      render('open-map');
+      document.getElementById(`unit-${u.id}`)?.scrollIntoView({ block: 'center', behavior: 'auto' });
+    }
+  });
+
+  const setTarget = (key, id) => {
+    if (state.screen !== 'map' || state[key] === id) return;
+    state[key] = id;
+    updateHighlight();
+  };
+  main.addEventListener('pointerover', (e) => { const n = e.target.closest('[data-node]'); if (n) setTarget('hover', n.dataset.node); });
+  main.addEventListener('pointerout', (e) => { const n = e.target.closest('[data-node]'); if (n && !n.contains(e.relatedTarget)) setTarget('hover', null); });
+  main.addEventListener('focusin', (e) => { const n = e.target.closest('[data-node]'); if (n) setTarget('focus', n.dataset.node); });
+  main.addEventListener('focusout', (e) => { if (e.target.closest('[data-node]')) setTarget('focus', null); });
+
+  // ---- モック用の操作欄 ----
+  function setupMockbar() {
+    document.getElementById('mock-title').textContent = UI.mock.title;
+    document.getElementById('theme-label').textContent = UI.mock.theme;
+    document.getElementById('progress-label').textContent = UI.mock.progress;
+    const themeSelect = document.getElementById('theme-select');
+    const progressSelect = document.getElementById('progress-select');
+    themeSelect.innerHTML = Object.entries(UI.mock.themes).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
+    progressSelect.innerHTML = Object.entries(UI.mock.progresses).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
+    const current = document.documentElement.dataset.theme;
+    themeSelect.value = current === 'light' || current === 'dark' ? current : 'auto';
+    themeSelect.addEventListener('change', () => {
+      if (themeSelect.value === 'auto') delete document.documentElement.dataset.theme;
+      else document.documentElement.dataset.theme = themeSelect.value;
+    });
+    progressSelect.addEventListener('change', () => { state.progress = progressSelect.value; render(); });
+  }
+
+  setupMockbar();
+  render();
+})();
+</script>
