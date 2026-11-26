@@ -122,7 +122,6 @@ math { font-family: var(--font-math); font-size: 1.1em; }
 .app-header .progress { grid-column: 1 / -1; }
 .header-text { min-width: 0; }
 .back-btn {
-  flex: none;
   overflow: hidden;
   width: 2.75rem; height: 2.75rem; margin-left: calc(-1 * var(--space-2));
   display: inline-grid; place-items: center;
@@ -184,7 +183,7 @@ main.inner {
   cursor: pointer;
 }
 .choice input { margin: 0; width: 1.125rem; height: 1.125rem; accent-color: var(--accent); }
-.choices.is-figure .choice { grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; }
+.choices.is-figure .choice { align-items: start; }
 .choice:not(.is-locked):hover { background: var(--fg-faint); }
 .choice.is-selected { border-color: var(--accent); }
 .choice.is-locked { cursor: default; }
@@ -540,7 +539,11 @@ main.inner {
   };
   const figure = (key, alt) => `<div class="fig" role="img" aria-label="${esc(alt)}">${FIGURES[key]}</div>`;
   const letter = (i) => String.fromCharCode(65 + i);
-  const sameSet = (a, b) => a.length === b.length && [...a].sort().every((v, i) => v === [...b].sort()[i]);
+  const sameSet = (a, b) => {
+    const x = [...a].sort();
+    const y = [...b].sort();
+    return x.length === y.length && x.every((v, i) => v === y[i]);
+  };
 
   const pages = LESSON.pages;
   const questionCount = pages.filter((p) => p.type !== 'explain').length;
@@ -570,15 +573,13 @@ main.inner {
 
   // 組み合わせの操作（docs/lesson-screen.md の組み合わせの操作の表に対応）
   function matchClick(s, side, idx) {
-    const partner = (sd, i) => (sd === 'L' ? s.pairs[i] : s.pairs.indexOf(i));
     const unpair = (sd, i) => {
       if (sd === 'L') s.pairs[i] = null;
       else { const l = s.pairs.indexOf(i); if (l >= 0) s.pairs[l] = null; }
     };
-    const paired = (sd, i) => { const v = partner(sd, i); return v !== null && v >= 0; };
     const sel = s.sel;
     if (!sel) {
-      if (paired(side, idx)) unpair(side, idx);
+      unpair(side, idx);
       s.sel = { side, idx };
     } else if (sel.side === side && sel.idx === idx) {
       s.sel = null;
@@ -662,7 +663,7 @@ main.inner {
         <span class="order-body"><span>${rich(p.items[item])}</span>${note}</span>
         ${ctrl}</li>`;
     }).join('');
-    return `<ol class="order-list${locked ? ' is-locked' : ''}" id="order-list">${items}</ol>`;
+    return `<ol class="order-list" id="order-list">${items}</ol>`;
   }
 
   function renderMatch(p, s, pi) {
