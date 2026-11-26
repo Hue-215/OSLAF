@@ -30,25 +30,26 @@ OSLAF（Open-source learning application framework、仮称）の技術選定。
 
 | 項目 | 選定 | 備考 |
 | --- | --- | --- |
-| ライセンス | MIT | 依存はMIT・BSD・Apache-2.0系に統一し、license-checkerで確認 |
+| ライセンス | MIT | 配布物に含まれるnpm依存はMIT・BSD・Apache-2.0・ISC・パブリックドメインに限定し、license-checkerで確認（JSXGraphはMITを選択）。ビルド時のみ使うツールは対象外。生成物に埋め込むフォントのライセンスは別途確認 |
 | フレームワーク | Astro + @astrojs/node（standalone） | 教材ページは静的生成。ユーザーの状態を扱うページのみ`prerender = false` |
 | UI | React | 出題画面などをislandとして配置 |
 | サーバーとの通信 | Astro Actions | |
-| ORM | Drizzle | SQLite・PostgreSQL・D1に移行可能 |
+| ORM | Drizzle | SQLite・PostgreSQL・D1に対応 |
 | DB | SQLite | ローカルで使用。公開時に再選定。認証の導入前から進捗をユーザーIDに紐付けて保存 |
-| 教材 | MDX + Content Collections | frontmatterをzodで検証。gitで差分を確認可能 |
+| 教材 | MDX + Content Collections | frontmatterをzodで検証 |
 | 数式 | KaTeX | remark-math + rehype-katexでビルド時に変換 |
-| 図 | Mermaid | |
+| 図 | Mermaid | rehype-mermaidでビルド時にSVGへ変換 |
 | グラフ | matplotlib | ビルド時にSVGを出力。スクリプトはリポジトリで管理 |
-| インタラクティブな図 | JSXGraph | |
+| インタラクティブな図 | JSXGraph | 方針の例外として、ブラウザ上で描画 |
 | 力学系の図 | TikZ + dvisvgm | 荷重図、断面図、工具形状など。TeX Liveでビルド時にSVGへ変換し、図のデザインを統一 |
-| 配布 | Docker | マルチステージビルド。Python・TeX Liveはビルド用ステージのみに導入 |
+| 配布 | Docker | マルチステージビルド。Python・TeX Live・Chromiumはビルド用ステージのみに導入 |
 
 ## 保留
 
-- 認証・同期。導入までは固定のローカルユーザーで動作
+- 認証と、端末間での進捗の同期。導入までは固定のローカルユーザーで動作
 
 ## 未決
 
 - フレームワークとコンテンツを別々に開発する場合のリポジトリ構成と、コンテンツの取り込み方法
-- 複数ユーザー対応の要件。データモデルに影響するため、進捗の保存を実装する前に決定する
+- 複数ユーザー対応の要件と、ユーザーIDの列以外のデータモデル。進捗の保存を実装する前に決定する
+- 教材コンテンツのライセンス
