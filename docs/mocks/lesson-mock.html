@@ -1,0 +1,910 @@
+<title>片持ちはりの出題モック</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=arrow_back,check,close,drag_indicator&display=block">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js" integrity="sha384-XjKyOOlGwcjNTAIQHIpgOno0Hl1YQqzUOEleOLALmuqehneUG+vnGctmUb0ZY0l8" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js" integrity="sha384-BSxuMLxX+FCbTdYec3TbXlnMGEEM2QXTFdtDaveen71o+jswm2J36+xFqp8k4VHM" crossorigin="anonymous"></script>
+<style>
+/* 1カラム。モック用の操作欄、ヘッダー、本文、固定フッターの帯を縦に重ね、各帯の内側で本文幅を40remに統一する */
+:root {
+  --bg: #FAFAFA;
+  --fg: #1F1B1A;
+  --fg-muted: #6E6461;
+  --fg-faint: #E4DEDB;
+  --accent: #8D3A1F;
+  --correct: #1E7A4C;
+  --incorrect: #B4234F;
+
+  --font-heading: "Noto Sans JP", "Hiragino Sans", "Yu Gothic UI", system-ui, sans-serif;
+  --font-body: "Noto Sans JP", "Hiragino Sans", "Yu Gothic UI", system-ui, sans-serif;
+  --font-math: "Latin Modern Math", "STIX Two Math", "Cambria Math", math, serif;
+  --weight-heading: 700;
+  --weight-body: 400;
+  --icon-weight: 400;
+  --icon-weight-strong: 600;
+
+  --size-xs: 0.8125rem;
+  --size-sm: 0.875rem;
+  --size-md: 1rem;
+  --size-lg: 1.125rem;
+  --size-xl: 1.375rem;
+  --line-body: 1.75;
+  --line-tight: 1.4;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+
+  --radius: 0.5rem;
+  --border: 1px;
+  --border-strong: 2px;
+  --content-width: 40rem;
+  --footer-h: 4.5rem;
+  --gutter-left: max(16px, env(safe-area-inset-left, 0px));
+  --gutter-right: max(16px, env(safe-area-inset-right, 0px));
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #000000; --fg: #EDE7E4; --fg-muted: #A0938E; --fg-faint: #2A2422;
+    --accent: #D9805F; --correct: #5CC48E; --incorrect: #F0789A;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #000000; --fg: #EDE7E4; --fg-muted: #A0938E; --fg-faint: #2A2422;
+  --accent: #D9805F; --correct: #5CC48E; --incorrect: #F0789A;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-weight: var(--weight-body);
+  font-size: var(--size-md);
+  line-height: var(--line-body);
+  margin: 0;
+}
+button, select, input { font: inherit; color: inherit; }
+:focus-visible { outline: var(--border-strong) solid var(--accent); outline-offset: 2px; }
+math { font-family: var(--font-math); font-size: 1.1em; }
+.icon {
+  font-family: "Material Symbols Outlined";
+  font-weight: normal; font-style: normal;
+  font-size: 1.25em; line-height: 1;
+  letter-spacing: normal; text-transform: none; white-space: nowrap;
+  display: inline-block; vertical-align: middle;
+  font-feature-settings: "liga";
+  font-variation-settings: "wght" var(--icon-weight), "opsz" 24, "FILL" 0, "GRAD" 0;
+  user-select: none;
+}
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.inner {
+  max-width: calc(var(--content-width) + var(--gutter-left) + var(--gutter-right));
+  margin-inline: auto;
+  padding-left: var(--gutter-left);
+  padding-right: var(--gutter-right);
+}
+
+/* モック用の操作欄 */
+.mockbar { border-bottom: var(--border) solid var(--fg-faint); }
+.mockbar .inner {
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding-block: var(--space-2);
+  font-size: var(--size-xs);
+  line-height: var(--line-tight);
+  color: var(--fg-muted);
+}
+.mockbar-title { font-family: var(--font-heading); font-weight: var(--weight-heading); }
+.mockbar label { display: flex; align-items: center; gap: var(--space-2); }
+.mockbar-error { color: var(--incorrect); font-weight: var(--weight-heading); }
+.mockbar select {
+  background: var(--bg);
+  color: var(--fg);
+  border: var(--border) solid var(--fg-faint);
+  border-radius: var(--radius);
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--size-xs);
+}
+
+/* ヘッダー */
+.app-header .inner {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center;
+  gap: var(--space-2);
+  padding-block: var(--space-4);
+}
+.app-header .progress { grid-column: 1 / -1; }
+.header-text { min-width: 0; }
+.back-btn {
+  overflow: hidden;
+  width: 2.75rem; height: 2.75rem; margin-left: calc(-1 * var(--space-2));
+  display: inline-grid; place-items: center;
+  border: none; border-radius: var(--radius);
+  background: transparent; color: var(--fg);
+  cursor: pointer;
+}
+.back-btn:hover { background: var(--fg-faint); }
+.lesson-subject { margin: 0; font-size: var(--size-xs); line-height: var(--line-tight); color: var(--fg-muted); }
+.lesson-title {
+  margin: 0;
+  font-family: var(--font-heading); font-weight: var(--weight-heading);
+  font-size: var(--size-lg); line-height: var(--line-tight);
+  text-wrap: balance;
+}
+.progress { display: flex; align-items: center; gap: var(--space-3); }
+.progress-track { flex: 1; height: 0.375rem; border-radius: 999px; background: var(--fg-faint); overflow: hidden; }
+.progress-fill { height: 100%; background: var(--accent); transition: width 0.25s ease; }
+.progress-text {
+  font-size: var(--size-xs); line-height: var(--line-tight); color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 本文 */
+main.inner {
+  display: grid; gap: var(--space-6);
+  padding-block: var(--space-4) calc(var(--footer-h) + env(safe-area-inset-bottom, 0px) + var(--space-8));
+}
+.page-title {
+  margin: 0;
+  font-family: var(--font-heading); font-weight: var(--weight-heading);
+  font-size: var(--size-xl); line-height: var(--line-tight);
+  text-wrap: balance;
+}
+.prose { display: grid; gap: var(--space-4); min-width: 0; }
+.prose p { margin: 0; }
+.prose .display { overflow-x: auto; overflow-y: hidden; padding-block: var(--space-2); text-align: center; }
+.prompt { margin: 0; font-size: var(--size-lg); line-height: var(--line-body); }
+.hint { margin: 0; font-size: var(--size-sm); line-height: var(--line-tight); color: var(--fg-muted); }
+.question { display: grid; gap: var(--space-4); min-width: 0; }
+.question-head { display: grid; gap: var(--space-1); }
+.question-head .fig { margin-bottom: var(--space-3); }
+
+.fig { color: var(--fg); overflow-x: auto; overflow-y: hidden; }
+.fig svg { display: block; width: 100%; max-width: 100%; height: auto; }
+.fig svg text { font-family: var(--font-body); }
+.fig svg .sym { font-family: var(--font-math); font-style: italic; }
+
+/* 選択 */
+.choices { display: grid; gap: var(--space-3); }
+.choices.is-figure { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (width < 40rem) { .choices.is-figure { grid-template-columns: minmax(0, 1fr); } }
+.choice {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-strong) solid var(--fg-faint);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.choice input { margin: 0; width: 1.125rem; height: 1.125rem; accent-color: var(--accent); }
+.choices.is-figure .choice { align-items: start; }
+.choice:not(.is-locked):hover { background: var(--fg-faint); }
+.choice.is-selected { border-color: var(--accent); }
+.choice.is-locked { cursor: default; }
+.choice.is-correct { border-color: var(--correct); }
+.choice.is-incorrect { border-color: var(--incorrect); }
+
+.mark { --icon-weight: var(--icon-weight-strong); font-size: var(--size-lg); }
+.feedback-title .icon { --icon-weight: var(--icon-weight-strong); }
+.mark.is-correct { color: var(--correct); }
+.mark.is-incorrect { color: var(--incorrect); }
+
+/* 並び替え */
+.order-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.order-item {
+  display: grid; grid-template-columns: 1.5rem minmax(0, 1fr) auto; align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  border: var(--border-strong) solid var(--fg-faint);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+.order-item.is-correct { border-color: var(--correct); }
+.order-item.is-incorrect { border-color: var(--incorrect); }
+.order-num {
+  font-family: var(--font-heading); font-weight: var(--weight-heading);
+  font-variant-numeric: tabular-nums; text-align: center; color: var(--accent);
+}
+.order-handle {
+  width: 2.75rem;
+  overflow: hidden; height: 2.75rem;
+  display: inline-grid; place-items: center;
+  border: none; border-radius: var(--radius);
+  background: transparent; color: var(--fg-muted);
+  cursor: grab; touch-action: none; user-select: none;
+}
+.order-handle:hover { background: var(--fg-faint); color: var(--fg); }
+.order-handle:active { cursor: grabbing; }
+.order-mark { display: inline-grid; place-items: center; width: 2.75rem; height: 2.75rem; }
+.order-body { display: grid; gap: var(--space-1); min-width: 0; }
+.order-note { font-size: var(--size-sm); line-height: var(--line-tight); color: var(--incorrect); }
+.sortable-ghost { opacity: 0.4; }
+
+/* 組み合わせ */
+.match { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.match-col { display: grid; gap: var(--space-2); align-content: start; min-width: 0; }
+.match-item {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center;
+  gap: var(--space-2);
+  width: 100%; text-align: left;
+  padding: var(--space-3);
+  border: var(--border-strong) solid var(--fg-faint);
+  border-radius: var(--radius);
+  background: var(--bg);
+  cursor: pointer;
+  line-height: var(--line-tight);
+}
+.match-col.is-right .match-item { grid-template-columns: minmax(0, 1fr) auto; }
+.match-item:hover:not(:disabled) { background: var(--fg-faint); }
+.match-item.is-selected { border-color: var(--accent); }
+.match-item:disabled { cursor: default; }
+.match-item.is-correct { border-color: var(--correct); }
+.match-item.is-incorrect { border-color: var(--incorrect); }
+.match-body { display: grid; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
+.match-note { font-size: var(--size-sm); color: var(--incorrect); }
+.badge {
+  display: inline-grid; place-items: center;
+  width: 1.625rem; height: 1.625rem; border-radius: 50%;
+  font-family: var(--font-heading); font-weight: var(--weight-heading); font-size: var(--size-xs);
+  background: var(--accent); color: var(--bg);
+}
+.badge.is-empty { background: transparent; border: var(--border) dashed var(--fg-muted); }
+
+/* フィードバック */
+.feedback {
+  display: grid; gap: var(--space-2);
+  padding: var(--space-4);
+  border: var(--border-strong) solid var(--fg-faint);
+  border-radius: var(--radius);
+  scroll-margin-bottom: calc(var(--footer-h) + env(safe-area-inset-bottom, 0px) + var(--space-4));
+}
+.feedback.is-correct { border-color: var(--correct); }
+.feedback.is-incorrect { border-color: var(--incorrect); }
+.feedback-title {
+  margin: 0; display: flex; align-items: center; gap: var(--space-2);
+  font-family: var(--font-heading); font-weight: var(--weight-heading); font-size: var(--size-lg);
+  line-height: var(--line-tight);
+}
+.feedback.is-correct .feedback-title { color: var(--correct); }
+.feedback.is-incorrect .feedback-title { color: var(--incorrect); }
+.feedback-label {
+  margin: 0; font-family: var(--font-heading); font-weight: var(--weight-heading);
+  font-size: var(--size-sm); color: var(--fg-muted);
+}
+.feedback p { margin: 0; }
+
+/* 完了画面 */
+.result { display: grid; gap: var(--space-2); padding-block: var(--space-8); text-align: center; }
+.result-label { margin: 0; color: var(--fg-muted); }
+.result-score {
+  margin: 0; font-family: var(--font-heading); font-weight: var(--weight-heading);
+  font-size: 2.5rem; line-height: var(--line-tight); font-variant-numeric: tabular-nums;
+}
+
+/* フッター */
+.app-footer {
+  position: fixed; left: 0; right: 0; bottom: 0;
+  background: var(--bg);
+  border-top: var(--border) solid var(--fg-faint);
+}
+.app-footer .inner { padding-block: var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom, 0px)); }
+.primary-btn {
+  width: 100%; min-height: 3rem;
+  border: none; border-radius: var(--radius);
+  background: var(--accent); color: var(--bg);
+  font-family: var(--font-heading); font-weight: var(--weight-heading); font-size: var(--size-md);
+  cursor: pointer;
+}
+.primary-btn:disabled { background: var(--fg-faint); color: var(--fg-muted); cursor: default; }
+
+@media (prefers-reduced-motion: reduce) {
+  .progress-fill { transition: none; }
+}
+</style>
+
+<div class="mockbar">
+  <div class="inner">
+    <span class="mockbar-title" id="mock-title"></span>
+    <label><span id="plan-label"></span><select id="plan-select"></select></label>
+    <label><span id="page-label"></span><select id="page-select"></select></label>
+    <label><span id="theme-label"></span><select id="theme-select"></select></label>
+    <span class="mockbar-error" id="load-error" role="alert" hidden></span>
+  </div>
+</div>
+
+<header class="app-header">
+  <div class="inner">
+    <button type="button" class="back-btn" id="back-btn">
+      <span class="icon" aria-hidden="true">arrow_back</span>
+    </button>
+    <div class="header-text">
+      <p class="lesson-subject" id="lesson-subject"></p>
+      <h1 class="lesson-title" id="lesson-title"></h1>
+    </div>
+    <div class="progress">
+      <div class="progress-track" id="progress" role="progressbar" aria-valuemin="0">
+        <div class="progress-fill" id="progress-fill"></div>
+      </div>
+      <span class="progress-text" id="progress-text"></span>
+    </div>
+  </div>
+</header>
+
+<main class="inner" id="main"></main>
+
+<footer class="app-footer">
+  <div class="inner">
+    <button type="button" class="primary-btn" id="primary"></button>
+  </div>
+</footer>
+
+<script type="application/json" id="ui-text">
+{
+  "mock": {
+    "title": "モック用の操作",
+    "plan": "不正解時",
+    "page": "ページ",
+    "theme": "テーマ",
+    "plans": { "A": "A：再回答なし", "B": "B：正解するまで再回答", "C": "C：1回だけ再回答" },
+    "themes": { "auto": "自動", "light": "ライト", "dark": "ダーク" },
+    "loadError": "読み込みに失敗：{names}",
+    "complete": "完了画面",
+    "kinds": {
+      "explain": "説明",
+      "choice-single": "選択（単一）",
+      "choice-multiple": "選択（複数）",
+      "order": "並び替え",
+      "match": "組み合わせ"
+    }
+  },
+  "button": {
+    "next": "次へ",
+    "submit": "回答する",
+    "retry": "もう一度",
+    "result": "結果を見る",
+    "close": "閉じる"
+  },
+  "hint": { "multiple": "すべて選んでください" },
+  "feedback": {
+    "correct": "正解",
+    "incorrect": "不正解",
+    "explanation": "解説",
+    "correctPosition": "正解：{n}番目",
+    "correctPartner": "正解："
+  },
+  "order": { "handle": "ドラッグ、または↑↓キーで移動", "handleLabel": "{n}番目 / {total}。↑↓キーで移動" },
+  "match": { "left": "左列", "right": "右列" },
+  "complete": { "title": "レッスン完了", "label": "1回目で正解した問題", "score": "{n} / {total}" },
+  "progress": "{n} / {total}",
+  "back": "ユニット一覧に戻る"
+}
+</script>
+
+<script type="application/json" id="lesson">
+{
+  "subject": "材料力学",
+  "title": "片持ちはりの曲げモーメント",
+  "pages": [
+    {
+      "type": "explain",
+      "title": "片持ちはり",
+      "body": [
+        "一端を固定し、他端を自由にしたはりを片持ちはりといいます。長さ$L$の片持ちはりの自由端に、集中荷重$P$がかかる場合を考えます。",
+        { "fig": "cantilever", "alt": "左端を壁に固定した長さLのはりの右端に、下向きの荷重Pがかかる図" },
+        "固定端から距離$x$の断面で、断面より自由端側の力のつり合いを考えると、曲げモーメントは次の式になります。",
+        "$$M(x) = -P(L - x)$$",
+        "曲げモーメントの大きさは、断面から自由端までの距離に比例します。"
+      ]
+    },
+    {
+      "type": "choice",
+      "multiple": false,
+      "prompt": "固定端（$x = 0$）での曲げモーメントの大きさはどれですか。",
+      "choices": [
+        { "text": "$PL$" },
+        { "text": "$\\dfrac{PL}{2}$" },
+        { "text": "$\\dfrac{P}{L}$" },
+        { "text": "$\\dfrac{PL^2}{2}$" }
+      ],
+      "answer": [0],
+      "explanation": "$M(x) = -P(L - x)$に$x = 0$を代入すると$M(0) = -PL$となり、大きさは$PL$です。"
+    },
+    {
+      "type": "choice",
+      "multiple": false,
+      "fig": "cantilever",
+      "figAlt": "左端を壁に固定した長さLのはりの右端に、下向きの荷重Pがかかる図",
+      "prompt": "このはりの曲げモーメントの大きさを表した図はどれですか。",
+      "choices": [
+        { "fig": "bmdFreeMax", "alt": "固定端で0、自由端で最大になる直線" },
+        { "fig": "bmdFixedMax", "alt": "固定端で最大、自由端で0になる直線" },
+        { "fig": "bmdParabola", "alt": "固定端で最大、自由端で0になる放物線" },
+        { "fig": "bmdConstant", "alt": "全長で一定の大きさ" }
+      ],
+      "answer": [1],
+      "explanation": "$M(x)$は$x$の1次式なので、図は直線になります。大きさは固定端で$PL$、自由端で$0$です。"
+    },
+    {
+      "type": "explain",
+      "title": "曲げモーメント図の描き方",
+      "body": [
+        "曲げモーメント図は、はりの各断面の曲げモーメントを、はりの軸に沿ってグラフにした図です。",
+        "断面の曲げモーメントは、断面より片側にかかるすべての外力から求めます。外力には荷重のほかに支点の反力も含まれるため、先に力とモーメントのつり合いから反力を求めます。",
+        "荷重のかかり方が変わる点では式も変わるため、はりを区間に分けて、区間ごとに式を立てます。せん断力$F$と曲げモーメント$M$には次の関係があります。",
+        "$$\\frac{dM}{dx} = F$$"
+      ]
+    },
+    {
+      "type": "order",
+      "prompt": "曲げモーメント図を描く手順を、正しい順に並べてください。",
+      "items": [
+        "はり全体の自由体図を描く",
+        "つり合い式から支点の反力を求める",
+        "区間ごとに、断面の曲げモーメントの式を立てる",
+        "式をグラフにして、曲げモーメント図を描く"
+      ],
+      "initial": [2, 0, 3, 1],
+      "explanation": "反力が分からないと、断面より片側の外力がそろわないため、反力を先に求めます。"
+    },
+    {
+      "type": "match",
+      "prompt": "支持の種類と、その支持に生じる反力を組み合わせてください。$R_x$は水平方向の反力、$R_y$は鉛直方向の反力、$M$は反力モーメントです。",
+      "left": ["移動支持（ローラー）", "回転支持（ピン）", "固定支持", "自由端"],
+      "right": ["$R_x$、$R_y$、$M$", "反力なし", "$R_y$のみ", "$R_x$と$R_y$"],
+      "answer": [2, 3, 0, 1],
+      "explanation": "支持が拘束する変位の数だけ反力が生じます。移動支持は鉛直方向、回転支持は鉛直方向と水平方向、固定支持はさらに回転も拘束します。"
+    },
+    {
+      "type": "choice",
+      "multiple": true,
+      "prompt": "長さ$L$の片持ちはりの自由端に集中荷重$P$がかかるときの記述として、正しいものはどれですか。",
+      "choices": [
+        { "text": "せん断力の大きさは、どの断面でも$P$である" },
+        { "text": "曲げモーメントの大きさは、自由端で最大になる" },
+        { "text": "固定端の反力モーメントの大きさは$PL$である" },
+        { "text": "$P$を2倍にすると、固定端の曲げモーメントの大きさは4倍になる" }
+      ],
+      "answer": [0, 2],
+      "explanation": "$\\dfrac{dM}{dx} = F$より、$M(x) = -P(L - x)$の傾き$P$がせん断力で、どの断面でも一定です。曲げモーメントの大きさは固定端で最大の$PL$で、$P$に比例するため、$P$を2倍にすると2倍になります。"
+    }
+  ]
+}
+</script>
+
+<script>
+(() => {
+  const UI = JSON.parse(document.getElementById('ui-text').textContent);
+  const LESSON = JSON.parse(document.getElementById('lesson').textContent);
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ビルド時に生成されるSVGの代用
+  const FIGURES = (() => {
+    const hatch = [];
+    for (let y = 34; y <= 106; y += 12) hatch.push(`<line x1="50" y1="${y}" x2="38" y2="${y + 10}"/>`);
+    const cantilever = `
+      <svg viewBox="0 0 360 170" aria-hidden="true">
+        <g stroke="currentColor" stroke-width="2" fill="none">
+          <line x1="50" y1="30" x2="50" y2="116"/>
+          ${hatch.join('')}
+          <rect x="50" y="62" width="250" height="16"/>
+          <line x1="300" y1="8" x2="300" y2="48"/>
+          <line x1="50" y1="138" x2="300" y2="138"/>
+          <line x1="50" y1="130" x2="50" y2="146"/>
+          <line x1="300" y1="130" x2="300" y2="146"/>
+        </g>
+        <polygon points="300,60 293,46 307,46" fill="currentColor"/>
+        <text class="sym" x="312" y="26" font-size="18" fill="currentColor">P</text>
+        <text class="sym" x="175" y="162" font-size="18" fill="currentColor" text-anchor="middle">L</text>
+        <text x="58" y="100" font-size="12" fill="currentColor">固定端</text>
+        <text x="300" y="100" font-size="12" fill="currentColor" text-anchor="end">自由端</text>
+      </svg>`;
+    const bmd = (shape) => `
+      <svg viewBox="0 0 208 124" aria-hidden="true">
+        ${shape}
+        <line x1="24" y1="24" x2="184" y2="24" stroke="currentColor" stroke-width="2"/>
+        <text x="24" y="116" font-size="11" fill="currentColor">固定端</text>
+        <text x="184" y="116" font-size="11" fill="currentColor" text-anchor="end">自由端</text>
+      </svg>`;
+    const area = 'fill="currentColor" fill-opacity="0.15" stroke="currentColor" stroke-width="1.5"';
+    return {
+      cantilever,
+      bmdFixedMax: bmd(`<polygon points="24,24 24,96 184,24" ${area}/>`),
+      bmdFreeMax: bmd(`<polygon points="24,24 184,96 184,24" ${area}/>`),
+      bmdConstant: bmd(`<polygon points="24,24 24,72 184,72 184,24" ${area}/>`),
+      bmdParabola: bmd(`<path d="M24 24 L24 96 Q104 24 184 24 Z" ${area}/>`)
+    };
+  })();
+
+  const fmt = (s, vars) => s.replace(/\{(\w+)\}/g, (_, k) => vars[k]);
+  const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const tex = (src, display) => {
+    if (typeof katex === 'undefined') return `<code>${esc(src)}</code>`;
+    return katex.renderToString(src, { output: 'mathml', displayMode: display, throwOnError: false });
+  };
+  // $...$ を行内の数式、$$...$$ を別行立ての数式として描画する。数式の中に $ は使えない
+  const rich = (s) => {
+    let out = '';
+    let last = 0;
+    s.replace(/\$\$([^$]+)\$\$|\$([^$]+)\$/g, (m, block, inline, i) => {
+      out += esc(s.slice(last, i)) + (block ? tex(block, true) : tex(inline, false));
+      last = i + m.length;
+    });
+    return out + esc(s.slice(last));
+  };
+  const figure = (key, alt) => `<div class="fig" role="img" aria-label="${esc(alt)}">${FIGURES[key]}</div>`;
+  const letter = (i) => String.fromCharCode(65 + i);
+  const sameSet = (a, b) => {
+    const x = [...a].sort();
+    const y = [...b].sort();
+    return x.length === y.length && x.every((v, i) => v === y[i]);
+  };
+
+  const pages = LESSON.pages;
+  const questionCount = pages.filter((p) => p.type !== 'explain').length;
+  // 案の初期値は、採用した案（1回だけ再回答）
+  const state = { plan: 'C', page: 0, complete: false, pages: [] };
+
+  function newPageState(p) {
+    if (p.type === 'explain') return {};
+    const s = { phase: 'answering', attempts: 0, firstCorrect: null, lastCorrect: null };
+    if (p.type === 'choice') s.selected = [];
+    if (p.type === 'order') s.order = [...p.initial];
+    if (p.type === 'match') { s.pairs = p.left.map(() => null); s.sel = null; }
+    return s;
+  }
+  function resetAll() { state.pages = pages.map(newPageState); }
+
+  function isAnswerComplete(p, s) {
+    if (p.type === 'choice') return s.selected.length > 0;
+    if (p.type === 'match') return s.pairs.every((r) => r !== null);
+    return true;
+  }
+  function judge(p, s) {
+    if (p.type === 'choice') return sameSet(s.selected, p.answer);
+    if (p.type === 'order') return s.order.every((item, pos) => item === pos);
+    return s.pairs.every((r, i) => r === p.answer[i]);
+  }
+
+  // 組み合わせの操作（docs/lesson-screen.md の組み合わせの操作の表に対応）
+  function matchClick(s, side, idx) {
+    const unpair = (sd, i) => {
+      if (sd === 'L') s.pairs[i] = null;
+      else { const l = s.pairs.indexOf(i); if (l >= 0) s.pairs[l] = null; }
+    };
+    const sel = s.sel;
+    if (!sel) {
+      unpair(side, idx);
+      s.sel = { side, idx };
+    } else if (sel.side === side && sel.idx === idx) {
+      s.sel = null;
+    } else if (sel.side === side) {
+      s.sel = { side, idx };
+    } else {
+      unpair(side, idx);
+      unpair(sel.side, sel.idx);
+      const l = side === 'L' ? idx : sel.idx;
+      const r = side === 'L' ? sel.idx : idx;
+      s.pairs[l] = r;
+      s.sel = null;
+    }
+  }
+
+  // ---- 描画 ----
+  const main = document.getElementById('main');
+  const primary = document.getElementById('primary');
+  let sortable = null;
+  let pendingFocus = null;
+
+  function kindKey(p) {
+    if (p.type === 'choice') return p.multiple ? 'choice-multiple' : 'choice-single';
+    return p.type;
+  }
+
+  function renderExplain(p) {
+    const body = p.body.map((b) => {
+      if (typeof b === 'object') return figure(b.fig, b.alt);
+      if (b.startsWith('$$')) return `<div class="display">${rich(b)}</div>`;
+      return `<p>${rich(b)}</p>`;
+    }).join('');
+    return `<h2 class="page-title">${esc(p.title)}</h2><div class="prose">${body}</div>`;
+  }
+
+  function markHtml(ok) {
+    const label = ok ? UI.feedback.correct : UI.feedback.incorrect;
+    return `<span class="icon mark ${ok ? 'is-correct' : 'is-incorrect'}" aria-hidden="true">${ok ? 'check' : 'close'}</span><span class="sr-only">${label}</span>`;
+  }
+
+  function renderChoice(p, s, pi) {
+    const locked = s.phase !== 'answering';
+    const reveal = s.phase === 'done';
+    const isFigure = p.choices.some((c) => c.fig);
+    const items = p.choices.map((c, i) => {
+      const selected = s.selected.includes(i);
+      const isAns = p.answer.includes(i);
+      let cls = 'choice';
+      if (selected) cls += ' is-selected';
+      if (locked) cls += ' is-locked';
+      let mark = '<span></span>';
+      if (reveal && isAns) { cls += ' is-correct'; mark = markHtml(true); }
+      else if (reveal && selected) { cls += ' is-incorrect'; mark = markHtml(false); }
+      const id = `c-${pi}-${i}`;
+      const body = c.fig ? figure(c.fig, c.alt) : `<span>${rich(c.text)}</span>`;
+      return `<label class="${cls}" for="${id}">
+        <input type="${p.multiple ? 'checkbox' : 'radio'}" id="${id}" name="q-${pi}" data-choice="${i}" ${selected ? 'checked' : ''} ${locked ? 'disabled' : ''}>
+        ${body}${mark}</label>`;
+    }).join('');
+    return `<div class="choices${isFigure ? ' is-figure' : ''}" role="${p.multiple ? 'group' : 'radiogroup'}">${items}</div>`;
+  }
+
+  function renderOrder(p, s, pi) {
+    const locked = s.phase !== 'answering';
+    const reveal = s.phase === 'done';
+    const last = s.order.length - 1;
+    const items = s.order.map((item, pos) => {
+      const ok = item === pos;
+      let cls = 'order-item';
+      let mark = '';
+      let note = '';
+      if (reveal) {
+        cls += ok ? ' is-correct' : ' is-incorrect';
+        mark = markHtml(ok);
+        if (!ok) note = `<span class="order-note">${esc(fmt(UI.feedback.correctPosition, { n: item + 1 }))}</span>`;
+      }
+      const ctrl = locked ? `<span class="order-mark">${mark}</span>` : `<button type="button" class="order-handle" id="handle-${pi}-${item}" data-pos="${pos}" title="${UI.order.handle}" aria-label="${esc(fmt(UI.order.handleLabel, { n: pos + 1, total: last + 1 }))}">
+          <span class="icon" aria-hidden="true">drag_indicator</span></button>`;
+      return `<li class="${cls}">
+        <span class="order-num">${pos + 1}</span>
+        <span class="order-body"><span>${rich(p.items[item])}</span>${note}</span>
+        ${ctrl}</li>`;
+    }).join('');
+    return `<ol class="order-list" id="order-list">${items}</ol>`;
+  }
+
+  function renderMatch(p, s, pi) {
+    const locked = s.phase !== 'answering';
+    const reveal = s.phase === 'done';
+    const left = p.left.map((text, i) => {
+      const selected = s.sel && s.sel.side === 'L' && s.sel.idx === i;
+      const ok = s.pairs[i] === p.answer[i];
+      let cls = 'match-item';
+      if (selected) cls += ' is-selected';
+      let note = '';
+      let mark = '';
+      if (reveal) {
+        cls += ok ? ' is-correct' : ' is-incorrect';
+        mark = markHtml(ok);
+        if (!ok) note = `<span class="match-note">${esc(UI.feedback.correctPartner)}${rich(p.right[p.answer[i]])}</span>`;
+      }
+      return `<button type="button" class="${cls}" id="m-${pi}-L-${i}" data-side="L" data-idx="${i}" aria-pressed="${selected ? 'true' : 'false'}" ${locked ? 'disabled' : ''}>
+        <span class="badge">${letter(i)}</span>
+        <span class="match-body"><span>${rich(text)} ${mark}</span>${note}</span></button>`;
+    }).join('');
+    const right = p.right.map((text, i) => {
+      const selected = s.sel && s.sel.side === 'R' && s.sel.idx === i;
+      const l = s.pairs.indexOf(i);
+      const badge = l >= 0 ? `<span class="badge">${letter(l)}</span>` : '<span class="badge is-empty" aria-hidden="true"></span>';
+      return `<button type="button" class="match-item${selected ? ' is-selected' : ''}" id="m-${pi}-R-${i}" data-side="R" data-idx="${i}" aria-pressed="${selected ? 'true' : 'false'}" ${locked ? 'disabled' : ''}>
+        <span class="match-body"><span>${rich(text)}</span></span>${badge}</button>`;
+    }).join('');
+    return `<div class="match">
+      <div class="match-col" role="group" aria-label="${UI.match.left}">${left}</div>
+      <div class="match-col is-right" role="group" aria-label="${UI.match.right}">${right}</div>
+    </div>`;
+  }
+
+  function renderFeedback(p, s) {
+    if (s.phase === 'answering') return '';
+    const ok = s.lastCorrect;
+    const title = `<p class="feedback-title"><span class="icon" aria-hidden="true">${ok ? 'check' : 'close'}</span>${ok ? UI.feedback.correct : UI.feedback.incorrect}</p>`;
+    const expl = s.phase === 'done'
+      ? `<p class="feedback-label">${UI.feedback.explanation}</p><p>${rich(p.explanation)}</p>`
+      : '';
+    return `<section class="feedback ${ok ? 'is-correct' : 'is-incorrect'}" id="feedback" role="status">${title}${expl}</section>`;
+  }
+
+  function renderQuestion(p, s, pi) {
+    const hint = p.type === 'choice' && p.multiple ? `<p class="hint">${UI.hint.multiple}</p>` : '';
+    let ui = '';
+    if (p.type === 'choice') ui = renderChoice(p, s, pi);
+    if (p.type === 'order') ui = renderOrder(p, s, pi);
+    if (p.type === 'match') ui = renderMatch(p, s, pi);
+    return `<div class="question">
+      <div class="question-head">${p.fig ? figure(p.fig, p.figAlt) : ''}<p class="prompt">${rich(p.prompt)}</p>${hint}</div>
+      ${ui}</div>${renderFeedback(p, s)}`;
+  }
+
+  function renderComplete() {
+    const n = state.pages.filter((s) => s.firstCorrect === true).length;
+    return `<div class="result">
+      <h2 class="page-title">${UI.complete.title}</h2>
+      <p class="result-label">${UI.complete.label}</p>
+      <p class="result-score">${esc(fmt(UI.complete.score, { n, total: questionCount }))}</p>
+    </div>`;
+  }
+
+  function renderProgress() {
+    const total = pages.length;
+    const n = state.complete ? total : state.page + 1;
+    document.getElementById('progress-fill').style.width = `${(n / total) * 100}%`;
+    const bar = document.getElementById('progress');
+    bar.setAttribute('aria-valuemax', total);
+    bar.setAttribute('aria-valuenow', n);
+    document.getElementById('progress-text').textContent = fmt(UI.progress, { n, total });
+  }
+
+  function renderPrimary() {
+    let label;
+    let disabled = false;
+    if (state.complete) label = UI.button.close;
+    else {
+      const p = pages[state.page];
+      const s = state.pages[state.page];
+      const isLast = state.page === pages.length - 1;
+      const advance = isLast ? UI.button.result : UI.button.next;
+      if (p.type === 'explain') label = advance;
+      else if (s.phase === 'answering') { label = UI.button.submit; disabled = !isAnswerComplete(p, s); }
+      else if (s.phase === 'retry') label = UI.button.retry;
+      else label = advance;
+    }
+    primary.textContent = label;
+    primary.disabled = disabled;
+  }
+
+  function render() {
+    const focusId = pendingFocus || (document.activeElement && main.contains(document.activeElement) ? document.activeElement.id : null);
+    pendingFocus = null;
+    if (sortable) { sortable.destroy(); sortable = null; }
+
+    if (state.complete) main.innerHTML = renderComplete();
+    else {
+      const p = pages[state.page];
+      const s = state.pages[state.page];
+      main.innerHTML = p.type === 'explain' ? renderExplain(p) : renderQuestion(p, s, state.page);
+      const list = document.getElementById('order-list');
+      if (list && s.phase === 'answering' && typeof Sortable !== 'undefined') {
+        sortable = new Sortable(list, {
+          handle: '.order-handle',
+          animation: reduceMotion ? 0 : 150,
+          onEnd: (e) => {
+            if (e.oldIndex === e.newIndex) return;
+            const [moved] = s.order.splice(e.oldIndex, 1);
+            s.order.splice(e.newIndex, 0, moved);
+            render();
+          }
+        });
+      }
+    }
+    renderProgress();
+    renderPrimary();
+    syncMockbar();
+    if (focusId) {
+      const el = document.getElementById(focusId);
+      if (el && !el.disabled) el.focus({ preventScroll: true });
+    }
+  }
+
+  // ---- 操作 ----
+  function goTo(page) {
+    state.complete = page >= pages.length;
+    state.page = state.complete ? pages.length - 1 : page;
+    render();
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }
+
+  // ユニット一覧は対象外のため、モックでは回答をリセットしてページ1に戻る（完了画面の「閉じる」も同じ）
+  const backBtn = document.getElementById('back-btn');
+  backBtn.setAttribute('aria-label', UI.back);
+  backBtn.title = UI.back;
+  backBtn.addEventListener('click', () => { resetAll(); goTo(0); });
+
+  primary.addEventListener('click', () => {
+    if (state.complete) { resetAll(); goTo(0); return; }
+    const p = pages[state.page];
+    const s = state.pages[state.page];
+    if (p.type === 'explain' || s.phase === 'done') { goTo(state.page + 1); return; }
+    if (s.phase === 'retry') { s.phase = 'answering'; render(); return; }
+    if (!isAnswerComplete(p, s)) return;
+    s.attempts += 1;
+    s.sel = null;
+    const ok = judge(p, s);
+    if (s.attempts === 1) s.firstCorrect = ok;
+    s.lastCorrect = ok;
+    if (ok || state.plan === 'A' || (state.plan === 'C' && s.attempts >= 2)) s.phase = 'done';
+    else s.phase = 'retry';
+    render();
+    const fb = document.getElementById('feedback');
+    if (fb) fb.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
+  });
+
+  main.addEventListener('change', (e) => {
+    const input = e.target.closest('[data-choice]');
+    if (!input) return;
+    const p = pages[state.page];
+    const s = state.pages[state.page];
+    const i = Number(input.dataset.choice);
+    if (p.multiple) s.selected = input.checked ? [...s.selected, i] : s.selected.filter((v) => v !== i);
+    else s.selected = [i];
+    pendingFocus = input.id;
+    render();
+  });
+
+  main.addEventListener('click', (e) => {
+    const s = state.pages[state.page];
+    const item = e.target.closest('[data-side]');
+    if (item) {
+      matchClick(s, item.dataset.side, Number(item.dataset.idx));
+      pendingFocus = item.id;
+      render();
+    }
+  });
+
+  // ドラッグできない利用者向けに、ドラッグハンドルの↑↓キーで1つずつ移動する
+  main.addEventListener('keydown', (e) => {
+    const handle = e.target.closest('.order-handle');
+    if (!handle || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    e.preventDefault();
+    const s = state.pages[state.page];
+    const pos = Number(handle.dataset.pos);
+    const to = pos + (e.key === 'ArrowUp' ? -1 : 1);
+    if (to < 0 || to >= s.order.length) return;
+    [s.order[pos], s.order[to]] = [s.order[to], s.order[pos]];
+    pendingFocus = handle.id;
+    render();
+  });
+
+  // ---- モック用の操作欄 ----
+  const planSelect = document.getElementById('plan-select');
+  const pageSelect = document.getElementById('page-select');
+  const themeSelect = document.getElementById('theme-select');
+
+  function setupMockbar() {
+    document.getElementById('mock-title').textContent = UI.mock.title;
+    document.getElementById('plan-label').textContent = UI.mock.plan;
+    document.getElementById('page-label').textContent = UI.mock.page;
+    document.getElementById('theme-label').textContent = UI.mock.theme;
+    document.getElementById('lesson-subject').textContent = LESSON.subject;
+    document.getElementById('lesson-title').textContent = LESSON.title;
+    planSelect.innerHTML = Object.entries(UI.mock.plans).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
+    pageSelect.innerHTML = pages.map((p, i) => `<option value="${i}">${i + 1} ${esc(UI.mock.kinds[kindKey(p)])}</option>`).join('')
+      + `<option value="${pages.length}">${esc(UI.mock.complete)}</option>`;
+    themeSelect.innerHTML = Object.entries(UI.mock.themes).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
+    const current = document.documentElement.dataset.theme;
+    themeSelect.value = current === 'light' || current === 'dark' ? current : 'auto';
+
+    // 案ごとに再回答の回数の扱いが異なるため、案を切り替えたときはすべての回答をリセットする
+    planSelect.addEventListener('change', () => { state.plan = planSelect.value; resetAll(); render(); });
+    pageSelect.addEventListener('change', () => goTo(Number(pageSelect.value)));
+    themeSelect.addEventListener('change', () => {
+      if (themeSelect.value === 'auto') delete document.documentElement.dataset.theme;
+      else document.documentElement.dataset.theme = themeSelect.value;
+    });
+  }
+  function syncMockbar() {
+    planSelect.value = state.plan;
+    pageSelect.value = String(state.complete ? pages.length : state.page);
+  }
+
+  // 外部ライブラリを読み込めなかった場合は、操作欄に表示する
+  function reportLoadErrors() {
+    const missing = [];
+    if (typeof katex === 'undefined') missing.push('KaTeX');
+    if (typeof Sortable === 'undefined') missing.push('SortableJS');
+    if (missing.length === 0) return;
+    const el = document.getElementById('load-error');
+    el.textContent = fmt(UI.mock.loadError, { names: missing.join('、') });
+    el.hidden = false;
+    console.error(`Failed to load: ${missing.join(', ')}`);
+  }
+
+  setupMockbar();
+  reportLoadErrors();
+  resetAll();
+  render();
+})();
+</script>
