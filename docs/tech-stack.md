@@ -41,6 +41,8 @@ OSLAF（Open-source learning application framework、仮称）の技術選定で
 | 数式 | KaTeX | remark-math + rehype-katex。ビルド時に変換する |
 | 図 | Mermaid | |
 | グラフ | matplotlib | ビルド時にSVGを出力する。スクリプトはリポジトリで管理する |
+| インタラクティブな図 | JSXGraph | パラメータを動かして見せる図に使う |
+| 力学系の図 | TikZ + dvisvgm | 荷重図、断面図、工具形状など。TeX Liveでビルド時にSVG化し、図のデザインを揃える |
 | 配布 | Docker | マルチステージビルド。Python・TeX Liveはビルド用ステージにだけ入れる |
 
 ## 後回し
@@ -51,6 +53,4 @@ OSLAF（Open-source learning application framework、仮称）の技術選定で
 
 ## 未決
 
-- JSXGraph: 三角関数・微積分・ベクトルで、パラメータを動かして見せる需要がある。採用の方向で検討する
-- 力学系の図（荷重図、断面図、工具形状）の描き方: TikZ + dvisvgm（TeX Live）を候補とする
 - フレームワークとコンテンツを別々に開発する際の、リポジトリ構成とコンテンツの取り込み方
