@@ -6,6 +6,7 @@ OSLAF（Open-source learning application framework、仮称）の技術選定で
 
 ## 方針
 
+- 自力で解く力ではなく、概念の理解を目的とする。問題は手順の並び替えと、式・手法・解釈の選択を中心にし、式の入力は扱わない
 - 各分野でデファクトスタンダードの技術を選ぶ（npmのダウンロード数で確認する）
 - ブラウザで動かし、OSごとのビルドを不要にする
 - 式や図のソースはテキストのまま管理し、表示用の形式にはビルド時に変換する
@@ -40,18 +41,16 @@ OSLAF（Open-source learning application framework、仮称）の技術選定で
 | 数式 | KaTeX | remark-math + rehype-katex。ビルド時に変換する |
 | 図 | Mermaid | |
 | グラフ | matplotlib | ビルド時にSVGを出力する。スクリプトはリポジトリで管理する |
-| 回路図 | circuitikz | TeX Live + dvisvgmでビルド時にSVG化する |
 | 配布 | Docker | マルチステージビルド。Python・TeX Liveはビルド用ステージにだけ入れる |
 
 ## 後回し
 
+- 電気電子の科目と、回路図（circuitikz）
 - FSRS（ts-fsrs）による復習間隔の計算
 - 認証・同期。最初はブラウザ保存（IndexedDB + Dexie）だけでもよい
 
 ## 未決
 
 - JSXGraph: 三角関数・微積分・ベクトルで、パラメータを動かして見せる需要がある。採用の方向で検討する
-- 力学系の図（荷重図、断面図、工具形状）の描き方: 回路図用に導入するTeX LiveでTikZが使えるため、TikZ + dvisvgmを候補とする
-- circuitikz: 現時点の科目に回路が無いため、必要になるまで導入を保留する
-- 解答の入力形式と判定: 数値と単位、数式の入力が要る。数式の等価判定に使うライブラリ（mathjsなど）
+- 力学系の図（荷重図、断面図、工具形状）の描き方: TikZ + dvisvgm（TeX Live）を候補とする
 - フレームワークとコンテンツを別々に開発する際の、リポジトリ構成とコンテンツの取り込み方
