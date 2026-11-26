@@ -73,6 +73,7 @@ a { color: inherit; }
   font-size: 1.25em; line-height: 1;
   letter-spacing: normal; text-transform: none; white-space: nowrap;
   display: inline-block; vertical-align: middle; overflow: hidden;
+  width: 1em; height: 1em;
   font-feature-settings: "liga";
   font-variation-settings: "wght" var(--icon-weight), "opsz" 24, "FILL" 0, "GRAD" 0;
   user-select: none;
@@ -125,7 +126,7 @@ a { color: inherit; }
 
 main.inner { display: grid; gap: var(--space-4); padding-block: var(--space-2) var(--space-8); }
 
-/* ユニット一覧 */
+/* ユニット一覧：未完了の前提と完了数 */
 .unit-prereq { margin: 0; font-size: var(--size-xs); line-height: var(--line-tight); color: var(--fg-muted); }
 .unit-progress {
   display: inline-flex; align-items: center; gap: var(--space-1);
@@ -134,7 +135,7 @@ main.inner { display: grid; gap: var(--space-4); padding-block: var(--space-2) v
 .unit-progress .icon { color: var(--accent); }
 
 /* マップ */
-.map-scroll { overflow-x: auto; overflow-y: hidden; padding-bottom: var(--space-2); }
+.map-scroll { overflow-x: auto; overflow-y: hidden; padding: 0 4px var(--space-2); }
 .map { position: relative; margin-inline: auto; }
 .map svg { position: absolute; inset: 0; overflow: visible; }
 .edge { fill: none; stroke: var(--fg-muted); stroke-width: 1.5; stroke-linejoin: round; }
@@ -189,7 +190,7 @@ main.inner { display: grid; gap: var(--space-4); padding-block: var(--space-2) v
 .lesson-row.is-next { border: var(--border-strong) solid var(--accent); }
 .lesson-check { display: inline-grid; place-items: center; color: var(--accent); }
 .lesson-check .icon { --icon-weight: 600; font-size: 1.5rem; }
-/* 右端の「問題n問 >」。次のレッスンだけ塗りのボタンにする。位置が揃うよう、塗らない行も同じ余白を取る */
+/* 右端の「問題n問 >」。次のレッスンだけ背景をアクセントで塗る。位置が揃うよう、塗らない行も同じ余白を取る */
 .lesson-end {
   display: inline-flex; align-items: center; gap: var(--space-1);
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
@@ -406,13 +407,13 @@ main.inner { display: grid; gap: var(--space-4); padding-block: var(--space-2) v
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const icon = (name) => `<span class="icon" aria-hidden="true">${name}</span>`;
 
-  // ユニットを id で引けるようにし、科目の列番号と科目内の順番を付ける
+  // ユニットをidで参照できるようにし、科目の列番号と科目内の順番を付ける
   const units = new Map();
   DATA.subjects.forEach((subject, col) => {
     subject.units.forEach((u, i) => units.set(u.id, { ...u, subject, col, index: i }));
   });
 
-  const state = { screen: 'list', subject: DATA.subjects[0].id, open: null, hover: null, progress: 'sample' };
+  const state = { screen: 'list', subject: DATA.subjects[0].id, picked: null, hover: null, focus: null, progress: 'sample' };
 
   const doneCount = (u) => (state.progress === 'sample' ? (DATA.sampleProgress[u.id] || 0) : 0);
   const status = (u) => {
@@ -429,7 +430,7 @@ main.inner { display: grid; gap: var(--space-4); padding-block: var(--space-2) v
   const completedIcon = () => `${icon('check_circle')}<span class="sr-only">${UI.completed}</span>`;
 
   // ---- ユニット一覧 ----
-  // 次のレッスン：学習中のユニットと、科目内で最初の未完了のユニットの、最初の未完了のレッスン
+  // 次のレッスン：学習中のユニットと、科目内で最初の未完了のユニットそれぞれで、最初の未完了のレッスン
   function nextLessonIndex(u, subject) {
     const d = doneCount(u);
     if (d >= u.lessons.length) return -1;
@@ -448,7 +449,7 @@ main.inner { display: grid; gap: var(--space-4); padding-block: var(--space-2) v
       const u = units.get(raw.id);
       const prereq = prereqText(u);
       const ratio = (doneCount(u) / u.lessons.length) * 100;
-      return `<section class="unit-sec${u.id === state.open ? ' is-current' : ''}" id="unit-${u.id}">
+      return `<section class="unit-sec${u.id === state.picked ? ' is-current' : ''}" id="unit-${u.id}">
         <div class="unit-sec-head">
           <h2 class="unit-sec-title">${esc(u.name)}</h2>
           <span class="unit-progress">${status(u) === 'done' ? completedIcon() : ''}${progressText(u)}</span>
@@ -462,8 +463,8 @@ main.inner { display: grid; gap: var(--space-4); padding-block: var(--space-2) v
   }
 
   // モック用の仮の値：問題数を、ユニットとレッスンの位置から決める
-  function lessonInfo(u, i) {
-    return { q: 3 + ((u.index * 3 + i + u.col) % 3) };
+  function questionCount(u, i) {
+    return 3 + ((u.index * 3 + i + u.col) % 3);
   }
 
   function renderLessons(u, next) {
@@ -473,7 +474,7 @@ main.inner { display: grid; gap: var(--space-4); padding-block: var(--space-2) v
       return `<li><a class="lesson-row ${cls}" href="${esc(DATA.lessonUrl)}" target="_blank" rel="noopener">
         <span class="lesson-check">${done ? `${icon('check')}<span class="sr-only">${UI.lessonDone}</span>` : ''}</span>
         <span class="lesson-name">${esc(name)}</span>
-        <span class="lesson-end">${esc(fmt(UI.lessonMeta, lessonInfo(u, i)))}${icon('chevron_right')}</span>
+        <span class="lesson-end">${esc(fmt(UI.lessonMeta, { q: questionCount(u, i) }))}${icon('chevron_right')}</span>
       </a></li>`;
     }).join('')}</ol>`;
   }
@@ -522,7 +523,7 @@ main.inner { display: grid; gap: var(--space-4); padding-block: var(--space-2) v
         if (a.col === b.col && !blocked) {
           raw.push({ from: pid, to: u.id, straight: true, a, b });
         } else {
-          // 対象が右の列なら右、左の列なら左へ出る。同じ列なら右へ出る（最後の列のみ左）
+          // 出る方向は、対象が右の列なら右、左の列なら左。同じ列なら右（最後の列のみ左）
           const lastCol = DATA.subjects.length - 1;
           const dir = b.col > a.col ? 1 : b.col < a.col ? -1 : (a.col === lastCol ? -1 : 1);
           const lane = dir > 0 ? a.col : a.col - 1;
@@ -533,7 +534,9 @@ main.inner { display: grid; gap: var(--space-4); padding-block: var(--space-2) v
     // 同じ通路を通る矢印は、少しずつずらして重ならないようにする
     const laneCount = new Map();
     const rowCount = new Map();
-    raw.filter((e) => !e.straight).forEach((e) => {
+    // 下まで続く矢印ほど前提の列の側に置き、同じ通路の矢印が交差しないようにする
+    const bent = raw.filter((e) => !e.straight).sort((x, y) => (x.dir > 0 ? y.b.row - x.b.row : x.b.row - y.b.row));
+    bent.forEach((e) => {
       e.laneIdx = laneCount.get(e.lane) || 0;
       laneCount.set(e.lane, e.laneIdx + 1);
       e.rowIdx = rowCount.get(e.b.row) || 0;
@@ -562,8 +565,8 @@ main.inner { display: grid; gap: var(--space-4); padding-block: var(--space-2) v
     return set;
   }
 
-  // 強調の対象。マウスを乗せた、またはフォーカスしたユニットを優先し、なければ一覧で開いていたユニット
-  function focusUnit() { return state.hover || state.open; }
+  // 強調の対象。ポインターを乗せたユニット、フォーカスしたユニット、マップから最後に選んだユニットの順に優先する
+  function focusUnit() { return state.hover || state.focus || state.picked; }
 
   function renderMap() {
     const target = focusUnit();
@@ -582,7 +585,7 @@ main.inner { display: grid; gap: var(--space-4); padding-block: var(--space-2) v
       const p = pos.get(u.id);
       const st = status(u);
       let cls = 'node';
-      if (u.id === state.open) cls += ' is-current';
+      if (u.id === state.picked) cls += ' is-current';
       else if (hl.has(u.id)) cls += ' is-hl';
       const stateHtml = st === 'done' ? completedIcon() : st === 'doing' ? progressText(u) : '';
       nodes.push(`<button type="button" class="${cls}" id="node-${u.id}" data-node="${u.id}"
@@ -629,13 +632,13 @@ main.inner { display: grid; gap: var(--space-4); padding-block: var(--space-2) v
     if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
   }
 
-  // マップでは、強調の更新のたびに全体を描き直すとフォーカスとスクロール位置が失われるため、クラスだけを更新する
+  // フォーカスとスクロール位置を保つため、全体は描き直さず、枠はクラスのみ更新する。矢印は強調したものを前面に描くため、矢印の層だけを描き直す
   function updateHighlight() {
     const target = focusUnit();
     const hl = target ? ancestors(target) : new Set();
     if (target) hl.add(target);
     main.querySelectorAll('.node').forEach((n) => {
-      n.classList.toggle('is-hl', hl.has(n.dataset.node) && n.dataset.node !== state.open);
+      n.classList.toggle('is-hl', hl.has(n.dataset.node) && n.dataset.node !== state.picked);
     });
     const g = document.getElementById('edges');
     if (!g) return;
@@ -647,15 +650,17 @@ main.inner { display: grid; gap: var(--space-4); padding-block: var(--space-2) v
     if (e.target.closest('#back-list')) {
       state.screen = 'list';
       state.hover = null;
-      render();
-      if (state.open) document.getElementById(`unit-${state.open}`)?.scrollIntoView({ block: 'center', behavior: 'auto' });
+      state.focus = null;
+      render('open-map');
+      if (state.picked) document.getElementById(`unit-${state.picked}`)?.scrollIntoView({ block: 'center', behavior: 'auto' });
       return;
     }
     if (!e.target.closest('#open-map')) return;
     state.screen = 'map';
     state.hover = null;
-    render();
-    // 現在の科目の列が見えるようにスクロールする
+    state.focus = null;
+    render('back-list');
+    // 遷移元の科目の列が中央に来るようにスクロールする
     const scroller = document.getElementById('map-scroll');
     const col = DATA.subjects.findIndex((s) => s.id === state.subject);
     if (scroller) scroller.scrollLeft = Math.max(0, col * (NODE_W + GAP_X) - (scroller.clientWidth - NODE_W) / 2);
@@ -668,22 +673,23 @@ main.inner { display: grid; gap: var(--space-4); padding-block: var(--space-2) v
       const u = units.get(node.dataset.node);
       state.screen = 'list';
       state.subject = u.subject.id;
-      state.open = u.id;
+      state.picked = u.id;
       state.hover = null;
-      render();
+      state.focus = null;
+      render('open-map');
       document.getElementById(`unit-${u.id}`)?.scrollIntoView({ block: 'center', behavior: 'auto' });
     }
   });
 
-  const setHover = (id) => {
-    if (state.screen !== 'map' || state.hover === id) return;
-    state.hover = id;
+  const setTarget = (key, id) => {
+    if (state.screen !== 'map' || state[key] === id) return;
+    state[key] = id;
     updateHighlight();
   };
-  main.addEventListener('pointerover', (e) => { const n = e.target.closest('[data-node]'); if (n) setHover(n.dataset.node); });
-  main.addEventListener('pointerout', (e) => { const n = e.target.closest('[data-node]'); if (n && !n.contains(e.relatedTarget)) setHover(null); });
-  main.addEventListener('focusin', (e) => { const n = e.target.closest('[data-node]'); if (n) setHover(n.dataset.node); });
-  main.addEventListener('focusout', (e) => { if (e.target.closest('[data-node]')) setHover(null); });
+  main.addEventListener('pointerover', (e) => { const n = e.target.closest('[data-node]'); if (n) setTarget('hover', n.dataset.node); });
+  main.addEventListener('pointerout', (e) => { const n = e.target.closest('[data-node]'); if (n && !n.contains(e.relatedTarget)) setTarget('hover', null); });
+  main.addEventListener('focusin', (e) => { const n = e.target.closest('[data-node]'); if (n) setTarget('focus', n.dataset.node); });
+  main.addEventListener('focusout', (e) => { if (e.target.closest('[data-node]')) setTarget('focus', null); });
 
   // ---- モック用の操作欄 ----
   function setupMockbar() {
