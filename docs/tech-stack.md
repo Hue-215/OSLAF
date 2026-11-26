@@ -20,6 +20,7 @@ OSLAF（Open-source learning application framework、仮称）の技術選定で
 | UI | React | 出題画面などをislandとして置く |
 | サーバーとの通信 | Astro Actions | |
 | ORM | Drizzle | SQLite・PostgreSQL・D1のどれにも移れる |
+| DB | SQLite | ローカルで読み書きする。公開を検討する段階で再検討する |
 | 認証 | Better Auth | 必要になってから導入する |
 | 教材 | MDX + Content Collections | frontmatterをzodで検証する。gitで差分を見られる |
 | 数式 | KaTeX | remark-math + rehype-katex。ビルド時に変換する |
@@ -35,6 +36,5 @@ OSLAF（Open-source learning application framework、仮称）の技術選定で
 
 ## 未決
 
-- DB: SQLite（セルフホストで少人数ならこちら）かPostgreSQL
 - 関数をインタラクティブに動かす問題が必要になった場合のJSXGraph
 - フレームワークとコンテンツを別々に開発する際の、リポジトリ構成とコンテンツの取り込み方
