@@ -39,9 +39,9 @@ OSLAF（Open-source learning application framework、仮称）の技術選定。
 | 教材 | MDX + Content Collections | frontmatterをzodで検証 |
 | 数式 | KaTeX | remark-math + rehype-katexでビルド時に変換 |
 | 図 | Mermaid | rehype-mermaidでビルド時にSVGへ変換 |
-| グラフ | matplotlib | ビルド時にSVGを出力。スクリプトはリポジトリで管理 |
+| グラフ | matplotlib | せん断力図、応力ひずみ線図、P-V線図など座標上のグラフ。ビルド時にSVGを出力。スクリプトはリポジトリで管理 |
 | インタラクティブな図 | JSXGraph | 方針の例外として、ブラウザ上で描画 |
-| 力学系の図 | TikZ + dvisvgm | 荷重図、断面図、工具形状など。TeX Liveでビルド時にSVGへ変換し、図のデザインを統一 |
+| 模式図 | TikZ + dvisvgm | 荷重図、断面図、工具形状など。TeX Liveでビルド時にSVGへ変換し、図のデザインを統一 |
 | 配布 | Docker | マルチステージビルド。Python・TeX Live・Chromiumはビルド用ステージのみに導入 |
 
 ## 保留
