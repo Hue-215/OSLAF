@@ -432,10 +432,8 @@ main.inner { display: grid; gap: var(--space-4); padding-block: var(--space-2) v
   // ---- ユニット一覧 ----
   // 次のレッスン：学習中のユニットと、科目内で最初の未完了のユニットそれぞれで、最初の未完了のレッスン
   function nextLessonIndex(u, subject) {
-    const d = doneCount(u);
-    if (d >= u.lessons.length) return -1;
-    const firstUndone = subject.units.map((x) => units.get(x.id)).find((x) => status(x) !== 'done');
-    return status(u) === 'doing' || (firstUndone && firstUndone.id === u.id) ? d : -1;
+    const firstUndone = subject.units.find((x) => status(x) !== 'done');
+    return status(u) === 'doing' || firstUndone?.id === u.id ? doneCount(u) : -1;
   }
 
   function lessonState(u, i, next) {
@@ -568,17 +566,29 @@ main.inner { display: grid; gap: var(--space-4); padding-block: var(--space-2) v
   // 強調の対象。ポインターを乗せたユニット、フォーカスしたユニット、マップから最後に選んだユニットの順に優先する
   function focusUnit() { return state.hover || state.focus || state.picked; }
 
-  function renderMap() {
+  // 強調するユニットの集合：強調の対象と、前提をたどったすべてのユニット
+  function highlightSet() {
     const target = focusUnit();
     const hl = target ? ancestors(target) : new Set();
     if (target) hl.add(target);
-    const { width, height, pos, edges } = layout;
+    return hl;
+  }
+
+  // 矢印の層。強調した矢印を最後に描き、前面に出す
+  function edgePaths(hl) {
+    return layout.edges
+      .map((e) => ({ ...e, isHl: hl.has(e.from) && hl.has(e.to) }))
+      .sort((a, b) => a.isHl - b.isHl)
+      .map((e) => `<path class="edge${e.isHl ? ' is-hl' : ''}" d="${e.d}" marker-end="url(#${e.isHl ? 'arrow-hl' : 'arrow'})"/>`)
+      .join('');
+  }
+
+  function renderMap() {
+    const hl = highlightSet();
+    const { width, height, pos } = layout;
 
     const heads = DATA.subjects.map((s, col) => `<div class="col-head${s.id === state.subject ? ' is-current' : ''}"
       style="left:${col * (NODE_W + GAP_X)}px;width:${NODE_W}px;height:${HEAD_H}px">${esc(s.name)}</div>`).join('');
-
-    const sorted = edges.map((e) => ({ ...e, isHl: hl.has(e.from) && hl.has(e.to) })).sort((a, b) => a.isHl - b.isHl);
-    const paths = sorted.map((e) => `<path class="edge${e.isHl ? ' is-hl' : ''}" d="${e.d}" marker-end="url(#${e.isHl ? 'arrow-hl' : 'arrow'})"/>`).join('');
 
     const nodes = [];
     units.forEach((u) => {
@@ -588,7 +598,7 @@ main.inner { display: grid; gap: var(--space-4); padding-block: var(--space-2) v
       if (u.id === state.picked) cls += ' is-current';
       else if (hl.has(u.id)) cls += ' is-hl';
       const stateHtml = st === 'done' ? completedIcon() : st === 'doing' ? progressText(u) : '';
-      nodes.push(`<button type="button" class="${cls}" id="node-${u.id}" data-node="${u.id}"
+      nodes.push(`<button type="button" class="${cls}" data-node="${u.id}"
         style="left:${p.x}px;top:${p.y}px;width:${NODE_W}px;height:${NODE_H}px">
         <span class="node-name">${esc(u.name)}</span>
         <span class="node-state">${stateHtml}</span>
@@ -596,13 +606,13 @@ main.inner { display: grid; gap: var(--space-4); padding-block: var(--space-2) v
     });
 
     return `<div class="map-scroll" id="map-scroll">
-      <div class="map" id="map" style="width:${width}px;height:${height}px">
+      <div class="map" style="width:${width}px;height:${height}px">
         <svg width="${width}" height="${height}" aria-hidden="true">
           <defs>
             <marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="arrow" d="M0 0 L10 5 L0 10 Z"/></marker>
             <marker id="arrow-hl" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path class="arrow-hl" d="M0 0 L10 5 L0 10 Z"/></marker>
           </defs>
-          <g id="edges">${paths}</g>
+          <g id="edges">${edgePaths(hl)}</g>
         </svg>
         ${heads}
         ${nodes.join('')}
@@ -634,16 +644,11 @@ main.inner { display: grid; gap: var(--space-4); padding-block: var(--space-2) v
 
   // フォーカスとスクロール位置を保つため、全体は描き直さず、枠はクラスのみ更新する。矢印は強調したものを前面に描くため、矢印の層だけを描き直す
   function updateHighlight() {
-    const target = focusUnit();
-    const hl = target ? ancestors(target) : new Set();
-    if (target) hl.add(target);
+    const hl = highlightSet();
     main.querySelectorAll('.node').forEach((n) => {
       n.classList.toggle('is-hl', hl.has(n.dataset.node) && n.dataset.node !== state.picked);
     });
-    const g = document.getElementById('edges');
-    if (!g) return;
-    const sorted = layout.edges.map((e) => ({ ...e, isHl: hl.has(e.from) && hl.has(e.to) })).sort((a, b) => a.isHl - b.isHl);
-    g.innerHTML = sorted.map((e) => `<path class="edge${e.isHl ? ' is-hl' : ''}" d="${e.d}" marker-end="url(#${e.isHl ? 'arrow-hl' : 'arrow'})"/>`).join('');
+    document.getElementById('edges').innerHTML = edgePaths(hl);
   }
 
   header.addEventListener('click', (e) => {
