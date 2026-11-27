@@ -30,7 +30,7 @@ OSLAF（Open-source learning application framework、仮称）の技術選定。
 
 | 項目 | 選定 | 備考 |
 | --- | --- | --- |
-| ライセンス | MIT | 配布物に含まれるnpm依存はMIT・BSD・Apache-2.0・ISC・パブリックドメインに限定し、license-checkerで確認（JSXGraphはMITを選択）。ビルド専用ツールは対象外。生成物に埋め込むフォントのライセンスは別途確認 |
+| ライセンス | MIT | 配布物に含まれるnpm依存（推移的な依存を含む本番用の依存）はMIT・BSD・Apache-2.0・ISC・0BSD・パブリックドメイン（Unlicense、CC0-1.0）に限定し、license-checkerで確認（JSXGraphはMITを選択）。`OR`の式は、いずれかが許可されていれば可とする。フォントのパッケージ（`@fontsource-variable/noto-sans-jp`）のみ、SIL OFL 1.1を許可する。ビルド専用ツール（TeX Live、mupdf-toolsなど）は対象外。図に埋め込む原ノ味角ゴシックはSIL OFL 1.1 |
 | フレームワーク | Astro + @astrojs/node（standalone） | 教材ページは静的生成。ユーザーの状態を扱うページのみ`prerender = false` |
 | UI | React | 出題画面などをislandとして配置 |
 | アイコン | Material Symbols（Outlined） | Apache-2.0。可変ウェイトのため、本文のフォント（Noto Sans JP）に線の太さを合わせられる。使い方は[出題画面と学習フロー](lesson-screen.md) |
@@ -40,10 +40,11 @@ OSLAF（Open-source learning application framework、仮称）の技術選定。
 | 教材 | MDX + Content Collections | frontmatterをzodで検証。構成と書き方は[教材の構成](content-schema.md) |
 | 数式 | KaTeX | remark-math + rehype-katexでビルド時に変換。Astro 7.4の時点で標準のMarkdownの処理系（`satteri`）はremark・rehypeのプラグインを実行しないため、integrationが`markdown.processor`に`@astrojs/markdown-remark`の`unified()`を設定する。MDXもこの設定を引き継ぐ |
 | 図 | Mermaid | rehype-mermaidでビルド時にSVGへ変換 |
-| グラフ | matplotlib | せん断力図、応力ひずみ線図、P-V線図など座標上のグラフ。ビルド時にSVGを出力。スクリプトはリポジトリで管理（配置は[Issue #6](https://github.com/Hue-215/OSLAF/issues/6)で決定） |
+| グラフ | matplotlib | せん断力図、応力ひずみ線図、P-V線図など座標上のグラフ。ビルド時にSVGを出力。スクリプトは科目のリポジトリで管理（配置は[教材の構成](content-schema.md#図)） |
 | インタラクティブな図 | JSXGraph | 方針の例外として、ブラウザ上で描画 |
 | 模式図 | TikZ + dvisvgm | 荷重図、断面図、工具形状など。TeX Liveでビルド時にSVGへ変換し、図のデザインを統一 |
 | フレームワークの配布 | Astroのintegration | gitのタグで配布。カリキュラムのプロジェクトが、フレームワークと科目を依存として取り込む。構成は[配布とリポジトリの構成](distribution.md) |
+| テスト | Vitest + Playwright Test | [テスト](testing.md) |
 | デプロイ | Docker | マルチステージビルド。Python・TeX Live・Chromiumはビルド用ステージのみに導入。Dockerfileはカリキュラムのプロジェクトに置く（[Dockerfile](distribution.md#dockerfile)） |
 
 ## 保留

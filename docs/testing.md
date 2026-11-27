@@ -1,0 +1,45 @@
+# テスト
+
+フレームワークの自動テストの基盤。[Issue #6](https://github.com/Hue-215/OSLAF/issues/6)で決定した。各仕様書の「確認項目」は、本書の基盤で自動テストとして実装する。
+
+## 種類
+
+| 種類 | ツール | 対象 | 置き場所 |
+| --- | --- | --- | --- |
+| 単体 | Vitest | 構成の解決と検証、問題数、SVGの加工、図の変換、完了の記録の関数、パッケージの内容 | `tests/unit/` |
+| ビルド | Vitest | 一時ディレクトリに生成したプロジェクトで`astro build`を実行し、終了コードと出力を確認する | `tests/build/` |
+| E2E | Playwright Test（Chromium） | ビルドしたプロジェクトのサーバーを起動し、ブラウザで操作する | `tests/e2e/` |
+| Docker | シェルスクリプトとPlaywright Test | [配布とリポジトリの構成](distribution.md#確認項目)の手順で`docker build`し、起動したコンテナに対してE2Eのテストの一部を実行する | `tests/docker/` |
+
+## 実行環境
+
+図の変換にTeX LiveとPythonが必要なため、単体・ビルド・E2Eのテストは、`docker/dev.Dockerfile`のイメージで実行する。このイメージは、[Dockerfile](distribution.md#dockerfile)のビルド用のステージと同じパッケージを含む。
+
+| コマンド | 内容 |
+| --- | --- |
+| `npm run test:container` | テスト用のイメージを作成し、その中で`npm test`を実行する |
+| `npm test` | 単体・ビルド・E2Eのテストを実行する。必要なツールがそろった環境で使う |
+| `npm run test:docker` | Dockerのテストを実行する。Dockerが必要 |
+| `npm run check:licenses` | 依存のライセンスを確認する（[技術選定](tech-stack.md#決定)） |
+
+`examples/`のプロジェクトは、テストの前に`npm install --install-links`でインストールする。
+
+## DBとAction
+
+- DBへの記録は、単体テストでは、一時ディレクトリのDBに対して記録の関数を呼んで確認する
+- E2Eでは、テストのファイルごとに一時ディレクトリの`OSLAF_DB_PATH`でサーバーを起動する。テストの前にDBの行を削除し、DBのファイルを直接読んで確認する
+- `completeLesson`の応答の遅延と失敗は、Playwrightで通信を差し替えて再現する
+- ブラウザから`/_actions/`を直接呼ぶテストは書かない（Astroの内部の通信で、公開APIでないため）。Actionの入力の扱いは、記録の関数の単体テストで確認する
+
+## 外部への通信
+
+E2Eは、外部への通信を遮断して実行する。フォントとKaTeXは自己ホストのため、遮断しても表示は変わらない。
+
+## CI
+
+GitHub Actionsで、pull requestと`develop`・`main`へのpushのたびに次の2ジョブを実行する。
+
+| ジョブ | 内容 |
+| --- | --- |
+| `test` | テスト用のイメージで、単体・ビルド・E2Eのテストとライセンスの確認 |
+| `docker` | Dockerのテスト |
