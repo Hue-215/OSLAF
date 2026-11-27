@@ -155,7 +155,7 @@ src/actions/index.ts           プレビュー用（再エクスポート）
   "name": "@x/math",
   "version": "1.2.0",
   "type": "module",
-  "files": ["subject.yaml", "*/*.mdx"],
+  "files": ["subject.yaml", "*/*.mdx", "*/figures/*"],
   "scripts": { "dev": "astro dev", "build": "astro build" },
   "peerDependencies": { "oslaf": "^0.1.0" },
   "devDependencies": {
@@ -169,7 +169,7 @@ src/actions/index.ts           プレビュー用（再エクスポート）
 - `peerDependencies`の`oslaf`に、対応する教材の形式を、フレームワークのバージョンの範囲で指定する
 - プレビュー用のファイルは`files`に含めないため、カリキュラムのプロジェクトに取り込まれない。`devDependencies`も、依存先としてはインストールされない
 - `exports`と`prepare`スクリプトは置かない（`exports`は`<パッケージ名>/package.json`の解決を妨げ、`prepare`はgit依存の取得時に`devDependencies`をインストールさせるため）
-- 図のソースを含める場合の`files`は、図のソースの配置とあわせて[Issue #6](https://github.com/Hue-215/OSLAF/issues/6)で決定する
+- `files`の`*/figures/*`は、図のソースと画像（[図](content-schema.md#図)）を含めるためのもの
 
 ### 科目単体のプレビュー
 
@@ -186,10 +186,10 @@ src/actions/index.ts           プレビュー用（再エクスポート）
 
 次のディレクトリは、カリキュラムのプロジェクトでは科目のディレクトリ、科目単体のプロジェクトではユニットのディレクトリとして扱わず、教材の検証の対象から外す。
 
-- `node_modules`、`src`、`public`、`dist`
+- `node_modules`、`src`、`public`、`dist`、`data`（DBの既定の保存先。[進捗と表示状態の保存](progress.md#dbの実装)）
 - `.`で始まる名前
 
-科目IDとユニットIDに`src`、`public`、`dist`を使うと、予約名であることを理由としてビルドを失敗させる（`node_modules`と`.`で始まる名前は、[ID](content-schema.md#id)の規則により使えない）。
+科目IDとユニットIDに`src`、`public`、`dist`、`data`を使うと、予約名であることを理由としてビルドを失敗させる（`node_modules`と`.`で始まる名前は、[ID](content-schema.md#id)の規則により使えない）。
 
 ## ビルド時の検証
 
@@ -213,11 +213,24 @@ package.json           name: oslaf
 src/                   integrationと、公開APIのエントリーポイント
 src/internal/          integrationが内部で参照するエントリーポイント
 requirements.txt       ビルドに使うPythonのパッケージ
-tex-packages.txt       ビルドに使うTeX Liveのパッケージ
+tex-packages.txt       ビルドに使うTeX Liveと図の変換のaptのパッケージ
+docker/dev.Dockerfile  テスト用のイメージ
 examples/curriculum/   カリキュラムのプロジェクトの雛形
 examples/subject/      科目のリポジトリの雛形
+tests/                 テストとテスト用の教材
 docs/                  仕様書
 ```
+
+| エントリーポイント | ファイル |
+| --- | --- |
+| `.` | `src/index.ts`（integration） |
+| `./content` | `src/content.ts`（コレクション） |
+| `./actions` | `src/actions.ts`（Actions） |
+| `./internal/*` | `src/internal/*`（ページ、コンポーネント、loader、remarkプラグイン、DB、図の変換） |
+
+- `requirements.txt`は、matplotlibとnumpyをバージョンを固定して挙げる。科目のmatplotlibのスクリプトは、このパッケージのみを使える。ほかのパッケージが必要な場合は、フレームワークの`requirements.txt`に追加する（利用者がDockerfileを変更せずに済むようにするため）
+- `tex-packages.txt`は、Debianのaptのパッケージ名を1行に1つ挙げる。`mupdf-tools`は`dvisvgm --pdf`が使う（Debian trixieのGhostscript 10.05には`dvisvgm`が対応していないため）
+- `peerDependencies`と`engines`は、[対応するバージョン](#対応するバージョン)の表のとおりとする
 
 - npmのgit依存はリポジトリのルートのパッケージのみを取り込むため、フレームワークのパッケージはルートに置く。`files`には`src`、`requirements.txt`、`tex-packages.txt`を挙げる
 - `.astro`、`.ts`、`.tsx`のソースをそのまま配布し、パッケージのビルド手順と`prepare`スクリプトは設けない。Astroは、`astro`を`peerDependencies`に持つパッケージを、Viteで変換する対象に含めるためである（`node_modules`にコピーしたパッケージで、`.ts`のintegrationのエントリーポイントと`.tsx`のコンポーネントのビルドを確認した）
@@ -228,14 +241,21 @@ docs/                  仕様書
 
 カリキュラムのプロジェクトに置き、ビルドコンテキストはプロジェクトのルートとする。`examples/curriculum/Dockerfile`を雛形とする。
 
-- ビルド用のステージに、Node.js、git、Python、TeX Live、Chromiumを導入し、`npm ci`と`astro build`を実行する。実行用のステージは、Node.js、`dist`、本番用の`node_modules`のみとする
+- ビルド用のステージに、Node.js、git（ベースのイメージに含まれる）、Python、TeX Live、Chromiumを導入し、`npm ci`と`astro build`を実行する。実行用のステージは、Node.js、`dist`、本番用の`node_modules`のみとする
 - PythonとTeX Liveのパッケージは、`node_modules/oslaf/requirements.txt`と`node_modules/oslaf/tex-packages.txt`から導入する。Chromiumは、フレームワークの依存に含まれるPlaywrightのバージョンで導入する。フレームワークの更新で必要なパッケージが変わっても、利用者がDockerfileを変更する必要はない
 - フレームワークの`dependencies`は、ビルドにのみ使うもの（Playwrightなど）も本番用の`node_modules`に含まれるため、[ライセンス](tech-stack.md#決定)の確認の対象とする
-- 科目のmatplotlibのスクリプトが追加のPythonのパッケージを必要とする場合の扱いは、図のソースの配置とあわせて[Issue #6](https://github.com/Hue-215/OSLAF/issues/6)で決定する
+- 科目のmatplotlibのスクリプトは、フレームワークの`requirements.txt`のパッケージのみを使える（[フレームワークのリポジトリ](#フレームワークのリポジトリ)）。Pythonの`venv`の作成に使う`python3-venv`は、フレームワークの更新で変わらないため、Dockerfileに直接書く
+
+| ステージ | ベース | 内容 |
+| --- | --- | --- |
+| ビルド | `node:22-trixie` | `npm ci`、`python3-venv`と`tex-packages.txt`のaptのパッケージ、`/opt/venv`に`requirements.txt`、`npx playwright install --with-deps chromium`、`astro build`、`npm prune --omit=dev`、図の変換のキャッシュ（`node_modules/.cache`）の削除 |
+| 実行 | `node:22-trixie-slim` | `dist`、`node_modules`、`package.json`。作業ディレクトリは`/app`、`NODE_ENV=production`、`HOST=0.0.0.0`、`PORT=4321`。`/app/data`をボリュームとし、`node`ユーザーに書き込みを許可する。`node`ユーザーで`node dist/server/entry.mjs`を起動 |
+
+DBのファイルは`/app/data/oslaf.db`となる（[進捗と表示状態の保存](progress.md#dbの実装)）。
 
 ## 確認項目
 
-次の確認項目は、[Issue #6](https://github.com/Hue-215/OSLAF/issues/6)（Astroの雛形作成と問題タイプ1種の実装）で自動テストとして実装する。
+次の確認項目は、[Issue #6](https://github.com/Hue-215/OSLAF/issues/6)（Astroの雛形作成と問題タイプ1種の実装）で自動テストとして実装する。テストの基盤は[テスト](testing.md)に従う。
 
 `examples/`のプロジェクトは、`npm install --install-links`でインストールしてテストする。`file:`の依存を`npm pack`と同じ内容で取り込み、gitのタグで取得した場合と揃えるためである。
 
@@ -253,7 +273,7 @@ Dockerfileの確認項目は、Dockerを必要とするため、通常のテス�
 | 科目のリポジトリ | `examples/subject`の`npm pack`の結果に、`astro.config.mjs`、`src`、`node_modules`が含まれない |
 | 予約名 | プロジェクトのルートの`node_modules`、`src`、`.`で始まるディレクトリにMDXや`subject.yaml`があっても、教材の検証の対象にならない |
 | 予約名 | 科目IDに`src`、ユニットIDに`dist`を使うと、予約名であることを理由としてビルドが失敗する |
-| ビルド時の検証 | 本書の検証の表の各条件について、該当する誤りを1つだけ含むサンプルで、ファイルと理由を表示してビルドが失敗する。取得元のパスは、少なくとも`subjects/phys`、`../x`、`./`で確認する |
+| ビルド時の検証 | 本書の検証の表の各条件について、該当する誤りを1つだけ含むサンプルで、ファイルと理由を表示してビルドが失敗する。取得元は、少なくとも`subjects/phys`（`./`で始まらないため、パッケージ名として扱い、`dependencies`にない誤りになる）、`../x`（ルートの外）、`./`（ルート自体）で確認する |
 | 公開API | フレームワークの`package.json`の`exports`が、`.`、`./content`、`./actions`、`./internal/*`のみである |
 | フレームワークのリポジトリ | フレームワークの`npm pack`の結果に、`examples`と`docs`が含まれない |
-| Dockerfile | `examples/curriculum`の`docker build`が成功し、起動したコンテナでユニット一覧を表示する |
+| Dockerfile | `examples/curriculum`の`docker build`が成功し、起動したコンテナでユニット一覧を表示する。レッスンを完了画面まで進めると、ユニット一覧で完了と表示される（実行用のステージでDBが動作する） |

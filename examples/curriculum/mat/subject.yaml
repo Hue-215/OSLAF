@@ -1,0 +1,5 @@
+name: 材料力学
+units:
+  - id: bmd
+    name: せん断力と曲げモーメント
+    lessons: [cantilever-moment]

@@ -1,0 +1,9 @@
+name: 数学（サンプル）
+units:
+  - id: trig
+    name: 三角関数
+    lessons: [unit-circle, graph]
+  - id: calc
+    name: 微積分
+    prereqs: [trig]
+    lessons: [derivative]

@@ -1,0 +1,46 @@
+---
+title: 単位円と三角比
+---
+
+<Explain title="単位円">
+原点を中心とする半径1の円を単位円といいます。
+
+![単位円上の点Pと角θ。点Pの座標はcos θとsin θ](./figures/unit-circle.tex)
+
+単位円上で、$x$軸の正の向きから角$\theta$だけ回転した点の座標は次のとおりです。
+
+$$
+(x, y) = (\cos\theta, \sin\theta)
+$$
+</Explain>
+
+<Choice>
+  <Prompt>$\theta = 90^\circ$のとき、$\sin\theta$の値はどれですか。</Prompt>
+  <Option>$0$</Option>
+  <Option correct>$1$</Option>
+  <Option>$-1$</Option>
+  <Option>$\dfrac{\sqrt{2}}{2}$</Option>
+  <Explanation>単位円上で$90^\circ$の点は$(0, 1)$なので、$\sin 90^\circ = 1$です。</Explanation>
+</Choice>
+
+<Choice multiple>
+  <Prompt>$\sin\theta > 0$となる角はどれですか。</Prompt>
+  <Option correct>$30^\circ$</Option>
+  <Option correct>$150^\circ$</Option>
+  <Option>$210^\circ$</Option>
+  <Option>$330^\circ$</Option>
+  <Explanation>$\sin\theta$は点の$y$座標で、第1象限と第2象限で正になります。</Explanation>
+</Choice>
+
+<Choice>
+  <Prompt>
+  ![単位円上の点Pと角θ。点Pの座標はcos θとsin θ](./figures/unit-circle.tex)
+
+  点Pの$y$座標を、$\theta$の関数としてグラフにしたものはどれですか。
+  </Prompt>
+  <Option correct>![原点を通り、90°で最大値1になる曲線](./figures/sin.py)</Option>
+  <Option>![0°で最大値1になり、90°で0になる曲線](./figures/cos.py)</Option>
+  <Option>![原点を通り、90°で最小値-1になる曲線](./figures/neg-sin.py)</Option>
+  <Option>![0°から90°まで一定の割合で増える直線](./figures/line.py)</Option>
+  <Explanation>点Pの$y$座標は$\sin\theta$で、$\theta = 90^\circ$で最大値$1$になります。</Explanation>
+</Choice>

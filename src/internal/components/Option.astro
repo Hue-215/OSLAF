@@ -1,0 +1,13 @@
+---
+// 選択肢。正解には data-correct を付ける（学習用のため、正解がHTMLに含まれることを許容する）
+interface Props {
+  correct?: boolean;
+}
+const { correct = false } = Astro.props;
+---
+
+<label class="option" data-option data-correct={correct ? '' : undefined}>
+  <span class="option-control" data-option-control></span>
+  <span class="option-body prose"><slot /></span>
+  <span class="option-mark" data-option-mark></span>
+</label>

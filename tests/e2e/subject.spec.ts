@@ -1,0 +1,79 @@
+// 科目単体のプレビュー（examples/subject）。ユニット一覧、図と数式の変換、問題数
+// docs/distribution.md#確認項目、docs/content-schema.md#確認項目
+import { expect, test } from '@playwright/test';
+import { exampleDirs } from './global-setup.ts';
+import { blockExternal, startServer, type TestServer } from '../helpers/server.ts';
+
+let server: TestServer;
+test.beforeAll(async () => {
+  server = await startServer(exampleDirs.subject);
+});
+test.afterAll(async () => server?.stop());
+test.beforeEach(async ({ page }) => {
+  server.clear();
+  await blockExternal(page, server.url);
+});
+
+test('ユニット一覧に、ユニットとレッスンが subject.yaml の列挙の順に表示される', async ({ page }) => {
+  await page.goto(`${server.url}/math/`);
+
+  await expect(page.locator('header')).toContainText('ユニット一覧');
+  await expect(page.locator('header')).toContainText('数学（サンプル）');
+  await expect(page.locator('main h2')).toHaveText(['三角関数', '微積分']);
+  const trig = page.getByRole('region', { name: '三角関数' });
+  await expect(trig.getByRole('link')).toHaveText([/単位円と三角比/, /三角関数の周期/]);
+});
+
+test('ユニット一覧の「問題n問」が、レッスンの問題ページの数になる', async ({ page }) => {
+  await page.goto(`${server.url}/math/`);
+
+  await expect(page.getByRole('link', { name: /単位円と三角比/ })).toContainText('問題3問');
+  await expect(page.getByRole('link', { name: /三角関数の周期/ })).toContainText('問題1問');
+  await expect(page.getByRole('link', { name: /導関数/ })).toContainText('問題1問');
+});
+
+test('レッスンで、数式がKaTeXで変換される', async ({ page }) => {
+  await page.goto(`${server.url}/math/trig/unit-circle/`);
+
+  const html = await page.content();
+  expect(html).toContain('class="katex"');
+  expect(html).toContain('katex-display');
+  // 非表示のページ（2ページ目以降の問題文と選択肢）も含めて確認する
+  const text = await page.locator('main').textContent();
+  expect(text).not.toContain('$');
+});
+
+test('TikZ（日本語を含む）とmatplotlibの図が、インラインのSVGとして代替テキストとともに含まれる', async ({ page }) => {
+  await page.goto(`${server.url}/math/trig/unit-circle/`);
+
+  const tikz = page.locator('span.oslaf-figure[role="img"][aria-label="単位円上の点Pと角θ。点Pの座標はcos θとsin θ"]');
+  await expect(tikz.first()).toBeAttached();
+  await expect(tikz.first().locator('svg')).toBeAttached();
+  const matplotlib = page.locator('span.oslaf-figure[role="img"][aria-label="原点を通り、90°で最大値1になる曲線"]');
+  await expect(matplotlib.locator('svg')).toBeAttached();
+  expect(await matplotlib.locator('svg path').count()).toBeGreaterThan(0);
+
+  // 生成したSVGの加工：前景色に合わせ、同じページの複数の図でIDが重複しない
+  const html = await tikz.first().innerHTML();
+  expect(html).toContain('currentColor');
+  const ids = await page.locator('main .oslaf-figure [id]').evaluateAll((elements) => elements.map((e) => e.id));
+  expect(ids.length).toBeGreaterThan(0);
+  expect(new Set(ids).size).toBe(ids.length);
+});
+
+test('Mermaidの図が、ライトとダークの <picture> として含まれる', async ({ page }) => {
+  await page.goto(`${server.url}/math/calc/derivative/`);
+
+  const picture = page.locator('main picture').first();
+  await expect(picture).toBeAttached();
+  await expect(picture.locator('source[media*="prefers-color-scheme: dark"]')).toBeAttached();
+  await expect(picture.locator('img')).toBeAttached();
+});
+
+test('PNGの画像が、Astroの標準の処理で表示される', async ({ page }) => {
+  await page.goto(`${server.url}/math/trig/graph/`);
+
+  const image = page.getByRole('img', { name: '1周期分の波の模式図' });
+  await expect(image).toBeVisible();
+  await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+});

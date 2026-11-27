@@ -1,0 +1,122 @@
+// E2Eで、ビルドしたプロジェクトのサーバーを起動し、DBを読み書きする（docs/testing.md#dbとaction）。
+import { spawn, type ChildProcess } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import type { Page } from '@playwright/test';
+
+async function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      server.close(() =>
+        typeof address === 'object' && address ? resolve(address.port) : reject(new Error('空いているポートを取得できません')),
+      );
+    });
+  });
+}
+
+export interface CompletionRow {
+  user_id: string;
+  lesson_id: string;
+  completed_at: number;
+}
+
+export interface TestServer {
+  url: string;
+  dbPath: string;
+  stop(): Promise<void>;
+  /** lesson_completions の全行。テーブルがなければ空 */
+  rows(): CompletionRow[];
+  /** lesson_completions の行を削除する。テーブルがなければ何もしない */
+  clear(): void;
+  /** 行を追加する。テーブルはサーバーが作るため、先にDBを使うページを開いておく */
+  insert(row: CompletionRow): void;
+}
+
+function withDb<T>(path: string, fn: (db: DatabaseSync) => T): T {
+  const db = new DatabaseSync(path);
+  db.exec('PRAGMA busy_timeout = 5000');
+  try {
+    return fn(db);
+  } finally {
+    db.close();
+  }
+}
+
+/** projectDir の dist/server/entry.mjs を、一時ディレクトリのDBで起動する */
+export async function startServer(projectDir: string): Promise<TestServer> {
+  const port = await freePort();
+  const dbPath = join(mkdtempSync(join(tmpdir(), 'oslaf-e2e-')), 'oslaf.db');
+  const child: ChildProcess = spawn(process.execPath, ['dist/server/entry.mjs'], {
+    cwd: projectDir,
+    env: { ...process.env, HOST: '127.0.0.1', PORT: String(port), OSLAF_DB_PATH: dbPath },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let log = '';
+  let spawnError: Error | undefined;
+  child.stdout?.on('data', (chunk) => (log += chunk));
+  child.stderr?.on('data', (chunk) => (log += chunk));
+  child.on('error', (error) => (spawnError = error));
+  const url = `http://127.0.0.1:${port}`;
+
+  const deadline = Date.now() + 30_000;
+  for (;;) {
+    if (spawnError) throw new Error(`サーバーを起動できません（${spawnError.message}）`);
+    if (child.exitCode !== null || child.signalCode !== null) {
+      throw new Error(`サーバーが終了しました（${child.exitCode ?? child.signalCode}）\n${log}`);
+    }
+    try {
+      await fetch(url, { redirect: 'manual' });
+      break;
+    } catch {
+      if (Date.now() > deadline) throw new Error(`サーバーが起動しません\n${log}`);
+      await new Promise((r) => setTimeout(r, 200));
+    }
+  }
+
+  // テーブルの作成は実装に任せる（テスト側で作ると、実装のテーブルの作成を通らなくなるため）
+  const hasTable = (db: DatabaseSync) =>
+    db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'lesson_completions'").get() !== undefined;
+
+  return {
+    url,
+    dbPath,
+    stop: () =>
+      new Promise((resolve) => {
+        if (child.exitCode !== null) return resolve();
+        child.once('exit', () => resolve());
+        child.kill();
+      }),
+    rows: () =>
+      withDb(dbPath, (db) => {
+        if (!hasTable(db)) return [];
+        return db.prepare('SELECT user_id, lesson_id, completed_at FROM lesson_completions ORDER BY lesson_id').all() as unknown as CompletionRow[];
+      }),
+    clear: () =>
+      withDb(dbPath, (db) => {
+        if (hasTable(db)) db.exec('DELETE FROM lesson_completions');
+      }),
+    insert: (row) =>
+      withDb(dbPath, (db) => {
+        db.prepare('INSERT INTO lesson_completions (user_id, lesson_id, completed_at) VALUES (?, ?, ?)').run(
+          row.user_id,
+          row.lesson_id,
+          row.completed_at,
+        );
+      }),
+  };
+}
+
+/** 外部への通信を遮断する（docs/testing.md#外部への通信） */
+export async function blockExternal(page: Page, baseUrl: string) {
+  const origin = new URL(baseUrl).origin;
+  await page.route(
+    (url) => url.origin !== origin && !url.protocol.startsWith('data') && !url.protocol.startsWith('blob'),
+    (route) => route.abort(),
+  );
+}

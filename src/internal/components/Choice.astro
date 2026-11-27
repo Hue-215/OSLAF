@@ -1,0 +1,14 @@
+---
+// 選択の問題（docs/content-schema.md#コンポーネント）。
+// 入力欄・正誤のアイコン・フィードバックは、出題画面の island が data-* の要素へ描画する
+interface Props {
+  multiple?: boolean;
+}
+const { multiple = false } = Astro.props;
+---
+
+<section class="page choice" data-page data-type="choice" data-multiple={multiple ? '' : undefined}>
+  <slot />
+  {multiple && <p class="choice-hint">すべて選んでください</p>}
+  <div class="feedback-slot" data-feedback-slot role="status"></div>
+</section>

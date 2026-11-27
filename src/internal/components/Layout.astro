@@ -1,0 +1,25 @@
+---
+// 全ページの共通のレイアウト。フォント・アイコン・KaTeXは自己ホスト（docs/lesson-screen.md#デザイントークン）
+import '@fontsource-variable/noto-sans-jp/wght.css';
+import 'material-symbols/outlined.css';
+import 'katex/dist/katex.min.css';
+import '../styles/global.css';
+
+interface Props {
+  title: string;
+}
+const { title } = Astro.props;
+---
+
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>{title}</title>
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>

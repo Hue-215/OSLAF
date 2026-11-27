@@ -1,0 +1,28 @@
+// examples/ のプロジェクトをインストールしてビルドする（docs/distribution.md#確認項目）。
+// OSLAF_E2E_SKIP_SETUP=1 で省略できる（ビルド済みの成果物で再実行する場合）。
+import { execFileSync } from 'node:child_process';
+import { rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { repoRoot } from '../helpers/project.ts';
+
+const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+
+export const exampleDirs = {
+  subject: join(repoRoot, 'examples/subject'),
+  curriculum: join(repoRoot, 'examples/curriculum'),
+};
+
+export default function globalSetup() {
+  if (process.env.OSLAF_E2E_SKIP_SETUP === '1') return;
+  // curriculum は file:../subject を参照するため、subject を先にインストールする
+  for (const dir of [exampleDirs.subject, exampleDirs.curriculum]) {
+    // file: の依存は、バージョンが同じだと更新されない場合があるため、消してから取り込み直す
+    for (const name of ['oslaf', '@oslaf-examples/math']) rmSync(join(dir, 'node_modules', name), { recursive: true, force: true });
+    execFileSync(npm, ['install', '--install-links', '--no-audit', '--no-fund'], { cwd: dir, stdio: 'inherit' });
+    execFileSync(process.execPath, ['node_modules/astro/bin/astro.mjs', 'build'], {
+      cwd: dir,
+      stdio: 'inherit',
+      env: { ...process.env, ASTRO_TELEMETRY_DISABLED: '1' },
+    });
+  }
+}

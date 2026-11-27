@@ -1,0 +1,101 @@
+---
+// ユニット一覧（最小限）。docs/unit-list.md#ユニット一覧 のうち、ユニットの状態・未完了の前提・次のレッスン・マップは #16
+import { getCollection } from 'astro:content';
+import curriculum from 'virtual:oslaf/curriculum';
+import Layout from '../components/Layout.astro';
+import { getDatabase } from '../db.ts';
+import { getCompletedLessonIds, LOCAL_USER_ID } from '../progress.ts';
+
+export const prerender = false;
+
+// 戻る操作で、ページキャッシュの古い完了数を表示しないようにする
+Astro.response.headers.set('Cache-Control', 'no-store');
+
+const subject = curriculum.subjects.find((s) => s.id === Astro.params.subject);
+if (!subject) {
+  return new Response(null, { status: 404 });
+}
+
+const entries = new Map((await getCollection('lessons')).map((entry) => [entry.id, entry.data]));
+// 教材にないレッスンの行は、完了数に含めない（教材のレッスンとの積集合で判定する）
+const completed = await getCompletedLessonIds(getDatabase(), LOCAL_USER_ID);
+
+const units = subject.units.map((unit) => {
+  const lessons = unit.lessons.map((lesson) => {
+    const data = entries.get(lesson.fullId);
+    return {
+      href: `/${subject.id}/${unit.id}/${lesson.id}/`,
+      title: data?.title ?? lesson.id,
+      questionCount: data?.questionCount ?? 0,
+      completed: completed.has(lesson.fullId),
+    };
+  });
+  const done = lessons.filter((lesson) => lesson.completed).length;
+  return { ...unit, lessons, done, total: lessons.length };
+});
+---
+
+<Layout title={`${subject.name}｜ユニット一覧`}>
+  <header class="app-header">
+    <div class="header-row">
+      <span class="header-spacer" aria-hidden="true"></span>
+      <div class="header-titles">
+        <span class="header-title">ユニット一覧</span>
+        <span class="header-subtitle">{subject.name}</span>
+      </div>
+    </div>
+  </header>
+  <main class="unit-list">
+    {
+      units.map((unit) => (
+        <section class="unit" aria-labelledby={`unit-${unit.id}`}>
+          <div class="unit-head">
+            <h2 id={`unit-${unit.id}`} class="unit-name">{unit.name}</h2>
+            {unit.done === unit.total && (
+              <span class="material-symbols-outlined unit-done" aria-hidden="true">
+                check_circle
+              </span>
+            )}
+            <span class="unit-progress" data-testid="unit-progress">
+              {unit.done} / {unit.total}
+            </span>
+          </div>
+          <div
+            class="bar"
+            role="progressbar"
+            aria-label={`${unit.name}の完了数`}
+            aria-valuemin="0"
+            aria-valuemax={unit.total}
+            aria-valuenow={unit.done}
+          >
+            <span class="bar-fill" style={`width: ${(unit.done / unit.total) * 100}%`} />
+          </div>
+          <ul class="lessons">
+            {unit.lessons.map((lesson) => (
+              <li>
+                <a class="lesson-row" href={lesson.href}>
+                  <span
+                    class:list={['material-symbols-outlined', 'lesson-check', { hidden: !lesson.completed }]}
+                    aria-hidden="true"
+                  >
+                    check
+                  </span>
+                  <span class="lesson-title">
+                    {lesson.title}
+                    {lesson.completed && <span class="visually-hidden">（完了）</span>}
+                  </span>
+                  <span class="lesson-count">
+                    問題{lesson.questionCount}問
+                    <span class="material-symbols-outlined" aria-hidden="true">
+                      chevron_right
+                    </span>
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))
+    }
+  </main>
+</Layout>
