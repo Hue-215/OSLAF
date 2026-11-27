@@ -1,0 +1,259 @@
+# 配布とリポジトリの構成
+
+フレームワークの配布方法と、フレームワーク・カリキュラム・科目のリポジトリの構成。[Issue #5](https://github.com/Hue-215/OSLAF/issues/5)で決定した。用語は[ユニット一覧とマップ](unit-list.md#用語)、ファイル構成とIDは[教材の構成](content-schema.md)に従う。
+
+## 構成
+
+フレームワークは、Astroのintegrationとして配布する。公開するカリキュラムのリポジトリ（以下、カリキュラムのプロジェクト）が、フレームワークと科目を依存として取り込み、ビルドする。
+
+| リポジトリ | 内容 | 依存 |
+| --- | --- | --- |
+| フレームワーク | integration、ページ、出題画面、DB、Actions | Astro（peerDependencies） |
+| カリキュラムのプロジェクト | `curriculum.yaml`、自作の科目、Astroの設定、Dockerfile | フレームワーク、Astro、`@astrojs/node`、他のリポジトリの科目 |
+| 科目 | `subject.yaml`とレッスンのMDX、図のソース | フレームワーク（peerDependencies） |
+
+フレームワークと科目は、カリキュラムのプロジェクトの`npm install`で`node_modules`に取得し、`package-lock.json`でバージョンを固定する。
+
+配布には、gitのタグ（`github:<所有者>/<リポジトリ>#<タグ>`）を使う。タグは`package.json`の`version`に`v`を付けた値とする。取得元は公開リポジトリを想定する。npmのレジストリへの公開と、非公開リポジトリの認証は、必要になった時点で検討する。
+
+## 公開API
+
+フレームワークの公開APIは、次の2つのインターフェースからなる。破壊的な変更はメジャーバージョンを上げる（1.0.0の前はマイナーバージョン）。
+
+| インターフェース | 内容 | 仕様 |
+| --- | --- | --- |
+| カリキュラムのプロジェクトとフレームワーク | integrationの設定、`curriculum.yaml`の形式、再エクスポートのエントリーポイント、対応するバージョン | 本書の[カリキュラムのプロジェクト](#カリキュラムのプロジェクト)、[教材の構成](content-schema.md#curriculumyaml) |
+| 科目とフレームワーク | `subject.yaml`とレッスンのMDXの形式、科目のパッケージの形式 | [教材の構成](content-schema.md)、本書の[科目のリポジトリ](#科目のリポジトリ) |
+
+`package.json`の`exports`には、公開APIのエントリーポイント（`.`、`./content`、`./actions`）と、integrationが内部で参照する`./internal/*`のみを挙げる。`./internal/*`、画面の実装（ページ、Reactのコンポーネント）、DBのスキーマ、ブラウザとサーバーの間の通信は、公開APIに含めない。
+
+## カリキュラムのプロジェクト
+
+```
+package.json
+astro.config.mjs
+curriculum.yaml
+src/content.config.ts
+src/actions/index.ts
+Dockerfile
+<ディレクトリ>/subject.yaml ...   自作の科目（任意）
+```
+
+本節と次節の例のバージョンは、本書の作成時の値とする。最新の値は`examples/`の各ファイルを参照する。
+
+### package.json
+
+```json
+{
+  "type": "module",
+  "scripts": { "dev": "astro dev", "build": "astro build" },
+  "dependencies": {
+    "oslaf": "github:Hue-215/OSLAF#v0.1.0",
+    "@x/math": "github:x/math#v1.2.0",
+    "astro": "^7.4.13",
+    "@astrojs/node": "^11.1.14"
+  }
+}
+```
+
+利用者が依存に追加するのは、フレームワーク、科目、Astro、`@astrojs/node`とする。MDX、React、`@astrojs/markdown-remark`とremark・rehypeのプラグイン、Playwright（rehype-mermaidが使用）は、フレームワークの`dependencies`に含める。
+
+### astro.config.mjs
+
+```js
+import { defineConfig } from 'astro/config';
+import node from '@astrojs/node';
+import oslaf from 'oslaf';
+
+export default defineConfig({
+  adapter: node({ mode: 'standalone' }),
+  integrations: [oslaf()],
+});
+```
+
+アダプターは`@astrojs/node`（standalone）を利用者が指定する。MDX、React、Markdownの処理系は、integrationが追加・設定する。`srcDir`、`publicDir`、`outDir`は既定値とする。
+
+| 設定 | 型 | 内容 |
+| --- | --- | --- |
+| `subject` | 文字列 | 指定すると科目単体のプロジェクトとなり、プロジェクトのルートを、この値を科目IDとする科目として読む（[科目単体のプレビュー](#科目単体のプレビュー)）。省略時は、カリキュラムのプロジェクトとして読む |
+
+| `subject` | ルートの`curriculum.yaml` | 動作 |
+| --- | --- | --- |
+| 省略 | あり | カリキュラムのプロジェクトとして読む |
+| 省略 | なし | ビルドを失敗させる |
+| 指定 | なし | 科目単体のプロジェクトとして読む |
+| 指定 | あり | ビルドを失敗させる |
+
+### 再エクスポート
+
+Astro 7.4の時点で、integrationのフック（`astro:config:setup`など）には、Content CollectionsとActionsを追加する手段がない。このため、次の2ファイルを置き、フレームワークの定義を再エクスポートする。
+
+```ts
+// src/content.config.ts
+export { collections } from 'oslaf/content';
+```
+
+```ts
+// src/actions/index.ts
+export { server } from 'oslaf/actions';
+```
+
+フレームワークがコレクションやActionを追加・変更しても、この2ファイルは変更しない。
+
+### 科目の取得元
+
+`curriculum.yaml`の`sources`に、科目IDごとの取得元を書く。
+
+```yaml
+subjects: [math, phys, mat]
+sources:
+  math: '@x/math'
+  phys: ./subjects/phys
+prereqs:
+  phys/mech: [math/vec]
+```
+
+| 項目 | 型 | 内容 |
+| --- | --- | --- |
+| `sources` | 科目IDから、取得元への対応 | `.`か`/`で始まる値はパス、それ以外はパッケージ名とする。省略した科目は`./<科目ID>`とする |
+
+- パスは、`./`で始まり、プロジェクトのルートの中のディレクトリ（ルート自体を除く）を指すものとする（Dockerのビルドコンテキストに含めるため）
+- パッケージは、カリキュラムのプロジェクトの`package.json`の`dependencies`に挙げたものとする。プロジェクトのルートを起点に`<パッケージ名>/package.json`をNode.jsの解決方法で探し、そのディレクトリを取得元とする
+- 2つの科目IDの取得元が同じかは、取得元のディレクトリの実パスで判定する
+
+### 科目のディレクトリ
+
+カリキュラムのプロジェクトのルートの直下で、`subject.yaml`を含むディレクトリを、科目のディレクトリとする。[教材の構成](content-schema.md#ビルド時の検証)の「存在する科目のファイルが列挙されていない」は、科目のディレクトリのうち、どの科目の取得元にもならないものを指す。
+
+ルートの直下より深い位置にある`subject.yaml`は、取得元に指定した場合のみ読む。
+
+### 対応するバージョン
+
+| 対象 | 範囲 | 指定する場所 |
+| --- | --- | --- |
+| Astro | 7.4.13以上、8未満（試作で動作を確認したバージョンを下限とする） | フレームワークの`peerDependencies` |
+| `@astrojs/node` | 11.1.14以上、12未満（同上） | フレームワークの`peerDependencies` |
+| Node.js | 22.23.4以上（Astro 7.4.13の要件） | フレームワークの`engines` |
+
+Astroのメジャーバージョンへの対応は、フレームワークのメジャーバージョンを上げて行う。
+
+## 科目のリポジトリ
+
+1つのリポジトリに1つの科目を置く。リポジトリのルートを科目のパッケージのルートとし、`subject.yaml`とユニットのディレクトリを置く。あわせて、単体でプレビューするためのAstroのプロジェクトのファイルを置く。
+
+```
+package.json
+subject.yaml
+<ユニットID>/<レッスンID>.mdx
+astro.config.mjs               プレビュー用
+src/content.config.ts          プレビュー用（再エクスポート）
+src/actions/index.ts           プレビュー用（再エクスポート）
+```
+
+```json
+{
+  "name": "@x/math",
+  "version": "1.2.0",
+  "type": "module",
+  "files": ["subject.yaml", "*/*.mdx"],
+  "scripts": { "dev": "astro dev", "build": "astro build" },
+  "peerDependencies": { "oslaf": "^0.1.0" },
+  "devDependencies": {
+    "oslaf": "github:Hue-215/OSLAF#v0.1.0",
+    "astro": "^7.4.13",
+    "@astrojs/node": "^11.1.14"
+  }
+}
+```
+
+- `peerDependencies`の`oslaf`に、対応する教材の形式を、フレームワークのバージョンの範囲で指定する
+- プレビュー用のファイルは`files`に含めないため、カリキュラムのプロジェクトに取り込まれない。`devDependencies`も、依存先としてはインストールされない
+- `exports`と`prepare`スクリプトは置かない（`exports`は`<パッケージ名>/package.json`の解決を妨げ、`prepare`はgit依存の取得時に`devDependencies`をインストールさせるため）
+- 図のソースを含める場合の`files`は、図のソースの配置とあわせて[Issue #6](https://github.com/Hue-215/OSLAF/issues/6)で決定する
+
+### 科目単体のプレビュー
+
+`astro.config.mjs`で`oslaf({ subject: '<科目ID>' })`を設定し、`npm run dev`でその科目だけを表示する。ここで指定する科目IDはプレビュー用で、カリキュラムで使う科目IDとは無関係とする。
+
+### 科目のバージョン
+
+科目の作成者は、次の変更でメジャーバージョンを上げる（1.0.0の前はマイナーバージョン）。
+
+- ユニットIDまたはレッスンIDの変更・削除（カリキュラムの前提と、変更前の進捗が無効になる）
+- `peerDependencies`の`oslaf`の範囲から、既存のバージョンを外す変更
+
+## 予約名
+
+次のディレクトリは、カリキュラムのプロジェクトでは科目のディレクトリ、科目単体のプロジェクトではユニットのディレクトリとして扱わず、教材の検証の対象から外す。
+
+- `node_modules`、`src`、`public`、`dist`
+- `.`で始まる名前
+
+科目IDとユニットIDに`src`、`public`、`dist`を使うと、予約名であることを理由としてビルドを失敗させる（`node_modules`と`.`で始まる名前は、[ID](content-schema.md#id)の規則により使えない）。
+
+## ビルド時の検証
+
+[教材の構成](content-schema.md#ビルド時の検証)の検証に、次の条件を加える。いずれも、ファイルと理由を表示してビルドを失敗させる。
+
+| 対象 | 条件 |
+| --- | --- |
+| integrationの設定 | [astro.config.mjs](#astroconfigmjs)の表で、ビルドを失敗させる組み合わせに該当する |
+| Astroの設定 | `srcDir`、`publicDir`、`outDir`が既定値と異なる |
+| 取得元 | `sources`のキーが`subjects`にない |
+| 取得元 | パスが`./`で始まらない、またはプロジェクトのルートの中のディレクトリ（ルート自体を除く）を指さない |
+| 取得元 | パッケージが`dependencies`にない、または解決できない |
+| 取得元 | 取得元に`subject.yaml`がない |
+| 取得元 | 同じ取得元を、複数の科目IDに対応させている |
+| ID | 科目IDまたはユニットIDが[予約名](#予約名)である |
+
+## フレームワークのリポジトリ
+
+```
+package.json           name: oslaf
+src/                   integrationと、公開APIのエントリーポイント
+src/internal/          integrationが内部で参照するエントリーポイント
+requirements.txt       ビルドに使うPythonのパッケージ
+tex-packages.txt       ビルドに使うTeX Liveのパッケージ
+examples/curriculum/   カリキュラムのプロジェクトの雛形
+examples/subject/      科目のリポジトリの雛形
+docs/                  仕様書
+```
+
+- npmのgit依存はリポジトリのルートのパッケージのみを取り込むため、フレームワークのパッケージはルートに置く。`files`には`src`、`requirements.txt`、`tex-packages.txt`を挙げる
+- `.astro`、`.ts`、`.tsx`のソースをそのまま配布し、パッケージのビルド手順と`prepare`スクリプトは設けない。Astroは、`astro`を`peerDependencies`に持つパッケージを、Viteで変換する対象に含めるためである（`node_modules`にコピーしたパッケージで、`.ts`のintegrationのエントリーポイントと`.tsx`のコンポーネントのビルドを確認した）
+- `examples/curriculum`は、フレームワークを`file:../..`、`examples/subject`を`file:../subject`で参照する。`examples/subject`は、`devDependencies`のフレームワークを`file:../..`で参照する。利用者が雛形としてコピーする場合は、gitのタグの参照に書き換える
+- `npm create`による雛形の作成は、名称（仮称）の確定後に検討する
+
+## Dockerfile
+
+カリキュラムのプロジェクトに置き、ビルドコンテキストはプロジェクトのルートとする。`examples/curriculum/Dockerfile`を雛形とする。
+
+- ビルド用のステージに、Node.js、git、Python、TeX Live、Chromiumを導入し、`npm ci`と`astro build`を実行する。実行用のステージは、Node.js、`dist`、本番用の`node_modules`のみとする
+- PythonとTeX Liveのパッケージは、`node_modules/oslaf/requirements.txt`と`node_modules/oslaf/tex-packages.txt`から導入する。Chromiumは、フレームワークの依存に含まれるPlaywrightのバージョンで導入する。フレームワークの更新で必要なパッケージが変わっても、利用者がDockerfileを変更する必要はない
+- フレームワークの`dependencies`は、ビルドにのみ使うもの（Playwrightなど）も本番用の`node_modules`に含まれるため、[ライセンス](tech-stack.md#決定)の確認の対象とする
+- 科目のmatplotlibのスクリプトが追加のPythonのパッケージを必要とする場合の扱いは、図のソースの配置とあわせて[Issue #6](https://github.com/Hue-215/OSLAF/issues/6)で決定する
+
+## 確認項目
+
+次の確認項目は、[Issue #6](https://github.com/Hue-215/OSLAF/issues/6)（Astroの雛形作成と問題タイプ1種の実装）で自動テストとして実装する。
+
+`examples/`のプロジェクトは、`npm install --install-links`でインストールしてテストする。`file:`の依存を`npm pack`と同じ内容で取り込み、gitのタグで取得した場合と揃えるためである。
+
+Dockerfileの確認項目は、Dockerを必要とするため、通常のテストと分けてCIで実行する。フレームワークと`examples/subject`を`npm pack`し、`examples/curriculum`を一時ディレクトリにコピーして、依存をtarballの参照に書き換えてからビルドする。gitのタグで依存を取得する経路は、自動テストの対象外とする。
+
+| 仕様 | 確認項目 |
+| --- | --- |
+| 構成 | `examples/curriculum`が、ビルドでき、起動したサーバーでユニット一覧とレッスンのページを表示する |
+| 科目の取得元 | `sources`でパッケージを指定した科目、パスの科目、`sources`を省略した科目（`./<科目ID>`）が、すべてユニット一覧に表示される |
+| 科目の取得元 | パッケージの科目のレッスンで、数式がKaTeXで変換され、問題数が数えられる |
+| 科目のディレクトリ | ルートの直下の`subject.yaml`を含まないディレクトリ（`scripts`）と、取得元に指定した`./subjects/phys`の親の`subjects`が、未列挙の科目として誤りにならない |
+| 再エクスポート | 再エクスポートの2ファイルのみで、レッスンの完了の記録（`completeLesson`）が動作する |
+| integrationの設定 | `subject`と`curriculum.yaml`の4通りの組み合わせが、表のとおりに動作する |
+| 科目単体のプレビュー | `examples/subject`が、`curriculum.yaml`なしでビルドでき、その科目のユニット一覧を表示し、レッスンで数式の変換と問題数の数え上げが行われる |
+| 科目のリポジトリ | `examples/subject`の`npm pack`の結果に、`astro.config.mjs`、`src`、`node_modules`が含まれない |
+| 予約名 | プロジェクトのルートの`node_modules`、`src`、`.`で始まるディレクトリにMDXや`subject.yaml`があっても、教材の検証の対象にならない |
+| 予約名 | 科目IDに`src`、ユニットIDに`dist`を使うと、予約名であることを理由としてビルドが失敗する |
+| ビルド時の検証 | 本書の検証の表の各条件について、該当する誤りを1つだけ含むサンプルで、ファイルと理由を表示してビルドが失敗する。取得元のパスは、少なくとも`subjects/phys`、`../x`、`./`で確認する |
+| 公開API | フレームワークの`package.json`の`exports`が、`.`、`./content`、`./actions`、`./internal/*`のみである |
+| フレームワークのリポジトリ | フレームワークの`npm pack`の結果に、`examples`と`docs`が含まれない |
+| Dockerfile | `examples/curriculum`の`docker build`が成功し、起動したコンテナでユニット一覧を表示する |

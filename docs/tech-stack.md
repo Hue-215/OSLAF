@@ -38,12 +38,13 @@ OSLAF（Open-source learning application framework、仮称）の技術選定。
 | ORM | Drizzle | SQLite・PostgreSQL・D1に対応 |
 | DB | SQLite | ローカルで使用。公開時に再選定。認証の導入前から進捗をユーザーIDに紐付けて保存。データモデルは[進捗と表示状態の保存](progress.md#進捗のデータ) |
 | 教材 | MDX + Content Collections | frontmatterをzodで検証。構成と書き方は[教材の構成](content-schema.md) |
-| 数式 | KaTeX | remark-math + rehype-katexでビルド時に変換 |
+| 数式 | KaTeX | remark-math + rehype-katexでビルド時に変換。Astro 7.4の時点で標準のMarkdownの処理系（`satteri`）はremark・rehypeのプラグインを実行しないため、integrationが`markdown.processor`に`@astrojs/markdown-remark`の`unified()`を設定する。MDXもこの設定を引き継ぐ |
 | 図 | Mermaid | rehype-mermaidでビルド時にSVGへ変換 |
-| グラフ | matplotlib | せん断力図、応力ひずみ線図、P-V線図など座標上のグラフ。ビルド時にSVGを出力。スクリプトはリポジトリで管理 |
+| グラフ | matplotlib | せん断力図、応力ひずみ線図、P-V線図など座標上のグラフ。ビルド時にSVGを出力。スクリプトはリポジトリで管理（配置は[Issue #6](https://github.com/Hue-215/OSLAF/issues/6)で決定） |
 | インタラクティブな図 | JSXGraph | 方針の例外として、ブラウザ上で描画 |
 | 模式図 | TikZ + dvisvgm | 荷重図、断面図、工具形状など。TeX Liveでビルド時にSVGへ変換し、図のデザインを統一 |
-| 配布 | Docker | マルチステージビルド。Python・TeX Live・Chromiumはビルド用ステージのみに導入 |
+| フレームワークの配布 | Astroのintegration | gitのタグで配布。カリキュラムのプロジェクトが、フレームワークと科目を依存として取り込む。構成は[配布とリポジトリの構成](distribution.md) |
+| デプロイ | Docker | マルチステージビルド。Python・TeX Live・Chromiumはビルド用ステージのみに導入。Dockerfileはカリキュラムのプロジェクトに置く（[Dockerfile](distribution.md#dockerfile)） |
 
 ## 保留
 
@@ -51,7 +52,6 @@ OSLAF（Open-source learning application framework、仮称）の技術選定。
 
 ## 未決
 
-- フレームワークとコンテンツのリポジトリ構成と、コンテンツの取り込み方法
 - 複数ユーザー対応の要件
 - 教材コンテンツのライセンス
 - 並び替えのドラッグ操作の実装方法（モックではSortableJSを使用）
