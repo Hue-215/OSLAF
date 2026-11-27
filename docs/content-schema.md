@@ -24,17 +24,21 @@ curriculum.yaml                        科目の順序、科目をまたぐ前�
 
 - 科目ID、ユニットID、レッスンIDは、英小文字と数字の並びをハイフンでつないだ文字列とする（正規表現`^[a-z0-9]+(-[a-z0-9]+)*$`）
 - 科目IDは全体で、ユニットIDは科目内で、レッスンIDはユニット内で一意とする
-- 科目IDは科目のディレクトリ名とし、`curriculum.yaml`を書く側が決める。科目の作成者は科目IDを参照しないため、別々に作成した科目のIDが重複した場合も、ディレクトリ名の変更で解消できる
+- 科目IDは科目のディレクトリ名とし、`curriculum.yaml`を書く側が決める。科目の作成者は科目IDを参照しないため、別々に作成した科目のIDが重複した場合も、ディレクトリ名の変更で解消できる（既に進捗がある場合、その進捗は次の項目のとおり引き継がれない）
 - 科目をまたいで識別する場合は、ユニットを`<科目ID>/<ユニットID>`（以下、ユニットの完全ID）、レッスンを`<科目ID>/<ユニットID>/<レッスンID>`（以下、レッスンの完全ID）で表す
 - 進捗はレッスンの完全IDで記録するため、IDを変更すると、変更前の進捗は引き継がれない
 
 ### curriculum.yaml
 
+本節と次節の例の科目IDとユニットIDは、[ユニット一覧とマップ](unit-list.md#サンプルデータ)のモックのサンプルデータに合わせた。レッスンIDは仮の値とする。
+
 ```yaml
-subjects: [math, phys, mech]
+subjects: [math, phys, mat]
 prereqs:
-  mech/stress-strain: [phys/mechanics]
-  mech/sfd-bmd: [math/calc]
+  phys/mech: [math/vec]
+  mat/stress: [phys/mech]
+  mat/bmd: [math/calc]
+  mat/defl: [math/calc]
 ```
 
 | 項目 | 型 | 内容 |
@@ -49,17 +53,21 @@ prereqs:
 ```yaml
 name: 材料力学
 units:
-  - id: stress-strain
+  - id: stress
     name: 応力とひずみ
-    lessons: [stress, strain, hooke]
-  - id: beam-reaction
+    lessons: [stress, strain, stress-strain-curve]
+  - id: react
     name: はりの反力
-    prereqs: [stress-strain]
-    lessons: [supports, equilibrium, reaction-calc]
-  - id: sfd-bmd
+    prereqs: [stress]
+    lessons: [supports, simple-beam, cantilever]
+  - id: bmd
     name: せん断力と曲げモーメント
-    prereqs: [beam-reaction]
+    prereqs: [react]
     lessons: [shear-force, cantilever-moment, simple-beam-moment, load-relation]
+  - id: defl
+    name: はりのたわみ
+    prereqs: [bmd]
+    lessons: [deflection-eq, deflection-calc]
 ```
 
 | 項目 | 型 | 内容 |
@@ -83,7 +91,9 @@ title: 片持ちはりの曲げモーメント
 <Explain title="片持ちはり">
 一端を固定し、他端を自由にしたはりを片持ちはりといいます。
 
-$$M(x) = -P(L - x)$$
+$$
+M(x) = -P(L - x)
+$$
 </Explain>
 
 <Choice>
@@ -111,7 +121,7 @@ $$M(x) = -P(L - x)$$
 
 ### コンポーネント
 
-コンポーネントの中身はMarkdownとして扱い、数式と図を含められる。
+コンポーネントの中身はMarkdownとして扱い、数式と図を含められる。ディスプレイ数式は、`$$`を前後の独立した行に置く（同じ行で閉じるとインラインの数式になるため）。
 
 | コンポーネント | ページの種類 | 属性 |
 | --- | --- | --- |
@@ -169,7 +179,7 @@ $$M(x) = -P(L - x)$$
 | 前提 | `subject.yaml`で、学習順で同じか後のユニットを指す |
 | 前提 | `curriculum.yaml`で、同じ科目のユニットを指す |
 | 前提 | 科目内の前提と科目をまたぐ前提を合わせて、循環する |
-| frontmatter・YAML | 必須の項目がない、または型が異なる |
+| frontmatter・YAML | 必須の項目がない、型が異なる、または1つ以上とする配列が空 |
 | 本文 | 表にないコンポーネント、`import`、コンポーネントの外の内容のいずれかがある |
 | 本文 | 最後のページが問題でない |
 | 本文 | 子要素の種類・個数・順序、または属性が、[コンポーネント](#コンポーネント)の定義に反する |
@@ -187,4 +197,4 @@ $$M(x) = -P(L - x)$$
 | コンポーネント | `multiple`の有無で、単一選択と複数選択が切り替わる |
 | 問題数 | 説明ページと問題ページを含むレッスンで、問題数が問題ページの数になる |
 | ビルド時の検証 | 正しい教材のサンプルで、ビルドが成功する |
-| ビルド時の検証 | 検証の表の各条件について、該当する誤りを1つだけ含むサンプルで、ファイルと理由を表示してビルドが失敗する。本文の条件は、少なくとも次の例で確認する：単一選択で`correct`が2つ、`initial`が正解の順序と同じ、`initial`の位置の重複と欠落、`Prompt`がない、`Explanation`が2つ、項目が1つ、最後のページが説明 |
+| ビルド時の検証 | 検証の表の各条件について、該当する誤りを1つだけ含むサンプルで、ファイルと理由を表示してビルドが失敗する。本文の条件は、少なくとも次の例で確認する：単一選択で`correct`が2つ、`initial`が正解の順序と同じ、`initial`の位置の重複と欠落、`Prompt`がない、`Explanation`が2つ、項目が1つ、最後のページが説明、`lessons`が空 |
