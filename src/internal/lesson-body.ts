@@ -7,7 +7,9 @@ import remarkParse from 'remark-parse';
 import { unified } from 'unified';
 import { visit } from 'unist-util-visit';
 
-export type PageType = 'explain' | 'choice' | 'order' | 'match';
+/** ページの種類。content.ts のスキーマと出題画面も、この定義を使う */
+export const PAGE_TYPES = ['explain', 'choice', 'order', 'match'] as const;
+export type PageType = (typeof PAGE_TYPES)[number];
 
 const PAGE_COMPONENTS: Record<string, PageType> = {
   Explain: 'explain',

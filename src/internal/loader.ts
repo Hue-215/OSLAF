@@ -1,6 +1,8 @@
 // レッスンの loader（docs/content-schema.md#ビルド時の検証）。
 // 科目ごとに glob ローダーでMDXを読み、問題数とページの種類をエントリのデータに加える。
 // frontmatter と本文の誤りは、全レッスンの読み込み後にまとめて表示する
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Loader, LoaderContext } from 'astro/loaders';
@@ -12,12 +14,21 @@ import { analyzeLessonBody } from './lesson-body.ts';
 
 export const frontmatterSchema = z.object({ title: z.string() });
 
+/**
+ * 本文の解析と検証の処理のハッシュ。glob は内容の変わらないMDXを読み直さないため、
+ * フレームワークの更新で解析や検証が変わったときは、ストアを消して全レッスンを読み直す
+ */
+const ANALYZER_HASH = createHash('sha256')
+  .update(['./lesson-body.ts', './loader.ts'].map((path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8')).join('\0'))
+  .digest('hex');
+
 /** zod の誤りを、frontmatter の項目ごとの理由にする */
 function frontmatterIssues(data: Record<string, unknown>): string[] {
   const result = frontmatterSchema.safeParse(data);
   if (result.success) return [];
   return result.error.issues.map((issue) => {
     const key = issue.path.join('.');
+    if (key === '') return `frontmatterの形式が誤っています（${issue.message}）`;
     return data[key] === undefined ? `frontmatterの${key}がありません` : `frontmatterの${key}の型が異なります（${issue.message}）`;
   });
 }
@@ -36,9 +47,14 @@ export function lessonLoader(): Loader {
       // 最初の読み込みの後（開発サーバーでのファイルの変更）に見つかった誤りは、その都度表示する
       let loaded = false;
       const report = (issue: Issue) => {
-        if (loaded) context.logger.error(`教材の検証に失敗しました\n${issue.file}: ${issue.message}`);
+        if (loaded) context.logger.error(new OslafValidationError([issue]).message);
         else issues.push(issue);
       };
+
+      if (context.meta.get('analyzer') !== ANALYZER_HASH) {
+        context.store.clear();
+        context.meta.set('analyzer', ANALYZER_HASH);
+      }
 
       for (const subject of curriculum.subjects) {
         const idByFile = new Map<string, string>();
@@ -53,8 +69,18 @@ export function lessonLoader(): Loader {
             if (property === 'keys') return () => target.keys().filter((key) => key.startsWith(prefix));
             if (property === 'set') {
               return (entry: StoreEntry) => {
-                const analysis = analyzeLessonBody(entry.body ?? '');
-                for (const message of analysis.issues) report({ file: entry.filePath ?? entry.id, message });
+                const file = entry.filePath ?? entry.id;
+                let analysis: ReturnType<typeof analyzeLessonBody>;
+                try {
+                  analysis = analyzeLessonBody(entry.body ?? '');
+                } catch (error) {
+                  // MDXの構文の誤りも、ほかの誤りとまとめて表示する
+                  const { reason, line } = error as { reason?: string; line?: number };
+                  report({ file, message: `MDXの構文が誤っています（${reason ?? (error as Error).message}${line ? `、${line}行` : ''}）` });
+                  invalid.delete(entry.id);
+                  return false;
+                }
+                for (const message of analysis.issues) report({ file, message });
                 // 誤りのあるエントリは保存しない（開発サーバーでは、直前の正しい内容が残る）
                 if (invalid.delete(entry.id) || analysis.issues.length > 0) return false;
                 return target.set({
@@ -87,12 +113,7 @@ export function lessonLoader(): Loader {
       }
 
       loaded = true;
-      if (issues.length > 0) {
-        const error = new OslafValidationError(issues);
-        error.message = `教材の検証に失敗しました\n${error.message}`;
-        error.stack = error.message;
-        throw error;
-      }
+      if (issues.length > 0) throw new OslafValidationError(issues);
     },
   };
 }

@@ -34,7 +34,7 @@ describe('renderFigure', () => {
     expect(svg).toContain('<path');
   });
 
-  it('matplotlibのスクリプトから、SVGを得る', async () => {
+  it('matplotlibのスクリプトから、文字をパスにしたSVGを得る', async () => {
     const { cacheDir, figures } = workspace();
     const source = join(figures, 'a.py');
     writeFileSync(source, matplotlib);
@@ -43,6 +43,7 @@ describe('renderFigure', () => {
 
     expect(svg.trimStart().startsWith('<svg')).toBe(true);
     expect(svg).toContain('<path');
+    expect(svg).not.toContain('<text');
   });
 
   it.each([

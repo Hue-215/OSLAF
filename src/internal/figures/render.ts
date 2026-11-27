@@ -3,7 +3,7 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync, existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stripProlog } from './svg.ts';
@@ -87,9 +87,15 @@ function run(command: string, args: string[], cwd: string): Promise<RunResult> {
     child.stdout.on('data', append);
     child.stderr.on('data', append);
     child.on('error', (error) => resolve({ code: null, output: `${output}${error.message}` }));
-    child.on('close', (code, signal) =>
-      resolve({ code, output: signal ? `${output}\n${TIMEOUT_MS / 1000}秒以内に終了しませんでした（${signal}）` : output }),
-    );
+    child.on('close', (code, signal) => {
+      // spawn の timeout で停止した場合は killed が true になる。それ以外のシグナル（メモリ不足など）と区別する
+      const reason = child.killed
+        ? `${TIMEOUT_MS / 1000}秒以内に終了しませんでした`
+        : signal
+          ? `シグナル ${signal} で終了しました`
+          : '';
+      resolve({ code, output: reason ? `${output}\n${reason}` : output });
+    });
   });
 }
 
@@ -109,7 +115,8 @@ function toolVersion(kind: FigureKind): Promise<string> {
         return `${firstLine(lualatex)} / ${firstLine(dvisvgm)}`;
       }
       return firstLine(
-        await run(python(), ['-c', 'import sys, matplotlib; print(sys.version.split()[0], matplotlib.__version__)'], cwd),
+        // 変換と同じく -I（隔離モード）で実行し、変換で使うPythonの環境のバージョンを得る
+        await run(python(), ['-I', '-c', 'import sys, matplotlib; print(sys.version.split()[0], matplotlib.__version__)'], cwd),
       );
     })();
     toolVersions.set(kind, version);
@@ -126,9 +133,11 @@ async function renderTikz(source: string, sourcePath: string, work: string): Pro
   writeFileSync(join(work, 'figure.tex'), TIKZ_PREAMBLE + source + TIKZ_END);
   const latex = await run('lualatex', ['-no-shell-escape', '-interaction=nonstopmode', '-halt-on-error', 'figure.tex'], work);
   if (latex.code !== 0) {
-    const log = existsSync(join(work, 'figure.log')) ? readFileSync(join(work, 'figure.log'), 'utf8') : latex.output;
+    const log = existsSync(join(work, 'figure.log')) ? readFileSync(join(work, 'figure.log'), 'utf8') : '';
     const errorLines = log.split('\n').filter((line, i, all) => line.startsWith('!') || all[i - 1]?.startsWith('!'));
-    throw new FigureError(`${sourcePath}: TikZの図の変換に失敗しました\n${errorLines.length > 0 ? errorLines.join('\n') : tail(log)}`);
+    // ログの誤りの行がなければ、ツールの出力の末尾（時間切れや、ツールが見つからない場合の理由を含む）を表示する
+    const detail = errorLines.length > 0 ? errorLines.join('\n') : tail(latex.code === null ? latex.output : log || latex.output);
+    throw new FigureError(`${sourcePath}: TikZの図の変換に失敗しました\n${detail}`);
   }
   const svg = await run('dvisvgm', ['--pdf', '--no-fonts', '--exact-bbox', '-o', 'figure.svg', 'figure.pdf'], work);
   if (svg.code !== 0 || !existsSync(join(work, 'figure.svg'))) {
@@ -152,14 +161,29 @@ export interface RenderOptions {
   cacheDir: string;
 }
 
-/** 変換処理のモジュール自体の内容。引数や後処理を変えたときにキャッシュを無効にするため、キーに含める */
-const MODULE_SOURCE = (() => {
+/**
+ * 変換処理のファイル（このモジュールと、キャッシュの前に適用する svg.ts）の内容。
+ * ツールの引数や前文、実行用スクリプトを変えたときにキャッシュを無効にするため、キーに含める
+ */
+const CONVERTER_SOURCE = ['./render.ts', './svg.ts']
+  .map((path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8'))
+  .join('\0');
+
+/** 同時に実行する変換の数の上限。図の多い教材で lualatex が多数同時に起動しないようにする */
+const MAX_CONCURRENT = Math.max(1, availableParallelism());
+let running = 0;
+const waiting: (() => void)[] = [];
+
+async function withLimit<T>(task: () => Promise<T>): Promise<T> {
+  if (running >= MAX_CONCURRENT) await new Promise<void>((resolve) => waiting.push(resolve));
+  running += 1;
   try {
-    return readFileSync(fileURLToPath(import.meta.url), 'utf8');
-  } catch {
-    return '';
+    return await task();
+  } finally {
+    running -= 1;
+    waiting.shift()?.();
   }
-})();
+}
 
 /** 図のソースをSVGに変換する。<svg から始まり、色とIDは加工前（transformSvg を通す前）のもの */
 export async function renderFigure(sourcePath: string, options: RenderOptions): Promise<string> {
@@ -173,23 +197,30 @@ export async function renderFigure(sourcePath: string, options: RenderOptions): 
   }
 
   const key = createHash('sha256')
-    .update(JSON.stringify([kind, source, MODULE_SOURCE, await toolVersion(kind)]))
+    .update(JSON.stringify([kind, source, CONVERTER_SOURCE, await toolVersion(kind)]))
     .digest('hex');
   const cached = join(options.cacheDir, `${key}.svg`);
   if (existsSync(cached)) return readFileSync(cached, 'utf8');
 
   // 図のソースは1ファイルで完結させるため、一時ディレクトリで変換する
-  const work = mkdtempSync(join(tmpdir(), 'oslaf-figure-'));
+  const svg = await withLimit(async () => {
+    const work = mkdtempSync(join(tmpdir(), 'oslaf-figure-'));
+    try {
+      return stripProlog(
+        kind === 'tikz' ? await renderTikz(source, sourcePath, work) : await renderMatplotlib(source, sourcePath, work),
+      );
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+  if (!svg.startsWith('<svg')) throw new FigureError(`${sourcePath}: 変換の結果がSVGではありません`);
   try {
-    const svg = stripProlog(
-      kind === 'tikz' ? await renderTikz(source, sourcePath, work) : await renderMatplotlib(source, sourcePath, work),
-    );
     mkdirSync(options.cacheDir, { recursive: true });
     const partial = `${cached}.${process.pid}.tmp`;
     writeFileSync(partial, svg);
     renameSync(partial, cached);
-    return svg;
-  } finally {
-    rmSync(work, { recursive: true, force: true });
+  } catch (error) {
+    throw new FigureError(`${sourcePath}: 変換の結果をキャッシュ（${options.cacheDir}）に保存できません（${(error as Error).message}）`);
   }
+  return svg;
 }

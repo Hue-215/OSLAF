@@ -27,7 +27,8 @@ interface Props {
 }
 const { subjectName, lessonId } = Astro.props;
 const entry = await getEntry('lessons', lessonId);
-if (!entry) throw new Error(`レッスン「${lessonId}」が見つかりません`);
+if (!entry) throw new Error(`レッスン「${lessonId}」が見つかりません。教材の検証の誤りが表示されていないか確認してください`);
+if (!entry.data.pageTypes) throw new Error(`レッスン「${lessonId}」のページの種類がありません`);
 const { Content } = await render(entry);
 const components = { Explain, Choice, Prompt, Option, Explanation };
 ---
@@ -39,7 +40,7 @@ const components = { Explain, Choice, Prompt, Option, Explanation };
     lessonTitle={entry.data.title}
     lessonId={lessonId}
     backHref={`/${Astro.params.subject}/`}
-    pageTypes={entry.data.pageTypes ?? []}
+    pageTypes={entry.data.pageTypes}
   >
     <Content components={components} />
   </LessonPlayer>

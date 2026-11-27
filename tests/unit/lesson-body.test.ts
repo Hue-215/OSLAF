@@ -34,11 +34,18 @@ describe('analyzeLessonBody', () => {
     expect(analyzeLessonBody(body).issues).toEqual([]);
   });
 
+  it('外部の画像（https:）は、図の参照の条件の対象外', () => {
+    const body = `<Explain title="図">\n![説明](https://example.com/a.png)\n</Explain>`;
+
+    expect(analyzeLessonBody(body).issues).toEqual([]);
+  });
+
   it.each([
     ['代替テキストがない', '![](./figures/a.tex)', '代替テキスト'],
     ['../ で参照する', '![説明](../other/figures/a.tex)', './figures/'],
     ['ユニットの直下を参照する', '![説明](./a.tex)', './figures/'],
     ['figures/ の下の階層を参照する', '![説明](./figures/sub/a.tex)', './figures/'],
+    ['絶対パスで参照する', '![説明](/home/x/figures/a.py)', './figures/'],
   ])('図の参照が条件に反する（%s）と誤りになる', (_name, image, reason) => {
     const body = `<Explain title="図">\n${image}\n</Explain>`;
 

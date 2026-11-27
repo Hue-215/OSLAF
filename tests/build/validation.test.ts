@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { lessonMdx, minimalCurriculum, minimalSubject, subjectFiles } from '../helpers/content.ts';
-import { build, createProject, issueLines, projectsRoot, type Files, type ProjectOptions } from '../helpers/project.ts';
+import { allIssueLines, build, createProject, issueLines, projectsRoot, type Files, type ProjectOptions } from '../helpers/project.ts';
 
 /** 1×1の透明なPNG */
 const png = Buffer.from(
@@ -24,6 +24,8 @@ interface FailureCase {
 
 /** 正しいカリキュラム（科目a・b）の一部を差し替える */
 const curriculumWith = (files: Files): Files => ({ ...minimalCurriculum(), ...files });
+/** 科目aのユニットu1を無効にする誤りのケース用。b/u1 → a/u1 の前提の誤りが連鎖しないよう、前提を除く */
+const withoutPrereqs = (files: Files): Files => curriculumWith({ 'curriculum.yaml': 'subjects: [a, b]\n', ...files });
 /** 正しい科目単体の教材の一部を差し替える */
 const subjectWith = (files: Files): Files => ({ ...minimalSubject(), ...files });
 const asSubject: ProjectOptions = { integration: { subject: 's' } };
@@ -62,7 +64,11 @@ const failures: FailureCase[] = [
   {
     // 「.」か「/」で始まらない値はパッケージ名として扱う（docs/distribution.md#科目の取得元）
     name: '取得元が subjects/b（パッケージ名として扱う）',
-    files: curriculumWith({ 'curriculum.yaml': "subjects: [a, b]\nsources:\n  b: 'subjects/b'\n" }),
+    files: curriculumWith({
+      'curriculum.yaml': "subjects: [a, b]\nsources:\n  b: 'subjects/b'\n",
+      'b/subject.yaml': null,
+      'b/u1/l1.mdx': null,
+    }),
     file: 'curriculum.yaml',
     reason: /subjects\/b.*dependenciesにありません/,
   },
@@ -113,35 +119,32 @@ const failures: FailureCase[] = [
   // 予約名
   {
     name: '科目IDが予約名（src）',
-    files: curriculumWith({
-      'curriculum.yaml': 'subjects: [a, b, src]\nsources:\n  src: ./c\n',
-      ...subjectFiles('c', [{ id: 'u1', lessons: ['l1'] }]),
-    }),
+    files: curriculumWith({ 'curriculum.yaml': 'subjects: [a, b, src]\nsources:\n  src: ./c\n' }),
     file: 'curriculum.yaml',
     reason: '予約名',
   },
   {
     name: 'ユニットIDが予約名（dist）',
-    files: curriculumWith({ ...subjectFiles('a', [{ id: 'dist', lessons: ['l1'] }]), 'a/u1/l1.mdx': null }),
+    files: withoutPrereqs({ ...subjectFiles('a', [{ id: 'dist', lessons: ['l1'] }]), 'a/u1/l1.mdx': null }),
     file: 'a/subject.yaml',
     reason: '予約名',
   },
   // ID
   {
     name: '科目IDの形式が誤り',
-    files: curriculumWith({ 'curriculum.yaml': 'subjects: [a, b, Bad_c]\nsources:\n  Bad_c: ./c\n', ...subjectFiles('c', [{ id: 'u1', lessons: ['l1'] }]) }),
+    files: curriculumWith({ 'curriculum.yaml': 'subjects: [a, b, Bad_c]\nsources:\n  Bad_c: ./c\n' }),
     file: 'curriculum.yaml',
     reason: /Bad_c.*形式/,
   },
   {
     name: 'ユニットIDの形式が誤り',
-    files: curriculumWith({ ...subjectFiles('a', [{ id: 'u-', lessons: ['l1'] }]), 'a/u1/l1.mdx': null }),
+    files: withoutPrereqs({ ...subjectFiles('a', [{ id: 'u-', lessons: ['l1'] }]), 'a/u1/l1.mdx': null, 'a/u-/l1.mdx': null }),
     file: 'a/subject.yaml',
     reason: /u-.*形式/,
   },
   {
     name: 'レッスンIDの形式が誤り',
-    files: curriculumWith({ ...subjectFiles('a', [{ id: 'u1', lessons: ['L1'] }]), 'a/u1/l1.mdx': null }),
+    files: curriculumWith({ ...subjectFiles('a', [{ id: 'u1', lessons: ['L1'] }]), 'a/u1/l1.mdx': null, 'a/u1/L1.mdx': null }),
     file: 'a/subject.yaml',
     reason: /L1.*形式/,
   },
@@ -153,7 +156,7 @@ const failures: FailureCase[] = [
   },
   {
     name: 'ユニットIDが重複',
-    files: curriculumWith(subjectFiles('a', [{ id: 'u1', lessons: ['l1'] }, { id: 'u1', lessons: ['l2'] }])),
+    files: curriculumWith(subjectFiles('a', [{ id: 'u1', lessons: ['l1'] }, { id: 'u1', lessons: ['l1'] }])),
     file: 'a/subject.yaml',
     reason: '重複',
   },
@@ -210,7 +213,7 @@ const failures: FailureCase[] = [
   // YAML
   {
     name: 'lessons が空',
-    files: curriculumWith({ 'a/subject.yaml': 'name: 科目\nunits:\n  - id: u1\n    name: x\n    lessons: []\n', 'a/u1/l1.mdx': null }),
+    files: withoutPrereqs({ 'a/subject.yaml': 'name: 科目\nunits:\n  - id: u1\n    name: x\n    lessons: []\n', 'a/u1/l1.mdx': null }),
     file: 'a/subject.yaml',
     reason: 'lessons',
   },
@@ -270,7 +273,7 @@ const failures: FailureCase[] = [
   // 科目単体のプロジェクト
   {
     name: '科目単体で lessons が空',
-    files: subjectWith({ 'subject.yaml': 'name: 科目\nunits:\n  - id: u1\n    name: x\n    lessons: []\n' }),
+    files: subjectWith({ 'subject.yaml': 'name: 科目\nunits:\n  - id: u1\n    name: x\n    lessons: []\n', 'u1/l1.mdx': null }),
     options: asSubject,
     file: 'subject.yaml',
     reason: 'lessons',
@@ -281,6 +284,26 @@ const failures: FailureCase[] = [
     options: asSubject,
     file: 'u9/l1.mdx',
     reason: '列挙されていません',
+  },
+  {
+    name: 'ユニットIDが予約名（data）',
+    files: withoutPrereqs({ ...subjectFiles('a', [{ id: 'data', lessons: ['l1'] }]), 'a/u1/l1.mdx': null }),
+    file: 'a/subject.yaml',
+    reason: /data.*予約名/,
+  },
+  {
+    name: '科目単体でユニットIDの形式が誤り',
+    files: { ...subjectFiles('', [{ id: 'Bad', lessons: ['l1'] }]), 'Bad/l1.mdx': null },
+    options: asSubject,
+    file: 'subject.yaml',
+    reason: /Bad.*形式/,
+  },
+  {
+    name: '科目単体で列挙したレッスンのファイルがない',
+    files: subjectWith({ 'u1/l1.mdx': null }),
+    options: asSubject,
+    file: 'u1/l1.mdx',
+    reason: 'ファイルがありません',
   },
   {
     name: '科目単体で frontmatter の title がない',
@@ -306,9 +329,10 @@ describe('誤りを1つだけ含むプロジェクトのビルドが失敗する
     const { code, output } = await build(dir);
 
     expect(code, output).not.toBe(0);
-    const lines = issueLines(output, file);
-    expect(lines.length, `${name}\n${output}`).toBeGreaterThanOrEqual(1);
-    expect(lines.join('\n'), output).toMatch(reason);
+    // 誤りを1つだけ含むため、誤りの行は対象の1行のみ
+    expect(allIssueLines(output), `${name}\n${output}`).toEqual(issueLines(output, file));
+    expect(issueLines(output, file), `${name}\n${output}`).toHaveLength(1);
+    expect(issueLines(output, file)[0], output).toMatch(reason);
   });
 });
 
@@ -344,6 +368,7 @@ describe('正しいプロジェクトのビルドが成功する', () => {
         'src/l1.mdx': lessonMdx(),
         'node_modules/l1.mdx': lessonMdx(),
         '.hidden/l1.mdx': lessonMdx(),
+        'data/l1.mdx': lessonMdx(),
       },
       options: asSubject,
     },
@@ -384,5 +409,38 @@ describe('誤りの表示', () => {
     expect(code).not.toBe(0);
     expect(issueLines(output, 'a/u1/l1.mdx').length, output).toBeGreaterThanOrEqual(1);
     expect(issueLines(output, 'b/u1/l1.mdx').length, output).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('段階と図の変換の失敗', () => {
+  it('構成の段階に誤りがあれば、レッスンの段階（frontmatter）の誤りは表示しない', async () => {
+    const noTitle = lessonMdx().replace('title: レッスン\n', '');
+    const dir = createProject(
+      'stages',
+      curriculumWith({ 'b/u1/extra.mdx': lessonMdx(), 'a/u1/l1.mdx': noTitle }),
+    );
+
+    const { code, output } = await build(dir);
+
+    expect(code).not.toBe(0);
+    expect(issueLines(output, 'b/u1/extra.mdx'), output).toHaveLength(1);
+    expect(issueLines(output, 'a/u1/l1.mdx'), output).toEqual([]);
+  });
+
+  it('図の変換に失敗すると、MDXと図のソースのパス、ツールのエラー出力を表示してビルドが失敗する', async () => {
+    const dir = createProject(
+      'figure-error',
+      curriculumWith({
+        'a/u1/l1.mdx': lessonMdx('レッスン', '\n![壊れた図](./figures/broken.tex)\n'),
+        'a/u1/figures/broken.tex': String.raw`\begin{tikzpicture}\undefinedcommand\end{tikzpicture}`,
+      }),
+    );
+
+    const { code, output } = await build(dir);
+
+    expect(code).not.toBe(0);
+    expect(output).toContain('a/u1/l1.mdx');
+    expect(output).toContain('a/u1/figures/broken.tex');
+    expect(output).toMatch(/Undefined control sequence/);
   });
 });

@@ -31,14 +31,16 @@ async function reachLastJudged(page: Page) {
 test('「結果を見る」で行が追加され、ユニット一覧で完了と表示される', async ({ page }) => {
   await reachLastJudged(page);
   await press(page, '結果を見る');
+  await expect(mainButton(page)).toHaveText('閉じる');
   await expect(mainButton(page)).toBeEnabled();
 
-  expect(server.rows()).toEqual([
+  await expect.poll(() => server.rows()).toEqual([
     { user_id: 'local', lesson_id: 'math/trig/graph', completed_at: expect.any(Number) },
   ]);
   await press(page, '閉じる');
   await expect(icon(lessonRow(page), 'check')).toHaveCount(1);
-  await expect(trigProgress(page)).toHaveText(/1\s*\/\s*2/);
+  await expect(icon(page.getByRole('link', { name: /単位円と三角比/ }), 'check')).toHaveCount(0);
+  await expect(trigProgress(page)).toHaveText(/^\s*1\s*\/\s*2\s*$/);
 });
 
 test('判定前に出題画面を離れると行が追加されず、次はページ1から始まる。完了画面まで進めると行が追加される', async ({ page }) => {
@@ -71,8 +73,25 @@ test('判定前に出題画面を離れると行が追加されず、次はペ�
 
   await reachLastJudged(page);
   await press(page, '結果を見る');
-  await expect(mainButton(page)).toBeEnabled();
-  expect(server.rows()).toHaveLength(1);
+  await expect(mainButton(page)).toHaveText('閉じる');
+  await expect.poll(() => server.rows().length).toBe(1);
+});
+
+test('ブラウザの進む操作でページキャッシュから戻った出題画面も、ページ1から始まる', async ({ page }) => {
+  // ユニット一覧からレッスンを開き、ブラウザの戻る操作で一覧に戻ってから、進む操作で出題画面に戻る
+  await page.goto(`${server.url}/math/`);
+  await lessonRow(page).click();
+  await waitReady(page);
+  await press(page, '次へ');
+  await expect(progressBar(page)).toHaveAttribute('aria-valuenow', '2');
+  await page.goBack();
+  await expect(page).toHaveURL(`${server.url}/math/`);
+
+  await page.goForward();
+  await expect(page).toHaveURL(lessonUrl());
+
+  await waitReady(page);
+  await expect(progressBar(page)).toHaveAttribute('aria-valuenow', '1');
 });
 
 test('教材にないレッスンの行は、ユニット一覧の完了数に含まれない', async ({ page }) => {
@@ -82,7 +101,7 @@ test('教材にないレッスンの行は、ユニット一覧の完了数に�
 
   await page.reload();
 
-  await expect(trigProgress(page)).toHaveText(/0\s*\/\s*2/);
+  await expect(trigProgress(page)).toHaveText(/^\s*0\s*\/\s*2\s*$/);
 });
 
 test('「閉じる」は completeLesson の応答まで無効になる', async ({ page }) => {

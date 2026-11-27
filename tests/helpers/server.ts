@@ -10,9 +10,12 @@ import type { Page } from '@playwright/test';
 async function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const server = createServer();
+    server.once('error', reject);
     server.listen(0, '127.0.0.1', () => {
       const address = server.address();
-      server.close(() => (typeof address === 'object' && address ? resolve(address.port) : reject(new Error('port'))));
+      server.close(() =>
+        typeof address === 'object' && address ? resolve(address.port) : reject(new Error('空いているポートを取得できません')),
+      );
     });
   });
 }
@@ -55,13 +58,18 @@ export async function startServer(projectDir: string): Promise<TestServer> {
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let log = '';
+  let spawnError: Error | undefined;
   child.stdout?.on('data', (chunk) => (log += chunk));
   child.stderr?.on('data', (chunk) => (log += chunk));
+  child.on('error', (error) => (spawnError = error));
   const url = `http://127.0.0.1:${port}`;
 
   const deadline = Date.now() + 30_000;
   for (;;) {
-    if (child.exitCode !== null) throw new Error(`サーバーが終了しました\n${log}`);
+    if (spawnError) throw new Error(`サーバーを起動できません（${spawnError.message}）`);
+    if (child.exitCode !== null || child.signalCode !== null) {
+      throw new Error(`サーバーが終了しました（${child.exitCode ?? child.signalCode}）\n${log}`);
+    }
     try {
       await fetch(url, { redirect: 'manual' });
       break;

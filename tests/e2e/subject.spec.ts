@@ -52,6 +52,13 @@ test('TikZ（日本語を含む）とmatplotlibの図が、インラインのSVG
   const matplotlib = page.locator('span.oslaf-figure[role="img"][aria-label="原点を通り、90°で最大値1になる曲線"]');
   await expect(matplotlib.locator('svg')).toBeAttached();
   expect(await matplotlib.locator('svg path').count()).toBeGreaterThan(0);
+
+  // 生成したSVGの加工：前景色に合わせ、同じページの複数の図でIDが重複しない
+  const html = await tikz.first().innerHTML();
+  expect(html).toContain('currentColor');
+  const ids = await page.locator('main .oslaf-figure [id]').evaluateAll((elements) => elements.map((e) => e.id));
+  expect(ids.length).toBeGreaterThan(0);
+  expect(new Set(ids).size).toBe(ids.length);
 });
 
 test('Mermaidの図が、ライトとダークの <picture> として含まれる', async ({ page }) => {

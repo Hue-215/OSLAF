@@ -25,35 +25,36 @@ export default function remarkFigures(options: RemarkFiguresOptions) {
     if (targets.length === 0) return;
 
     const mdxPath = file.path;
-    await Promise.all(
+    // 同じMDXのすべての図の誤りを、まとめて表示する
+    const results = await Promise.allSettled(
       targets.map(async ({ node, parent, index }, n) => {
-        // loader の検証を通った参照のみが来るが、科目の外のファイルを変換しないよう、ここでも確認する
+        // レッスンでは loader の検証を通った参照のみが来るが、このプラグインはほかの Markdown にも適用されるため、
+        // 科目の外のファイルを変換しないよう、ここでも確認する
         const issues = imageRefIssues(node.url, node.alt);
-        if (issues.length > 0) throw new FigureError(`${mdxPath}\n${issues.join('\n')}`);
+        if (issues.length > 0) throw new FigureError(issues.join('\n'));
         const sourcePath = resolve(dirname(mdxPath), node.url);
-        let svg: string;
-        try {
-          svg = await renderFigure(sourcePath, options);
-        } catch (error) {
-          if (error instanceof FigureError) throw new FigureError(`${mdxPath}\n${error.message}`);
-          throw error;
-        }
+        const svg = await renderFigure(sourcePath, options);
         // 同じページに同じ図が複数あってもIDが重複しないよう、MDXと出現の位置から接頭辞を作る
         const prefix = `f${createHash('sha1').update(`${mdxPath}#${n}`).digest('hex').slice(0, 8)}`;
         const fragment = fromHtml(transformSvg(svg, prefix), { fragment: true, space: 'svg' });
         const svgElement = fragment.children.find((child): child is Element => child.type === 'element');
-        if (svgElement) {
-          svgElement.properties = { ...svgElement.properties, ariaHidden: 'true', focusable: 'false' };
-        }
+        if (!svgElement) throw new FigureError(`${sourcePath}: 変換の結果にSVGの要素がありません`);
+        svgElement.properties = { ...svgElement.properties, ariaHidden: 'true', focusable: 'false' };
         parent.children[index] = {
           type: 'oslafFigure',
           data: {
             hName: 'span',
             hProperties: { className: ['oslaf-figure'], role: 'img', ariaLabel: node.alt ?? '' },
-            hChildren: svgElement ? [svgElement] : [],
+            hChildren: [svgElement],
           },
         } as unknown as Image;
       }),
     );
+    const failures = results.flatMap((result) => (result.status === 'rejected' ? [result.reason as unknown] : []));
+    const other = failures.find((reason) => !(reason instanceof FigureError));
+    if (other) throw other;
+    if (failures.length > 0) {
+      throw new FigureError(`${mdxPath}\n${failures.map((reason) => (reason as FigureError).message).join('\n')}`);
+    }
   };
 }

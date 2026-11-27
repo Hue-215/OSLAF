@@ -331,9 +331,9 @@ a {
   order: 4;
 }
 
-/* 図を含む選択肢は2列。幅40rem未満では1列 */
+/* 図を含む選択肢は2列。幅40rem未満では1列。KaTeXも数式の描画に svg を使うため、図の要素に限って判定する */
 @media (min-width: 40rem) {
-  .choice:has(> .option :is(svg, img, picture)) {
+  .choice:has(> .option :is(.oslaf-figure, img, picture)) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

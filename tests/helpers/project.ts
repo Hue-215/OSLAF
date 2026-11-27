@@ -92,7 +92,12 @@ export function runAstro(dir: string, args: string[], env: NodeJS.ProcessEnv = {
 
 export const build = (dir: string) => runAstro(dir, ['build']);
 
-/** 誤りの表示（`<相対パス>: <理由>`）の行のうち、file のものを返す */
+/** 誤りの表示（行頭の `<相対パス>: <理由>`）の行。同じ誤りが複数回出力されても1件と数える */
+export function allIssueLines(output: string): string[] {
+  return [...new Set(output.split('\n').filter((line) => /^\S+: /.test(line)))];
+}
+
+/** 誤りの表示の行のうち、行頭が file のもの */
 export function issueLines(output: string, file: string): string[] {
-  return output.split('\n').filter((line) => line.includes(`${file}: `));
+  return allIssueLines(output).filter((line) => line.startsWith(`${file}: `));
 }

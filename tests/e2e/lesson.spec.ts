@@ -76,7 +76,9 @@ test('前のページに戻るボタンがなく、ユニット一覧に戻る�
         await press(page, '次へ');
       }
     }
-    await expect(page.getByRole('button', { name: /前へ|戻る/ })).toHaveCount(0);
+    // 操作できるのは主ボタンとユニット一覧に戻るボタンのみ（前のページに戻る操作がない）
+    await expect(page.getByRole('button')).toHaveCount(1);
+    await expect(page.getByRole('link')).toHaveCount(1);
     await backLink(page).click();
     await expect(page).toHaveURL(`${server.url}/math/`);
   }
@@ -146,9 +148,44 @@ test('選択肢を定義の順に表示し、正解の回答で正解と判定�
   await expect(options(page)).toHaveCount(4);
   // KaTeXの出力に含まれるTeXのソース（annotation）で、MDXの Option の順と比較する
   const sources = await options(page).locator('annotation').allTextContents();
-  expect(sources.map((s) => s.trim())).toEqual(['0', '1', '-1', '\\dfrac{1}{2}']);
+  expect(sources.map((s) => s.trim())).toEqual(['0', '1', '-1', '\\dfrac{\\sqrt{2}}{2}']);
+  await expect(page.locator('input:checked')).toHaveCount(0);
   await answer(page, unitCircle.correct[2]);
   await expect(feedbackResult(page)).toHaveText('正解');
+});
+
+test('複数選択と図の選択肢も、定義の順に、何も選んでいない状態で表示する', async ({ page }) => {
+  await open(page);
+  await press(page, '次へ');
+  await answer(page, unitCircle.correct[2]);
+  await press(page, '次へ');
+
+  const multiple = await options(page).locator('annotation').allTextContents();
+  expect(multiple.map((s) => s.trim())).toEqual(['30^\\circ', '150^\\circ', '210^\\circ', '330^\\circ']);
+  await expect(page.locator('input:checked')).toHaveCount(0);
+  await answer(page, unitCircle.correct[3]);
+  await press(page, '次へ');
+
+  const labels = await options(page)
+    .locator('.oslaf-figure')
+    .evaluateAll((elements) => elements.map((element) => element.getAttribute('aria-label')));
+  expect(labels).toEqual([
+    '原点を通り、90°で最大値1になる曲線',
+    '0°で最大値1になり、90°で0になる曲線',
+    '原点を通り、90°で最小値-1になる曲線',
+    '0°から90°まで一定の割合で増える直線',
+  ]);
+  await expect(page.locator('input:checked')).toHaveCount(0);
+});
+
+test('数式（KaTeXのSVGを含む）だけの選択肢は、幅1280pxでも1列になる', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await open(page);
+  await press(page, '次へ');
+
+  const [first, second] = [await options(page).nth(0).boundingBox(), await options(page).nth(1).boundingBox()];
+  expect(await options(page).nth(3).locator('svg').count()).toBeGreaterThan(0);
+  expect(second!.y).toBeGreaterThan(first!.y + first!.height - 1);
 });
 
 test('multiple の有無で、ラジオボタンとチェックボックス、選択の数の制限が切り替わる', async ({ page }) => {
@@ -171,6 +208,10 @@ test('multiple の有無で、ラジオボタンとチェックボックス、�
   await options(page).nth(1).click();
   await options(page).nth(2).click();
   await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(3);
+
+  // すべての選択を外すと、「回答する」が無効になる
+  for (const i of [0, 1, 2]) await options(page).nth(i).click();
+  await expect(mainButton(page)).toBeDisabled();
 });
 
 test.describe('複数選択の判定は、選んだ選択肢の集合が正解と完全に一致する場合のみ正解', () => {
@@ -222,9 +263,12 @@ test('判定後、フィードバックが表示領域に入る', async ({ page 
     await press(page, '次へ');
   }
 
+  const before = await page.evaluate(() => window.scrollY);
   await answer(page, unitCircle.correct[4]);
 
   await expect(feedback(page)).toBeInViewport();
+  // 判定前のフィードバックの位置は画面外のため、スクロールして表示する
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before);
 });
 
 test('正解時に解説と「次へ」を表示する', async ({ page }) => {
@@ -311,5 +355,5 @@ test('完了画面に、1回目の判定で正解した問題数と問題の総�
   await answer(page, []);
   await press(page, '結果を見る');
 
-  await expect(page.getByTestId('score')).toHaveText(/1\s*\/\s*3/);
+  await expect(page.getByTestId('score')).toHaveText(/^\s*1\s*\/\s*3\s*$/);
 });

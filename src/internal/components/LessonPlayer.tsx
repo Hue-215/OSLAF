@@ -4,8 +4,7 @@
 import { actions } from 'astro:actions';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-
-type PageType = 'explain' | 'choice' | 'order' | 'match';
+import type { PageType } from '../lesson-body.ts';
 
 interface Props {
   subjectName: string;
@@ -41,13 +40,14 @@ interface Judgement {
   status: 'answering' | 'retry' | 'revealed';
   /** 最後の判定が正解か */
   correct: boolean;
-  /** 1回目の判定で正解したか */
-  firstTry: boolean;
 }
+
+/** 1回目の判定で正解したか（2回目の判定では attempts が2になる） */
+const firstTry = (judgement: Judgement) => judgement.attempts === 1 && judgement.correct;
 
 type SaveState = 'saving' | 'saved' | 'failed';
 
-const initialJudgement: Judgement = { attempts: 0, status: 'answering', correct: false, firstTry: false };
+const initialJudgement: Judgement = { attempts: 0, status: 'answering', correct: false };
 
 function collectPages(root: HTMLElement): PageElements[] {
   return [...root.querySelectorAll<HTMLElement>('[data-page]')].map((element) => ({
@@ -85,9 +85,16 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
   const [save, setSave] = useState<SaveState>('saving');
 
   useLayoutEffect(() => {
-    if (contentRef.current) setPages(collectPages(contentRef.current));
+    if (contentRef.current) {
+      const collected = collectPages(contentRef.current);
+      // 入れ子のページなど、本文の解析と画面のページの数が異なる場合（本文の検証は #13）
+      if (collected.length !== pageTypes.length) {
+        console.error(`[oslaf] ページの数が本文の解析（${pageTypes.length}）と異なります（${collected.length}）`);
+      }
+      setPages(collected);
+    }
     setReady(true);
-  }, []);
+  }, [pageTypes.length]);
 
   const pageCount = pages.length || pageTypes.length;
   const type = pages[index]?.type ?? pageTypes[index] ?? 'explain';
@@ -96,7 +103,7 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
   const judgement = judgements[index] ?? initialJudgement;
   const isLast = index === pageCount - 1;
   const questionTotal = pageTypes.filter((t) => t !== 'explain').length;
-  const firstTryCount = Object.values(judgements).filter((j) => j.firstTry).length;
+  const firstTryCount = Object.values(judgements).filter(firstTry).length;
 
   // 現在のページのみを表示し、解説は正解と解説を表示する状態でのみ表示する
   useLayoutEffect(() => {
@@ -133,8 +140,10 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
     setSave('saving');
     try {
       const { error } = await actions.completeLesson({ lessonId });
+      if (error) console.error(`[oslaf] 完了の記録に失敗しました（${error.code}）`, error.message);
       setSave(error ? 'failed' : 'saved');
-    } catch {
+    } catch (error) {
+      console.error('[oslaf] 完了の記録に失敗しました', error);
       setSave('failed');
     }
   }, [lessonId]);
@@ -159,12 +168,7 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
     const attempts = judgement.attempts + 1;
     setJudgements((current) => ({
       ...current,
-      [index]: {
-        attempts,
-        correct,
-        firstTry: attempts === 1 && correct,
-        status: correct || attempts >= 2 ? 'revealed' : 'retry',
-      },
+      [index]: { attempts, correct, status: correct || attempts >= 2 ? 'revealed' : 'retry' },
     }));
   };
 

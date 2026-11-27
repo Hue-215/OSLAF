@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { drizzle, type SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
 import { integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
+// テーブルの定義は、Drizzle の定義（lessonCompletions）と CREATE_TABLES の2か所にある。変更するときは両方を同時に変更する
 export const lessonCompletions = sqliteTable(
   'lesson_completions',
   {
@@ -34,22 +35,30 @@ export function resolveDbPath(env: Record<string, string | undefined> = process.
 
 /** DBを開く。ディレクトリがなければ作成し、テーブルを作る */
 export function openDatabase(path: string): Database {
-  mkdirSync(dirname(path), { recursive: true });
-  const sqlite = new DatabaseSync(path);
-  sqlite.exec('PRAGMA busy_timeout = 5000');
-  sqlite.exec(CREATE_TABLES);
+  let sqlite: DatabaseSync | undefined;
+  try {
+    mkdirSync(dirname(path), { recursive: true });
+    sqlite = new DatabaseSync(path);
+    sqlite.exec('PRAGMA busy_timeout = 5000');
+    sqlite.exec(CREATE_TABLES);
+  } catch (error) {
+    sqlite?.close();
+    throw new Error(`DB（${path}）を開けません（${(error as Error).message}）`, { cause: error });
+  }
+  const db = sqlite;
   const orm = drizzle(async (sql, params, method) => {
-    const statement = sqlite.prepare(sql);
+    const statement = db.prepare(sql);
     if (method === 'run') {
       statement.run(...(params as never[]));
       return { rows: [] };
     }
-    // sqlite-proxy は、行を列の値の配列で受け取る
-    const rows = (statement.all(...(params as never[])) as Record<string, unknown>[]).map((row) => Object.values(row));
+    // sqlite-proxy は、行を列の値の配列で受け取る。列名をキーにしたオブジェクトでは同名の列が重なるため、配列で受け取る
+    statement.setReturnArrays(true);
+    const rows = statement.all(...(params as never[])) as unknown as unknown[][];
     // get で行がない場合は undefined を返す（空の配列だと、値がすべて undefined の行になる）
     return { rows: method === 'get' ? (rows[0] as unknown[]) : rows };
   });
-  return { orm, close: () => sqlite.close() };
+  return { orm, close: () => db.close() };
 }
 
 let shared: Database | undefined;

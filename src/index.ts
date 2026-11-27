@@ -8,7 +8,7 @@ import type { AstroIntegration } from 'astro';
 import rehypeKatex from 'rehype-katex';
 import rehypeMermaid from 'rehype-mermaid';
 import remarkMath from 'remark-math';
-import { OslafValidationError, resolveCurriculum, type Curriculum } from './internal/curriculum.ts';
+import { resolveCurriculum } from './internal/curriculum.ts';
 import remarkFigures from './internal/figures/remark-figures.ts';
 
 export interface OslafOptions {
@@ -25,18 +25,8 @@ export default function oslaf(options: OslafOptions = {}): AstroIntegration {
     hooks: {
       'astro:config:setup': ({ config, updateConfig, injectRoute, addWatchFile }) => {
         const root = fileURLToPath(config.root);
-        let curriculum: Curriculum;
-        try {
-          curriculum = resolveCurriculum({ root, subject: options.subject, config });
-        } catch (error) {
-          if (error instanceof OslafValidationError) {
-            // 誤りの一覧だけを表示するため、スタックトレースを省く
-            const failure = new Error(`教材の検証に失敗しました\n${error.message}`);
-            failure.stack = failure.message;
-            throw failure;
-          }
-          throw error;
-        }
+        // 誤りがあれば OslafValidationError（見出しと、1件につき1行の「相対パス: 理由」）でビルドを失敗させる
+        const curriculum = resolveCurriculum({ root, subject: options.subject, config });
 
         // 開発サーバーで YAML を変更すると、再起動して構成を組み立て直す
         addWatchFile(join(root, 'curriculum.yaml'));

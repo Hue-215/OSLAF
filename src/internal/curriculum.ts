@@ -12,16 +12,22 @@ export interface Issue {
   message: string;
 }
 
-export const formatIssues = (issues: Issue[]): string => issues.map((issue) => `${issue.file}: ${issue.message}`).join('\n');
+/** 教材の検証の誤りを表示するときの見出し */
+export const VALIDATION_HEADLINE = '教材の検証に失敗しました';
 
-/** 教材の検証の誤り。message は1件につき1行の「相対パス: 理由」 */
+export const formatIssues = (issues: readonly Issue[]): string =>
+  issues.map((issue) => `${issue.file}: ${issue.message}`).join('\n');
+
+/** 教材の検証の誤り。message は見出しの行と、1件につき1行の「相対パス: 理由」 */
 export class OslafValidationError extends Error {
-  readonly issues: Issue[];
+  readonly issues: readonly Issue[];
 
-  constructor(issues: Issue[]) {
-    super(formatIssues(issues));
+  constructor(issues: readonly Issue[]) {
+    super(`${VALIDATION_HEADLINE}\n${formatIssues(issues)}`);
     this.name = 'OslafValidationError';
-    this.issues = issues;
+    this.issues = [...issues];
+    // 誤りの一覧だけを表示するため、スタックトレースを省く
+    this.stack = this.message;
   }
 }
 
@@ -66,8 +72,8 @@ export interface ResolveOptions {
 
 const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 /** 予約名（docs/distribution.md#予約名）。. で始まる名前も含む */
-const RESERVED_DIRS = new Set(['node_modules', 'src', 'public', 'dist']);
-const RESERVED_IDS = new Set(['src', 'public', 'dist']);
+const RESERVED_DIRS = new Set(['node_modules', 'src', 'public', 'dist', 'data']);
+const RESERVED_IDS = new Set(['src', 'public', 'dist', 'data']);
 const isReservedDir = (name: string) => RESERVED_DIRS.has(name) || name.startsWith('.');
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -107,10 +113,30 @@ class Resolver {
   }
 
   readYaml(path: string): unknown {
+    let text: string;
     try {
-      return parseYaml(readFileSync(path, 'utf8'));
+      text = readFileSync(path, 'utf8');
+    } catch (error) {
+      this.add(path, `ファイルを読めません（${(error as Error).message}）`);
+      return undefined;
+    }
+    try {
+      return parseYaml(text);
     } catch (error) {
       this.add(path, `YAMLの構文が誤っています（${(error as Error).message.split('\n')[0]}）`);
+      return undefined;
+    }
+  }
+
+  /** プロジェクトのルートの package.json。ない場合は undefined、読めない場合は誤りにする */
+  readPackageJson(): Record<string, unknown> | undefined {
+    const path = join(this.root, 'package.json');
+    if (!existsSync(path)) return undefined;
+    try {
+      const data: unknown = JSON.parse(readFileSync(path, 'utf8'));
+      return isRecord(data) ? data : undefined;
+    } catch (error) {
+      this.add(path, `JSONを読めません（${(error as Error).message}）`);
       return undefined;
     }
   }
@@ -174,6 +200,8 @@ class Resolver {
 
     const unitIds = new Set<string>();
     const units: CurriculumUnit[] = [];
+    /** subject.yaml に書かれた前提（科目内のユニットID） */
+    const rawPrereqs = new Map<string, string[]>();
     data.units.forEach((raw: unknown, index: number) => {
       const at = `units[${index}]`;
       if (!isRecord(raw)) {
@@ -203,18 +231,13 @@ class Resolver {
         }
         lessons.push({ id: lessonId, fullId: `${id}/${unitId}/${lessonId}`, file });
       }
-      units.push({
-        id: unitId,
-        fullId: `${id}/${unitId}`,
-        name: typeof raw.name === 'string' ? raw.name : '',
-        prereqs: isStringArray(raw.prereqs) ? raw.prereqs : [],
-        lessons,
-      });
+      units.push({ id: unitId, fullId: `${id}/${unitId}`, name: typeof raw.name === 'string' ? raw.name : '', prereqs: [], lessons });
+      rawPrereqs.set(unitId, isStringArray(raw.prereqs) ? raw.prereqs : []);
     });
 
-    // 科目内の前提：存在しないユニット（学習順と循環は #13 で検証する）
+    // 科目内の前提：存在しないユニット（学習順と循環は #13 で検証する）。前提は完全IDで持つ
     for (const unit of units) {
-      unit.prereqs = unit.prereqs.flatMap((prereq) => {
+      unit.prereqs = (rawPrereqs.get(unit.id) ?? []).flatMap((prereq) => {
         if (unitIds.has(prereq)) return [`${id}/${prereq}`];
         this.add(yamlPath, `ユニット「${unit.id}」の前提のユニット「${prereq}」が存在しません`);
         return [];
@@ -242,7 +265,9 @@ class Resolver {
   resolveSource(yamlPath: string, subjectId: string, source: string, dependencies: Record<string, unknown>) {
     if (source.startsWith('.') || source.startsWith('/')) {
       const dir = resolve(this.root, source);
-      const inside = dir.startsWith(this.root + sep);
+      // シンボリックリンクでルートの外を指す場合も外とする（Dockerのビルドコンテキストに含まれないため）
+      const real = existsSync(dir) ? realpathSync(dir) : dir;
+      const inside = dir.startsWith(this.root + sep) && real.startsWith(realpathSync(this.root) + sep);
       if (!source.startsWith('./') || !inside) {
         this.add(yamlPath, `科目「${subjectId}」の取得元「${source}」は、プロジェクトのルートの中のディレクトリを ./ で始まるパスで指定します`);
         return undefined;
@@ -283,7 +308,7 @@ class Resolver {
       if (!data.subjects.includes(key)) this.add(yamlPath, `sourcesの科目ID「${key}」がsubjectsにありません`);
     }
 
-    const pkg = readPackageJson(this.root);
+    const pkg = this.readPackageJson();
     const dependencies = isRecord(pkg?.dependencies) ? pkg.dependencies : {};
     const realDirs = new Map<string, string>();
     const subjects: CurriculumSubject[] = [];
@@ -350,20 +375,15 @@ class Resolver {
   }
 }
 
-function readPackageJson(root: string): Record<string, unknown> | undefined {
-  try {
-    return JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-  } catch {
-    return undefined;
-  }
-}
-
 /** プロジェクトのルートから、Node.jsの解決方法で `<name>/package.json` を探す */
 function findPackageManifest(root: string, name: string): string | undefined {
   try {
     return createRequire(join(root, 'package.json')).resolve(`${name}/package.json`);
-  } catch {
-    // exports で package.json を公開していないパッケージは、node_modules を親へたどって探す
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'MODULE_NOT_FOUND') return undefined;
+    if (code !== 'ERR_PACKAGE_PATH_NOT_EXPORTED') throw error;
+    // exports で package.json を公開していないパッケージは、node_modules を親のディレクトリへ遡って探す
     for (let dir = root; ; dir = dirname(dir)) {
       const candidate = join(dir, 'node_modules', name, 'package.json');
       if (existsSync(candidate) && isDirectory(dirname(candidate))) return candidate;

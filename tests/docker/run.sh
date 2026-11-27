@@ -25,16 +25,27 @@ subject="$(cd "$repo/examples/subject" && npm pack --ignore-scripts --pack-desti
 
 docker build -t "$image" "$work"
 container="$(docker run -d -p 127.0.0.1::4321 "$image")"
-port="$(docker port "$container" 4321/tcp | head -n 1 | sed 's/.*://')"
+fail() {
+  echo "$1" >&2
+  docker logs "$container" >&2 || true
+  exit 1
+}
+mapping="$(docker port "$container" 4321/tcp)" || fail "コンテナのポートを取得できません"
+port="$(echo "$mapping" | head -n 1 | sed 's/.*://')"
+[ -n "$port" ] || fail "コンテナのポートを取得できません"
 base="http://127.0.0.1:$port"
 i=0
 until curl -fsS -o /dev/null "$base/math/"; do
+  [ "$(docker inspect -f '{{.State.Running}}' "$container")" = "true" ] || fail "コンテナが終了しました"
   i=$((i + 1))
-  if [ "$i" -ge 60 ]; then docker logs "$container"; exit 1; fi
+  [ "$i" -lt 60 ] || fail "60秒以内にユニット一覧を取得できません"
   sleep 1
 done
 
 cd "$repo"
-OSLAF_DOCKER_URL="$base" npx playwright test --config tests/docker/playwright.config.ts
-# 完了の記録が、ボリュームの /app/data に書かれている
-docker exec "$container" test -s /app/data/oslaf.db
+OSLAF_DOCKER_URL="$base" npx playwright test --config tests/docker/playwright.config.ts || fail "コンテナに対するE2Eが失敗しました"
+# 完了の記録が、ボリュームの /app/data のDBに書かれている
+rows="$(docker exec "$container" node -e "const { DatabaseSync } = require('node:sqlite'); console.log(new DatabaseSync('/app/data/oslaf.db').prepare('SELECT count(*) AS n FROM lesson_completions').get().n)" 2>/dev/null)" \
+  || fail "/app/data/oslaf.db を読めません"
+[ "$rows" -ge 1 ] || fail "/app/data/oslaf.db に完了の記録がありません"
+echo "Dockerのテストが成功しました"

@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { exampleDirs } from './global-setup.ts';
+import { blockExternal } from '../helpers/server.ts';
 
 async function freePort(): Promise<number> {
   return new Promise((resolve) => {
@@ -43,6 +44,7 @@ test('開発サーバーの起動中に subject.yaml のユニット名を変更
     await expect
       .poll(async () => fetch(url).then((r) => r.status).catch(() => 0), { timeout: 90_000, message: log })
       .toBe(200);
+    await blockExternal(page, url);
     await page.goto(url);
     await expect(firstUnit).toHaveText('三角関数');
 
@@ -52,7 +54,7 @@ test('開発サーバーの起動中に subject.yaml のユニット名を変更
       .poll(
         async () => {
           await page.goto(url).catch(() => undefined);
-          return firstUnit.textContent().catch(() => null);
+          return firstUnit.textContent({ timeout: 5_000 }).catch(() => null);
         },
         { timeout: 90_000, message: log },
       )
