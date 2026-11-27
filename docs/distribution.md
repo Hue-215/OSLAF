@@ -241,7 +241,7 @@ docs/                  仕様書
 
 カリキュラムのプロジェクトに置き、ビルドコンテキストはプロジェクトのルートとする。`examples/curriculum/Dockerfile`を雛形とする。
 
-- ビルド用のステージに、Node.js、git、Python、TeX Live、Chromiumを導入し、`npm ci`と`astro build`を実行する。実行用のステージは、Node.js、`dist`、本番用の`node_modules`のみとする
+- ビルド用のステージに、Node.js、git（ベースのイメージに含まれる）、Python、TeX Live、Chromiumを導入し、`npm ci`と`astro build`を実行する。実行用のステージは、Node.js、`dist`、本番用の`node_modules`のみとする
 - PythonとTeX Liveのパッケージは、`node_modules/oslaf/requirements.txt`と`node_modules/oslaf/tex-packages.txt`から導入する。Chromiumは、フレームワークの依存に含まれるPlaywrightのバージョンで導入する。フレームワークの更新で必要なパッケージが変わっても、利用者がDockerfileを変更する必要はない
 - フレームワークの`dependencies`は、ビルドにのみ使うもの（Playwrightなど）も本番用の`node_modules`に含まれるため、[ライセンス](tech-stack.md#決定)の確認の対象とする
 - 科目のmatplotlibのスクリプトは、フレームワークの`requirements.txt`のパッケージのみを使える（[フレームワークのリポジトリ](#フレームワークのリポジトリ)）。Pythonの`venv`の作成に使う`python3-venv`は、フレームワークの更新で変わらないため、Dockerfileに直接書く

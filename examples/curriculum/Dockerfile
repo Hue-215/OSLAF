@@ -5,14 +5,15 @@ WORKDIR /app
 COPY package.json package-lock.json *.tg[z] ./
 RUN npm ci
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends git python3-venv $(cat node_modules/oslaf/tex-packages.txt) \
+  && apt-get install -y --no-install-recommends python3-venv $(cat node_modules/oslaf/tex-packages.txt) \
   && rm -rf /var/lib/apt/lists/*
 RUN python3 -m venv /opt/venv \
   && /opt/venv/bin/pip install --no-cache-dir -r node_modules/oslaf/requirements.txt
 ENV PATH=/opt/venv/bin:$PATH
 RUN npx playwright install --with-deps chromium
 COPY . .
-RUN npx astro build && npm prune --omit=dev
+# 図の変換のキャッシュ（node_modules/.cache）は、実行用のステージに含めない
+RUN npx astro build && npm prune --omit=dev && rm -rf node_modules/.cache
 
 # 実行用のステージ
 FROM node:22-trixie-slim

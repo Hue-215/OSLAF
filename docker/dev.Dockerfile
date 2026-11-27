@@ -2,7 +2,7 @@
 FROM node:22-trixie
 COPY tex-packages.txt requirements.txt /tmp/oslaf/
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends git python3-venv $(cat /tmp/oslaf/tex-packages.txt) \
+  && apt-get install -y --no-install-recommends python3-venv $(cat /tmp/oslaf/tex-packages.txt) \
   && rm -rf /var/lib/apt/lists/*
 RUN python3 -m venv /opt/venv \
   && /opt/venv/bin/pip install --no-cache-dir -r /tmp/oslaf/requirements.txt

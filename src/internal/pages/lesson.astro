@@ -1,0 +1,46 @@
+---
+// 出題画面（docs/lesson-screen.md）。ページは静的生成し、island が出題を制御する
+import { getEntry, render } from 'astro:content';
+import curriculum from 'virtual:oslaf/curriculum';
+import Choice from '../components/Choice.astro';
+import Explain from '../components/Explain.astro';
+import Explanation from '../components/Explanation.astro';
+import Layout from '../components/Layout.astro';
+import LessonPlayer from '../components/LessonPlayer.tsx';
+import Option from '../components/Option.astro';
+import Prompt from '../components/Prompt.astro';
+
+export function getStaticPaths() {
+  return curriculum.subjects.flatMap((subject) =>
+    subject.units.flatMap((unit) =>
+      unit.lessons.map((lesson) => ({
+        params: { subject: subject.id, unit: unit.id, lesson: lesson.id },
+        props: { subjectName: subject.name, lessonId: lesson.fullId },
+      })),
+    ),
+  );
+}
+
+interface Props {
+  subjectName: string;
+  lessonId: string;
+}
+const { subjectName, lessonId } = Astro.props;
+const entry = await getEntry('lessons', lessonId);
+if (!entry) throw new Error(`レッスン「${lessonId}」が見つかりません`);
+const { Content } = await render(entry);
+const components = { Explain, Choice, Prompt, Option, Explanation };
+---
+
+<Layout title={`${entry.data.title}｜${subjectName}`}>
+  <LessonPlayer
+    client:load
+    subjectName={subjectName}
+    lessonTitle={entry.data.title}
+    lessonId={lessonId}
+    backHref={`/${Astro.params.subject}/`}
+    pageTypes={entry.data.pageTypes ?? []}
+  >
+    <Content components={components} />
+  </LessonPlayer>
+</Layout>
