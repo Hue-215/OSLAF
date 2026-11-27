@@ -1,0 +1,25 @@
+---
+title: 導関数
+---
+
+<Explain title="導関数">
+関数$f(x)$の導関数は、次の式で定義します。
+
+$$
+f'(x) = \lim_{h \to 0} \frac{f(x + h) - f(x)}{h}
+$$
+
+```mermaid
+flowchart LR
+  A["関数 f(x)"] -->|微分| B["導関数 f'(x)"]
+```
+</Explain>
+
+<Choice multiple>
+  <Prompt>$f(x) = x^2$について、正しいものはどれですか。</Prompt>
+  <Option correct>$f'(x) = 2x$</Option>
+  <Option correct>$f'(1) = 2$</Option>
+  <Option>$f'(x) = x$</Option>
+  <Option>$f'(0) = 1$</Option>
+  <Explanation>定義から$f'(x) = \lim_{h \to 0} (2x + h) = 2x$となり、$f'(1) = 2$、$f'(0) = 0$です。</Explanation>
+</Choice>

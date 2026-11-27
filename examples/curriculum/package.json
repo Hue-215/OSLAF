@@ -1,0 +1,12 @@
+{
+  "name": "oslaf-example-curriculum",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "astro dev", "build": "astro build" },
+  "dependencies": {
+    "oslaf": "file:../..",
+    "@oslaf-examples/math": "file:../subject",
+    "astro": "^7.4.13",
+    "@astrojs/node": "^11.1.14"
+  }
+}

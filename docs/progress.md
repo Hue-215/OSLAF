@@ -27,7 +27,7 @@ DBに、完了したレッスンごとに1行を記録する。
 
 ### DBの実装
 
-- ドライバーはbetter-sqlite3、ORMはDrizzleとする
+- ドライバーはNode.js組み込みの`node:sqlite`、ORMはDrizzle（`sqlite-proxy`経由）とする。ネイティブのビルドを要するドライバー（better-sqlite3など）は、npm 11.20以降で依存のインストールスクリプトが既定で実行されず、利用者のプロジェクトごとに承認（`allowScripts`）が必要になるため使わない。Node.js 22では、起動時に`node:sqlite`の実験的な機能の警告が出る
 - DBのファイルのパスは、環境変数`OSLAF_DB_PATH`、省略時は`data/oslaf.db`とする。相対パスは、サーバーのプロセスの作業ディレクトリを基準とする。ディレクトリがなければ作成する
 - Dockerでは`/app/data`をボリュームとする（[Dockerfile](distribution.md#dockerfile)）
 - テーブルは、最初の接続で`CREATE TABLE IF NOT EXISTS`により作成する。スキーマを変更するIssueで、マイグレーションの方法を決める
