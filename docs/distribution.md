@@ -14,7 +14,7 @@
 
 フレームワークと科目は、カリキュラムのプロジェクトの`npm install`で`node_modules`に取得し、`package-lock.json`でバージョンを固定する。
 
-フレームワークと科目は、gitのタグ（`github:<所有者>/<リポジトリ>#<タグ>`）で配布する。タグは`package.json`の`version`に`v`を付けた値とする。取得元は公開リポジトリを想定する。npmのレジストリへの公開と、非公開リポジトリの認証は、必要になった時点で検討する。
+配布には、gitのタグ（`github:<所有者>/<リポジトリ>#<タグ>`）を使う。タグは`package.json`の`version`に`v`を付けた値とする。取得元は公開リポジトリを想定する。npmのレジストリへの公開と、非公開リポジトリの認証は、必要になった時点で検討する。
 
 ## 公開API
 
@@ -39,7 +39,7 @@ Dockerfile
 <ディレクトリ>/subject.yaml ...   自作の科目（任意）
 ```
 
-本節と次節の例のバージョンは、作成時の値とする。最新の値は`examples/`の各ファイルを参照する。
+本節と次節の例のバージョンは、本書の作成時の値とする。最新の値は`examples/`の各ファイルを参照する。
 
 ### package.json
 
@@ -75,7 +75,7 @@ export default defineConfig({
 
 | 設定 | 型 | 内容 |
 | --- | --- | --- |
-| `subject` | 文字列 | 科目単体のプロジェクトとして扱い、プロジェクトのルートを、この値を科目IDとする科目とする（[科目単体のプレビュー](#科目単体のプレビュー)）。省略時は、カリキュラムのプロジェクトとして扱う |
+| `subject` | 文字列 | 指定すると科目単体のプロジェクトとなり、プロジェクトのルートを、この値を科目IDとする科目として読む（[科目単体のプレビュー](#科目単体のプレビュー)）。省略時は、カリキュラムのプロジェクトとして読む |
 
 | `subject` | ルートの`curriculum.yaml` | 動作 |
 | --- | --- | --- |
@@ -115,7 +115,7 @@ prereqs:
 
 | 項目 | 型 | 内容 |
 | --- | --- | --- |
-| `sources` | 科目IDから、取得元への対応 | 科目の取得元。`.`か`/`で始まる値はパス、それ以外はパッケージ名とする。省略した科目は`./<科目ID>`とする |
+| `sources` | 科目IDから、取得元への対応 | `.`か`/`で始まる値はパス、それ以外はパッケージ名とする。省略した科目は`./<科目ID>`とする |
 
 - パスは、`./`で始まり、プロジェクトのルートの中のディレクトリ（ルート自体を除く）を指すものとする（Dockerのビルドコンテキストに含めるため）
 - パッケージは、カリキュラムのプロジェクトの`package.json`の`dependencies`に挙げたものとする。プロジェクトのルートを起点に`<パッケージ名>/package.json`をNode.jsの解決方法で探し、そのディレクトリを取得元とする
@@ -167,7 +167,7 @@ src/actions/index.ts           プレビュー用（再エクスポート）
 ```
 
 - `peerDependencies`の`oslaf`に、対応する教材の形式を、フレームワークのバージョンの範囲で指定する
-- プレビュー用のファイルは、`files`に含めないため、カリキュラムのプロジェクトに取り込まれない。`devDependencies`は、依存先としてはインストールされない
+- プレビュー用のファイルは`files`に含めないため、カリキュラムのプロジェクトに取り込まれない。`devDependencies`も、依存先としてはインストールされない
 - `exports`と`prepare`スクリプトは置かない（`exports`は`<パッケージ名>/package.json`の解決を妨げ、`prepare`はgit依存の取得時に`devDependencies`をインストールさせるため）
 - 図のソースを含める場合の`files`は、図のソースの配置とあわせて[Issue #6](https://github.com/Hue-215/OSLAF/issues/6)で決定する
 
@@ -177,19 +177,19 @@ src/actions/index.ts           プレビュー用（再エクスポート）
 
 ### 科目のバージョン
 
-ユニットIDとレッスンIDは、カリキュラムの前提と進捗から参照される。科目の作成者は、次の変更でメジャーバージョンを上げる（1.0.0の前はマイナーバージョン）。
+科目の作成者は、次の変更でメジャーバージョンを上げる（1.0.0の前はマイナーバージョン）。
 
 - ユニットIDまたはレッスンIDの変更・削除（カリキュラムの前提と、変更前の進捗が無効になる）
 - `peerDependencies`の`oslaf`の範囲から、既存のバージョンを外す変更
 
 ## 予約名
 
-次のディレクトリは、科目のディレクトリ（カリキュラムのプロジェクト）とユニットのディレクトリ（科目単体のプロジェクト）として扱わず、教材の検証の対象から外す。
+次のディレクトリは、カリキュラムのプロジェクトでは科目のディレクトリ、科目単体のプロジェクトではユニットのディレクトリとして扱わず、教材の検証の対象から外す。
 
 - `node_modules`、`src`、`public`、`dist`
 - `.`で始まる名前
 
-科目IDとユニットIDに`src`、`public`、`dist`を使った場合は、予約名であることを理由として表示し、ビルドを失敗させる（`node_modules`と`.`で始まる名前は、[ID](content-schema.md#id)の規則により使えない）。
+科目IDとユニットIDに`src`、`public`、`dist`を使うと、予約名であることを理由としてビルドを失敗させる（`node_modules`と`.`で始まる名前は、[ID](content-schema.md#id)の規則により使えない）。
 
 ## ビルド時の検証
 
@@ -229,13 +229,13 @@ docs/                  仕様書
 カリキュラムのプロジェクトに置き、ビルドコンテキストはプロジェクトのルートとする。`examples/curriculum/Dockerfile`を雛形とする。
 
 - ビルド用のステージに、Node.js、git、Python、TeX Live、Chromiumを導入し、`npm ci`と`astro build`を実行する。実行用のステージは、Node.js、`dist`、本番用の`node_modules`のみとする
-- PythonとTeX Liveのパッケージは、`node_modules/oslaf/requirements.txt`と`node_modules/oslaf/tex-packages.txt`から導入する。Chromiumは、フレームワークの依存に含まれるPlaywrightのバージョンで導入する。フレームワークの更新で必要なパッケージが変わっても、利用者のDockerfileは変更しない
+- PythonとTeX Liveのパッケージは、`node_modules/oslaf/requirements.txt`と`node_modules/oslaf/tex-packages.txt`から導入する。Chromiumは、フレームワークの依存に含まれるPlaywrightのバージョンで導入する。フレームワークの更新で必要なパッケージが変わっても、利用者がDockerfileを変更する必要はない
 - フレームワークの`dependencies`は、ビルドにのみ使うもの（Playwrightなど）も本番用の`node_modules`に含まれるため、[ライセンス](tech-stack.md#決定)の確認の対象とする
 - 科目のmatplotlibのスクリプトが追加のPythonのパッケージを必要とする場合の扱いは、図のソースの配置とあわせて[Issue #6](https://github.com/Hue-215/OSLAF/issues/6)で決定する
 
 ## 確認項目
 
-[Issue #6](https://github.com/Hue-215/OSLAF/issues/6)（Astroの雛形作成と問題タイプ1種の実装）で、自動テストとして実装する。
+次の確認項目は、[Issue #6](https://github.com/Hue-215/OSLAF/issues/6)（Astroの雛形作成と問題タイプ1種の実装）で自動テストとして実装する。
 
 `examples/`のプロジェクトは、`npm install --install-links`でインストールしてテストする。`file:`の依存を`npm pack`と同じ内容で取り込み、gitのタグで取得した場合と揃えるためである。
 
