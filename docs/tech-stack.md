@@ -36,7 +36,7 @@ OSLAF（Open-source learning application framework、仮称）の技術選定。
 | アイコン | Material Symbols（Outlined） | Apache-2.0。可変ウェイトのため、本文のフォント（Noto Sans JP）に線の太さを合わせられる。使い方は[出題画面と学習フロー](lesson-screen.md) |
 | サーバーとの通信 | Astro Actions | |
 | ORM | Drizzle | SQLite・PostgreSQL・D1に対応 |
-| DB | SQLite | ローカルで使用。公開時に再選定。認証の導入前から進捗をユーザーIDに紐付けて保存 |
+| DB | SQLite | ローカルで使用。公開時に再選定。認証の導入前から進捗をユーザーIDに紐付けて保存。データモデルは[進捗と表示状態の保存](progress.md#進捗のデータ) |
 | 教材 | MDX + Content Collections | frontmatterをzodで検証。構成と書き方は[教材の構成](content-schema.md) |
 | 数式 | KaTeX | remark-math + rehype-katexでビルド時に変換 |
 | 図 | Mermaid | rehype-mermaidでビルド時にSVGへ変換 |
@@ -52,6 +52,6 @@ OSLAF（Open-source learning application framework、仮称）の技術選定。
 ## 未決
 
 - フレームワークとコンテンツのリポジトリ構成と、コンテンツの取り込み方法
-- 複数ユーザー対応の要件。進捗のデータモデルは[進捗と表示状態の保存](progress.md#進捗のデータ)で定義した
+- 複数ユーザー対応の要件
 - 教材コンテンツのライセンス
 - 並び替えのドラッグ操作の実装方法（モックではSortableJSを使用）
