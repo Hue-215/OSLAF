@@ -89,11 +89,9 @@ function run(command: string, args: string[], cwd: string): Promise<RunResult> {
     child.on('error', (error) => resolve({ code: null, output: `${output}${error.message}` }));
     child.on('close', (code, signal) => {
       // spawn の timeout で停止した場合は killed が true になる。それ以外のシグナル（メモリ不足など）と区別する
-      const reason = child.killed
-        ? `${TIMEOUT_MS / 1000}秒以内に終了しませんでした`
-        : signal
-          ? `シグナル ${signal} で終了しました`
-          : '';
+      let reason = '';
+      if (child.killed) reason = `${TIMEOUT_MS / 1000}秒以内に終了しませんでした`;
+      else if (signal) reason = `シグナル ${signal} で終了しました`;
       resolve({ code, output: reason ? `${output}\n${reason}` : output });
     });
   });

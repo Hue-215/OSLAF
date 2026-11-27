@@ -72,6 +72,27 @@ const Icon = ({ name, className }: { name: string; className?: string }) => (
   </span>
 );
 
+/** 正解と解説を表示する状態での、選択肢の正誤のアイコン */
+function OptionMark({ correct, selected }: { correct: boolean; selected: boolean }) {
+  if (correct) {
+    return (
+      <>
+        <Icon name="check" className="mark mark-correct" />
+        <span className="visually-hidden">正解</span>
+      </>
+    );
+  }
+  if (selected) {
+    return (
+      <>
+        <Icon name="close" className="mark mark-incorrect" />
+        <span className="visually-hidden">誤って選択</span>
+      </>
+    );
+  }
+  return null;
+}
+
 export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backHref, pageTypes, children }: Props) {
   const contentRef = useRef<HTMLDivElement>(null);
   const feedbackRef = useRef<HTMLDivElement>(null);
@@ -97,11 +118,13 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
   }, [pageTypes.length]);
 
   const pageCount = pages.length || pageTypes.length;
-  const type = pages[index]?.type ?? pageTypes[index] ?? 'explain';
   const page = pages[index];
+  const type = page?.type ?? pageTypes[index] ?? 'explain';
   const selected = selections[index] ?? [];
   const judgement = judgements[index] ?? initialJudgement;
   const isLast = index === pageCount - 1;
+  /** 進捗の表示に使う現在のページ番号。完了画面では最後のページとする */
+  const progress = complete ? pageCount : index + 1;
   const questionTotal = pageTypes.filter((t) => t !== 'explain').length;
   const firstTryCount = Object.values(judgements).filter(firstTry).length;
 
@@ -152,11 +175,10 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
     if (!page) return;
     setSelections((current) => {
       const list = current[index] ?? [];
-      const next = page.multiple
-        ? list.includes(option)
-          ? list.filter((o) => o !== option)
-          : [...list, option]
-        : [option];
+      let next: number[];
+      if (!page.multiple) next = [option];
+      else if (list.includes(option)) next = list.filter((o) => o !== option);
+      else next = [...list, option];
       return { ...current, [index]: next };
     });
   };
@@ -218,17 +240,7 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
           ),
           ...page.options.map((option, i) =>
             createPortal(
-              revealed && option.correct ? (
-                <>
-                  <Icon name="check" className="mark mark-correct" />
-                  <span className="visually-hidden">正解</span>
-                </>
-              ) : revealed && selected.includes(i) ? (
-                <>
-                  <Icon name="close" className="mark mark-incorrect" />
-                  <span className="visually-hidden">誤って選択</span>
-                </>
-              ) : null,
+              revealed ? <OptionMark correct={option.correct} selected={selected.includes(i)} /> : null,
               option.mark,
               `mark-${index}-${i}`,
             ),
@@ -270,9 +282,9 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
           aria-label="レッスンの進捗"
           aria-valuemin={1}
           aria-valuemax={pageCount}
-          aria-valuenow={complete ? pageCount : index + 1}
+          aria-valuenow={progress}
         >
-          <span className="bar-fill" style={{ width: `${((complete ? pageCount : index + 1) / pageCount) * 100}%` }} />
+          <span className="bar-fill" style={{ width: `${(progress / pageCount) * 100}%` }} />
         </div>
       </header>
       <main className="lesson-main">

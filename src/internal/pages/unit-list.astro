@@ -21,12 +21,15 @@ const entries = new Map((await getCollection('lessons')).map((entry) => [entry.i
 const completed = await getCompletedLessonIds(getDatabase(), LOCAL_USER_ID);
 
 const units = subject.units.map((unit) => {
-  const lessons = unit.lessons.map((lesson) => ({
-    href: `/${subject.id}/${unit.id}/${lesson.id}/`,
-    title: entries.get(lesson.fullId)?.title ?? lesson.id,
-    questionCount: entries.get(lesson.fullId)?.questionCount ?? 0,
-    completed: completed.has(lesson.fullId),
-  }));
+  const lessons = unit.lessons.map((lesson) => {
+    const data = entries.get(lesson.fullId);
+    return {
+      href: `/${subject.id}/${unit.id}/${lesson.id}/`,
+      title: data?.title ?? lesson.id,
+      questionCount: data?.questionCount ?? 0,
+      completed: completed.has(lesson.fullId),
+    };
+  });
   const done = lessons.filter((lesson) => lesson.completed).length;
   return { ...unit, lessons, done, total: lessons.length };
 });
