@@ -20,7 +20,7 @@ export const server = {
       } catch (error) {
         if (error instanceof LessonNotFoundError) throw new ActionError({ code: 'NOT_FOUND', message: error.message });
         // Astro は ActionError 以外の例外を記録せずに INTERNAL_SERVER_ERROR にするため、原因をサーバーのログに残す
-        console.error(`[oslaf] レッスン「${lessonId}」の完了の記録に失敗しました`, error);
+        console.error(`[oslaf] Failed to record the completion of lesson "${lessonId}"`, error);
         throw error;
       }
     },

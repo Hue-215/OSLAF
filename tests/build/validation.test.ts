@@ -30,6 +30,19 @@ const withoutPrereqs = (files: Files): Files => curriculumWith({ 'curriculum.yam
 const subjectWith = (files: Files): Files => ({ ...minimalSubject(), ...files });
 const asSubject: ProjectOptions = { integration: { subject: 's' } };
 
+/** 本文の誤りのケース用のページ */
+const explain = '<Explain title="説明">\n本文です。\n</Explain>';
+const choice = [
+  '<Choice>',
+  '  <Prompt>正しいものはどれですか。</Prompt>',
+  '  <Option correct>A</Option>',
+  '  <Option>B</Option>',
+  '  <Explanation>Aが正しいです。</Explanation>',
+  '</Choice>',
+].join('\n');
+/** frontmatter と本文からなるレッスンのMDX */
+const mdx = (body: string) => `---\ntitle: レッスン\n---\n\n${body}\n`;
+
 /** パッケージの科目を node_modules に置く */
 function packageSubject(name: string): Files {
   const files = subjectFiles(`node_modules/${name}`, [{ id: 'u1', lessons: ['l1'] }]);
@@ -39,13 +52,13 @@ function packageSubject(name: string): Files {
 
 const failures: FailureCase[] = [
   // integrationの設定とAstroの設定
-  { name: 'subject を省略し、curriculum.yaml がない', files: minimalSubject(), file: 'curriculum.yaml', reason: 'ファイルがありません' },
+  { name: 'subject を省略し、curriculum.yaml がない', files: minimalSubject(), file: 'curriculum.yaml', reason: 'File not found' },
   {
     name: 'subject を指定し、curriculum.yaml がある',
     files: { ...minimalSubject(), 'curriculum.yaml': 'subjects: [a]\n' },
     options: asSubject,
     file: 'curriculum.yaml',
-    reason: '科目単体のプロジェクト',
+    reason: 'single-subject project',
   },
   ...(['srcDir', 'publicDir', 'outDir'] as const).map((key) => ({
     name: `${key} が既定値と異なる`,
@@ -59,7 +72,7 @@ const failures: FailureCase[] = [
     name: 'sources のキーが subjects にない',
     files: curriculumWith({ 'curriculum.yaml': 'subjects: [a, b]\nsources:\n  z: ./a\n' }),
     file: 'curriculum.yaml',
-    reason: /「z」.*subjectsにありません/,
+    reason: /"z".*not in subjects/,
   },
   {
     // 「.」か「/」で始まらない値はパッケージ名として扱う（docs/distribution.md#科目の取得元）
@@ -70,14 +83,14 @@ const failures: FailureCase[] = [
       'b/u1/l1.mdx': null,
     }),
     file: 'curriculum.yaml',
-    reason: /subjects\/b.*dependenciesにありません/,
+    reason: /subjects\/b.*not in dependencies/,
   },
   {
     // ルートの外の ../outside には subject.yaml がある（beforeAll で作る）
     name: '取得元のパスがルートの外（../outside）',
     files: curriculumWith({ 'curriculum.yaml': "subjects: [a, b, c]\nsources:\n  c: '../outside'\n" }),
     file: 'curriculum.yaml',
-    reason: /ルートの中/,
+    reason: /inside the project root/,
   },
   {
     name: '取得元のパスがルート自体（./）',
@@ -86,7 +99,7 @@ const failures: FailureCase[] = [
       'subject.yaml': 'name: ルート\nunits:\n  - id: u1\n    name: x\n    lessons: [l1]\n',
     }),
     file: 'curriculum.yaml',
-    reason: /ルートの中/,
+    reason: /inside the project root/,
   },
   {
     name: 'パッケージが dependencies にない',
@@ -95,121 +108,178 @@ const failures: FailureCase[] = [
       ...packageSubject('@x/math'),
     }),
     file: 'curriculum.yaml',
-    reason: /@x\/math.*dependenciesにありません/,
+    reason: /@x\/math.*not in dependencies/,
   },
   {
     name: 'パッケージを解決できない',
     files: curriculumWith({ 'curriculum.yaml': "subjects: [a, b, m]\nsources:\n  m: '@x/none'\n" }),
     options: { dependencies: { '@x/none': '1.0.0' } },
     file: 'curriculum.yaml',
-    reason: /@x\/none.*解決できません/,
+    reason: /Cannot resolve.*@x\/none/,
   },
   {
     name: '取得元に subject.yaml がない',
     files: curriculumWith({ 'curriculum.yaml': 'subjects: [a, b, c]\n', 'c/u1/l1.mdx': lessonMdx() }),
     file: 'c/subject.yaml',
-    reason: 'ファイルがありません',
+    reason: 'File not found',
   },
   {
     name: '同じ取得元を複数の科目IDに対応させる',
     files: curriculumWith({ 'curriculum.yaml': 'subjects: [a, b, c]\nsources:\n  c: ./a\n' }),
     file: 'curriculum.yaml',
-    reason: '取得元が同じ',
+    reason: 'same source',
   },
   // 予約名
   {
     name: '科目IDが予約名（src）',
     files: curriculumWith({ 'curriculum.yaml': 'subjects: [a, b, src]\nsources:\n  src: ./c\n' }),
     file: 'curriculum.yaml',
-    reason: '予約名',
+    reason: 'reserved name',
   },
   {
     name: 'ユニットIDが予約名（dist）',
     files: withoutPrereqs({ ...subjectFiles('a', [{ id: 'dist', lessons: ['l1'] }]), 'a/u1/l1.mdx': null }),
     file: 'a/subject.yaml',
-    reason: '予約名',
+    reason: 'reserved name',
   },
   // ID
   {
     name: '科目IDの形式が誤り',
     files: curriculumWith({ 'curriculum.yaml': 'subjects: [a, b, Bad_c]\nsources:\n  Bad_c: ./c\n' }),
     file: 'curriculum.yaml',
-    reason: /Bad_c.*形式/,
+    reason: /Bad_c.*invalid/,
   },
   {
     name: 'ユニットIDの形式が誤り',
     files: withoutPrereqs({ ...subjectFiles('a', [{ id: 'u-', lessons: ['l1'] }]), 'a/u1/l1.mdx': null, 'a/u-/l1.mdx': null }),
     file: 'a/subject.yaml',
-    reason: /u-.*形式/,
+    reason: /u-.*invalid/,
   },
   {
     name: 'レッスンIDの形式が誤り',
     files: curriculumWith({ ...subjectFiles('a', [{ id: 'u1', lessons: ['L1'] }]), 'a/u1/l1.mdx': null, 'a/u1/L1.mdx': null }),
     file: 'a/subject.yaml',
-    reason: /L1.*形式/,
+    reason: /L1.*invalid/,
   },
   {
     name: '科目IDが重複',
     files: curriculumWith({ 'curriculum.yaml': 'subjects: [a, b, a]\n' }),
     file: 'curriculum.yaml',
-    reason: '重複',
+    reason: 'duplicated',
   },
   {
     name: 'ユニットIDが重複',
     files: curriculumWith(subjectFiles('a', [{ id: 'u1', lessons: ['l1'] }, { id: 'u1', lessons: ['l1'] }])),
     file: 'a/subject.yaml',
-    reason: '重複',
+    reason: 'duplicated',
   },
   {
     name: 'レッスンIDが重複',
     files: curriculumWith(subjectFiles('a', [{ id: 'u1', lessons: ['l1', 'l1'] }])),
     file: 'a/subject.yaml',
-    reason: '重複',
+    reason: 'duplicated',
   },
   // 構成
   {
     name: '列挙したレッスンのファイルがない',
     files: curriculumWith({ 'a/subject.yaml': 'name: 科目\nunits:\n  - id: u1\n    name: x\n    lessons: [l1, missing]\n' }),
     file: 'a/u1/missing.mdx',
-    reason: 'ファイルがありません',
+    reason: 'File not found',
   },
   {
     name: '列挙していないレッスンのファイルがある',
     files: curriculumWith({ 'a/u1/extra.mdx': lessonMdx() }),
     file: 'a/u1/extra.mdx',
-    reason: '列挙されていません',
+    reason: 'Not listed',
   },
   {
     name: '列挙していないユニットのディレクトリにレッスンがある',
     files: curriculumWith({ 'a/u9/l1.mdx': lessonMdx() }),
     file: 'a/u9/l1.mdx',
-    reason: '列挙されていません',
+    reason: 'Not listed',
   },
   {
     name: '列挙していない科目のディレクトリがある',
     files: curriculumWith(subjectFiles('c', [{ id: 'u1', lessons: ['l1'] }])),
     file: 'c/subject.yaml',
-    reason: '列挙されていません',
+    reason: 'Not listed',
   },
   // 前提（存在しないユニット）
   {
     name: 'curriculum.yaml の前提の値が存在しないユニット',
     files: curriculumWith({ 'curriculum.yaml': 'subjects: [a, b]\nprereqs:\n  b/u1: [a/none]\n' }),
     file: 'curriculum.yaml',
-    reason: /a\/none.*存在しません/,
+    reason: /a\/none.*does not exist/,
   },
   {
     name: 'curriculum.yaml の前提のキーが存在しないユニット',
     files: curriculumWith({ 'curriculum.yaml': 'subjects: [a, b]\nprereqs:\n  b/none: [a/u1]\n' }),
     file: 'curriculum.yaml',
-    reason: /b\/none.*存在しません/,
+    reason: /b\/none.*not an existing unit/,
   },
   {
     name: 'subject.yaml の前提が存在しないユニット',
     files: curriculumWith(subjectFiles('a', [{ id: 'u1', lessons: ['l1'] }, { id: 'u2', prereqs: ['none'], lessons: ['l1'] }])),
     file: 'a/subject.yaml',
-    reason: /none.*存在しません/,
+    reason: /none.*does not exist/,
   },
+  // 前提（#13）
+  {
+    name: 'subject.yaml の前提が自身',
+    files: withoutPrereqs(subjectFiles('a', [{ id: 'u1', prereqs: ['u1'], lessons: ['l1'] }])),
+    file: 'a/subject.yaml',
+    reason: /"u1".*only earlier units.*"u1"/,
+  },
+  {
+    name: 'subject.yaml の前提が学習順で後のユニット',
+    files: withoutPrereqs(subjectFiles('a', [{ id: 'u1', prereqs: ['u2'], lessons: ['l1'] }, { id: 'u2', lessons: ['l1'] }])),
+    file: 'a/subject.yaml',
+    reason: /"u1".*only earlier units.*"u2"/,
+  },
+  {
+    // 誤りのある前提は循環の判定に含めないため、循環の行は表示しない
+    name: 'subject.yaml の前提が学習順で後のユニット（逆向きの前提と合わせて循環する）',
+    files: withoutPrereqs(
+      subjectFiles('a', [{ id: 'u1', prereqs: ['u2'], lessons: ['l1'] }, { id: 'u2', prereqs: ['u1'], lessons: ['l1'] }]),
+    ),
+    file: 'a/subject.yaml',
+    reason: /"u1".*only earlier units.*"u2"/,
+  },
+  {
+    name: 'curriculum.yaml の前提が同じ科目のユニット',
+    files: curriculumWith({
+      'curriculum.yaml': 'subjects: [a, b]\nprereqs:\n  b/u1: [a/u1]\n  a/u2: [a/u1]\n',
+      ...subjectFiles('a', [{ id: 'u1', lessons: ['l1'] }, { id: 'u2', lessons: ['l1'] }]),
+    }),
+    file: 'curriculum.yaml',
+    reason: /"a\/u2".*"a\/u1".*same subject/,
+  },
+  {
+    name: '科目内の前提と科目をまたぐ前提を合わせて循環する',
+    files: curriculumWith({
+      'curriculum.yaml': 'subjects: [a, b]\nprereqs:\n  b/u1: [a/u2]\n  a/u1: [b/u1]\n',
+      ...subjectFiles('a', [{ id: 'u1', lessons: ['l1'] }, { id: 'u2', prereqs: ['u1'], lessons: ['l1'] }]),
+    }),
+    file: 'curriculum.yaml',
+    reason: 'Prerequisites form a cycle: a/u1 -> b/u1 -> a/u2 -> a/u1',
+  },
+  // 本文（#13）
+  ...[
+    ['最上位に表にないコンポーネント（Foo）', `<Foo>\n本文\n</Foo>\n\n${choice}`, /Foo is not allowed at the top level/],
+    ['import', `import X from 'y'\n\n${choice}`, /import and export are not allowed/],
+    ['コンポーネントの外の文章', `本文\n\n${choice}`, /outside components/],
+    ['最後のページが説明', `${choice}\n\n${explain}`, /last page must be a question/],
+    ['Prompt がない', choice.replace('  <Prompt>正しいものはどれですか。</Prompt>\n', ''), /Choice has no Prompt/],
+    ['Explanation が2つ', choice.replace('</Choice>', '  <Explanation>解説</Explanation>\n</Choice>'), /exactly one Explanation \(found 2\)/],
+    ['項目が1つ', choice.replace('  <Option>B</Option>\n', ''), /at least 2 Option elements \(found 1\)/],
+    ['単一選択で correct が2つ', choice.replace('<Option>B</Option>', '<Option correct>B</Option>'), /single-answer Choice must have exactly one correct Option \(found 2\)/],
+    ['Explain の title がない', `${explain.replace(' title="説明"', '')}\n\n${choice}`, /Explain requires the title attribute/],
+  ].map(([name, body, reason]) => ({
+    name: `本文：${name as string}`,
+    files: curriculumWith({ 'a/u1/l1.mdx': mdx(body as string) }),
+    file: 'a/u1/l1.mdx',
+    reason: reason as RegExp,
+  })),
   // YAML
   {
     name: 'lessons が空',
@@ -256,7 +326,7 @@ const failures: FailureCase[] = [
   },
   // 図の参照
   ...[
-    ['代替テキストがない', '![](./figures/x.png)', '代替テキスト'],
+    ['代替テキストがない', '![](./figures/x.png)', 'alt text'],
     ['../ で参照する', '![図](../u2/figures/x.png)', './figures/'],
     ['ユニットの直下を参照する', '![図](./x.png)', './figures/'],
   ].map(([name, image, reason]) => ({
@@ -283,27 +353,27 @@ const failures: FailureCase[] = [
     files: subjectWith({ 'u9/l1.mdx': lessonMdx() }),
     options: asSubject,
     file: 'u9/l1.mdx',
-    reason: '列挙されていません',
+    reason: 'Not listed',
   },
   {
     name: 'ユニットIDが予約名（data）',
     files: withoutPrereqs({ ...subjectFiles('a', [{ id: 'data', lessons: ['l1'] }]), 'a/u1/l1.mdx': null }),
     file: 'a/subject.yaml',
-    reason: /data.*予約名/,
+    reason: /data.*reserved name/,
   },
   {
     name: '科目単体でユニットIDの形式が誤り',
     files: { ...subjectFiles('', [{ id: 'Bad', lessons: ['l1'] }]), 'Bad/l1.mdx': null },
     options: asSubject,
     file: 'subject.yaml',
-    reason: /Bad.*形式/,
+    reason: /Bad.*invalid/,
   },
   {
     name: '科目単体で列挙したレッスンのファイルがない',
     files: subjectWith({ 'u1/l1.mdx': null }),
     options: asSubject,
     file: 'u1/l1.mdx',
-    reason: 'ファイルがありません',
+    reason: 'File not found',
   },
   {
     name: '科目単体で frontmatter の title がない',
@@ -442,5 +512,38 @@ describe('段階と図の変換の失敗', () => {
     expect(output).toContain('a/u1/l1.mdx');
     expect(output).toContain('a/u1/figures/broken.tex');
     expect(output).toMatch(/Undefined control sequence/);
+  });
+});
+
+describe('本文の誤りの行番号と見出し', () => {
+  it('本文の誤りの行番号が、frontmatterを含むファイルの行番号になる', async () => {
+    // 1〜3行が frontmatter、4行が空行、5行から Prompt のない Choice
+    const dir = createProject('line-body', curriculumWith({ 'a/u1/l1.mdx': mdx(choice.replace('  <Prompt>正しいものはどれですか。</Prompt>\n', '')) }));
+
+    const { code, output } = await build(dir);
+
+    expect(code, output).not.toBe(0);
+    expect(issueLines(output, 'a/u1/l1.mdx'), output).toEqual(['a/u1/l1.mdx: Choice has no Prompt (line 5)']);
+  });
+
+  it('MDXの構文の誤りの行番号が、frontmatterを含むファイルの行番号になる', async () => {
+    // 1〜3行が frontmatter、4行が空行、5〜7行が説明、8行が空行、9行に構文の誤り
+    const dir = createProject('line-syntax', curriculumWith({ 'a/u1/l1.mdx': mdx(`${explain}\n\n<Choice title=>\n</Choice>`) }));
+
+    const { code, output } = await build(dir);
+
+    expect(code, output).not.toBe(0);
+    const lines = issueLines(output, 'a/u1/l1.mdx');
+    expect(lines, output).toHaveLength(1);
+    expect(lines[0]).toMatch(/^a\/u1\/l1\.mdx: Invalid MDX syntax: .* \(line 9\)$/);
+  });
+
+  it('検証の誤りの見出しを英語で表示する', async () => {
+    const dir = createProject('headline', curriculumWith({ 'a/u1/extra.mdx': lessonMdx() }));
+
+    const { code, output } = await build(dir);
+
+    expect(code, output).not.toBe(0);
+    expect(output).toContain('Content validation failed');
   });
 });

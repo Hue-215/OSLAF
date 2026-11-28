@@ -38,7 +38,7 @@ export default function remarkFigures(options: RemarkFiguresOptions) {
         const prefix = `f${createHash('sha1').update(`${mdxPath}#${n}`).digest('hex').slice(0, 8)}`;
         const fragment = fromHtml(transformSvg(svg, prefix), { fragment: true, space: 'svg' });
         const svgElement = fragment.children.find((child): child is Element => child.type === 'element');
-        if (!svgElement) throw new FigureError(`${sourcePath}: 変換の結果にSVGの要素がありません`);
+        if (!svgElement) throw new FigureError(`${sourcePath}: The conversion result has no SVG element`);
         svgElement.properties = { ...svgElement.properties, ariaHidden: 'true', focusable: 'false' };
         parent.children[index] = {
           type: 'oslafFigure',

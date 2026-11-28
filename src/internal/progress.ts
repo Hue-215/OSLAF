@@ -9,7 +9,7 @@ export class LessonNotFoundError extends Error {
   readonly code = 'NOT_FOUND';
 
   constructor(lessonId: string) {
-    super(`レッスン「${lessonId}」は教材にありません`);
+    super(`Lesson "${lessonId}" is not in the curriculum`);
     this.name = 'LessonNotFoundError';
   }
 }

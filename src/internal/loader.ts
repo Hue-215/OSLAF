@@ -3,7 +3,7 @@
 // frontmatter と本文の誤りは、全レッスンの読み込み後にまとめて表示する
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { relative, sep } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Loader, LoaderContext } from 'astro/loaders';
 import { glob } from 'astro/loaders';
@@ -28,12 +28,28 @@ function frontmatterIssues(data: Record<string, unknown>): string[] {
   if (result.success) return [];
   return result.error.issues.map((issue) => {
     const key = issue.path.join('.');
-    if (key === '') return `frontmatterの形式が誤っています（${issue.message}）`;
-    return data[key] === undefined ? `frontmatterの${key}がありません` : `frontmatterの${key}の型が異なります（${issue.message}）`;
+    if (key === '') return `Invalid frontmatter (${issue.message})`;
+    return data[key] === undefined ? `frontmatter is missing ${key}` : `frontmatter ${key} has the wrong type (${issue.message})`;
   });
 }
 
 type StoreEntry = Parameters<LoaderContext['store']['set']>[0];
+
+/**
+ * 本文の1行目より前にある、MDXのファイルの行数。
+ * @astrojs/mdx は、frontmatter を除いて前後の空白を削った本文を body として渡すため、行番号がファイルとずれる
+ */
+function bodyLineOffset(path: string, body: string): number {
+  let source: string;
+  try {
+    source = readFileSync(path, 'utf8');
+  } catch {
+    return 0;
+  }
+  // 本文はファイルの末尾にあるため、後ろから探す（frontmatter の中に同じ文字列があっても誤らない）
+  const start = body === '' ? -1 : source.lastIndexOf(body);
+  return start < 0 ? 0 : source.slice(0, start).split('\n').length - 1;
+}
 
 export function lessonLoader(): Loader {
   return {
@@ -70,13 +86,15 @@ export function lessonLoader(): Loader {
             if (property === 'set') {
               return (entry: StoreEntry) => {
                 const file = entry.filePath ?? entry.id;
+                const body = entry.body ?? '';
+                const lineOffset = entry.filePath ? bodyLineOffset(join(root, entry.filePath), body) : 0;
                 let analysis: ReturnType<typeof analyzeLessonBody>;
                 try {
-                  analysis = analyzeLessonBody(entry.body ?? '');
+                  analysis = analyzeLessonBody(body, { lineOffset });
                 } catch (error) {
                   // MDXの構文の誤りも、ほかの誤りとまとめて表示する
                   const { reason, line } = error as { reason?: string; line?: number };
-                  report({ file, message: `MDXの構文が誤っています（${reason ?? (error as Error).message}${line ? `、${line}行` : ''}）` });
+                  report({ file, message: `Invalid MDX syntax: ${reason ?? (error as Error).message}${line ? ` (line ${line + lineOffset})` : ''}` });
                   invalid.delete(entry.id);
                   return false;
                 }

@@ -108,9 +108,9 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
   useLayoutEffect(() => {
     if (contentRef.current) {
       const collected = collectPages(contentRef.current);
-      // 入れ子のページなど、本文の解析と画面のページの数が異なる場合（本文の検証は #13）
+      // 本文の検証を通ったレッスンでは一致する。異なる場合は、検証の不備として記録する
       if (collected.length !== pageTypes.length) {
-        console.error(`[oslaf] ページの数が本文の解析（${pageTypes.length}）と異なります（${collected.length}）`);
+        console.error(`[oslaf] The number of pages (${collected.length}) differs from the body analysis (${pageTypes.length})`);
       }
       setPages(collected);
     }
@@ -163,10 +163,10 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
     setSave('saving');
     try {
       const { error } = await actions.completeLesson({ lessonId });
-      if (error) console.error(`[oslaf] 完了の記録に失敗しました（${error.code}）`, error.message);
+      if (error) console.error(`[oslaf] Failed to record the completion (${error.code})`, error.message);
       setSave(error ? 'failed' : 'saved');
     } catch (error) {
-      console.error('[oslaf] 完了の記録に失敗しました', error);
+      console.error('[oslaf] Failed to record the completion', error);
       setSave('failed');
     }
   }, [lessonId]);
