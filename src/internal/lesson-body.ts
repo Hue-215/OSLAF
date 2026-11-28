@@ -214,14 +214,14 @@ class BodyValidator {
     return { booleans, indices, invalid };
   }
 
-  /** 本文（コンポーネントを置けない場所）の中のコンポーネントと図の参照を検証する。HTMLの要素の中も探す */
+  /** 本文（コンポーネントを置けない場所）の中のコンポーネントと画像の書き方を検証する。img 以外のHTMLの要素の中も探す */
   checkBody(nodes: readonly Nodes[], owner: string) {
     for (const node of nodes) {
       if (node.type === 'image') {
         for (const message of imageRefIssues(node.url, node.alt)) this.add(message, node);
         continue;
       }
-      // 参照形式の画像は、図の参照の検証と変換（remark-figures）を経ずに Astro が定義を解決してビルドに取り込み、
+      // 参照形式の画像は、図の参照の検証（上の image の分岐）と変換（remark-figures）を経ずに Astro が定義を解決してビルドに取り込み、
       // ローカルの画像の img 要素は Astro が取り込まずに実行時に欠ける。外部の画像もインライン形式で書けるため、
       // 画像の書き方をインライン形式のみに限る（docs/content-schema.md#図）
       if (node.type === 'imageReference') {
