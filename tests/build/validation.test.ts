@@ -329,6 +329,8 @@ const failures: FailureCase[] = [
     ['代替テキストがない', '![](./figures/x.png)', 'alt text'],
     ['../ で参照する', '![図](../u2/figures/x.png)', './figures/'],
     ['ユニットの直下を参照する', '![図](./x.png)', './figures/'],
+    ['参照形式で書く', '![図][f]\n\n[f]: ../u2/figures/x.png', 'Reference-style images are not allowed'],
+    ['img 要素で書く', '<img src="../u2/figures/x.png" alt="図" />', 'img elements are not allowed'],
   ].map(([name, image, reason]) => ({
     name: `図の${name}`,
     files: curriculumWith({

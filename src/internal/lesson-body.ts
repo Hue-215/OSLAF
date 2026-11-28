@@ -214,11 +214,21 @@ class BodyValidator {
     return { booleans, indices, invalid };
   }
 
-  /** 本文（コンポーネントを置けない場所）の中のコンポーネントと図の参照を検証する。HTMLの要素の中も探す */
+  /** 本文（コンポーネントを置けない場所）の中のコンポーネントと画像の書き方を検証する。img 以外のHTMLの要素の中も探す */
   checkBody(nodes: readonly Nodes[], owner: string) {
     for (const node of nodes) {
       if (node.type === 'image') {
         for (const message of imageRefIssues(node.url, node.alt)) this.add(message, node);
+        continue;
+      }
+      // 画像はインライン形式のみとする。参照形式の画像は図の参照の検証と変換（remark-figures）を経ずに Astro に取り込まれ、
+      // img 要素は Astro が取り込まないため（docs/content-schema.md#図）
+      if (node.type === 'imageReference') {
+        this.add('Reference-style images are not allowed; write the image as ![alt](url)', node);
+        continue;
+      }
+      if (isJsxElement(node) && node.name === 'img') {
+        this.add('img elements are not allowed; write the image as ![alt](url)', node);
         continue;
       }
       if (isJsxElement(node) && isComponent(node)) {

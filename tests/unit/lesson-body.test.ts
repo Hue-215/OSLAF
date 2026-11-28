@@ -362,6 +362,74 @@ describe('問題の子要素とHTMLの要素の中の図の参照', () => {
   });
 });
 
+describe('参照形式の画像と img 要素', () => {
+  const referenceIssue = 'Reference-style images are not allowed; write the image as ![alt](url)';
+  const imgIssue = 'img elements are not allowed; write the image as ![alt](url)';
+  const img = '<img src="./figures/a.png" alt="図" />';
+
+  it('参照形式の画像は、参照の行の行番号を付けて誤りになる', () => {
+    // Explain の開始タグは1行、参照は2行、定義は4行
+    expect(issuesOf(lesson(explain('![図][f]\n\n[f]: ./figures/a.tex'), choice))).toEqual([`${referenceIssue} (line 2)`]);
+  });
+
+  it('img 要素は、行番号を付けて誤りになる', () => {
+    expect(issuesOf(lesson(explain(img), choice))).toEqual([`${imgIssue} (line 2)`]);
+  });
+
+  it('最上位に定義を置いた場合は、定義と参照の誤りの2件になる', () => {
+    // Explain は1〜3行、定義は5行
+    expect(issuesOf(lesson(explain('![図][f]'), '[f]: ./figures/a.tex', choice))).toEqual([
+      `${referenceIssue} (line 2)`,
+      'Only blank lines and comments are allowed outside components (line 5)',
+    ]);
+  });
+
+  it.each([
+    ['省略形（![f][]）', lesson(explain('![f][]\n\n[f]: ./figures/a.tex'), choice)],
+    ['省略形（![f]）', lesson(explain('![f]\n\n[f]: ./figures/a.tex'), choice)],
+    ['外部の画像', lesson(explain('![図][f]\n\n[f]: https://example.com/a.png'), choice)],
+    ['ラベルの大文字・小文字が異なる', lesson(explain('![図][F]\n\n[f]: ./figures/a.tex'), choice)],
+    [
+      'Option の中',
+      choiceOf([prompt, '  <Option correct>\n![図][f]\n\n[f]: ./figures/a.tex\n  </Option>', '  <Option>B</Option>', explanation]),
+    ],
+    ['Explain の中の div の中', lesson(explain('<div>\n![図][f]\n</div>\n\n[f]: ./figures/a.tex'), choice)],
+  ])('参照形式の画像（%s）は誤りになる（1件のみ）', (_name, body) => {
+    expectOneIssue(body, /^Reference-style images are not allowed/);
+  });
+
+  it.each([
+    ['外部の画像', lesson(explain('<img src="https://example.com/a.png" alt="図" />'), choice)],
+    ['Prompt の中', choiceOf([`  <Prompt>${img}問題</Prompt>`, ...options, explanation])],
+    ['Explain の中の div の中', lesson(explain(`<div>\n${img}\n</div>`), choice)],
+    ['段落の中', lesson(explain(`本文${img}本文`), choice)],
+    // 中身は検証しない
+    ['中身に誤った図の参照がある', lesson(explain('<img alt="図">![](../a.tex)</img>'), choice)],
+  ])('img 要素（%s）は誤りになる（1件のみ）', (_name, body) => {
+    expectOneIssue(body, /^img elements are not allowed/);
+  });
+
+  it.each([
+    ['定義のない参照形式の画像（文字列になる）', lesson(explain('![図][f]'), choice)],
+    ['リンクの参照形式', lesson(explain('[リンク][f]\n\n[f]: https://example.com'), choice)],
+  ])('%s は誤りにならない', (_name, body) => {
+    expect(issuesOf(body)).toEqual([]);
+  });
+
+  it.each([
+    ['最上位', lesson(img, choice), 'img is not allowed at the top level (line 1)'],
+    ['問題の子要素の間', choiceOf([prompt, `  ${img}`, ...options, explanation]), 'img is not allowed in Choice (line 3)'],
+  ])('%s の img 要素は、置けない場所の要素の誤りのみになる', (_name, body, issue) => {
+    expect(issuesOf(body)).toEqual([issue]);
+  });
+
+  it('置けない場所の要素の中の img 要素と参照形式の画像は、検証しない', () => {
+    const body = lesson(`<Foo>\n${img}\n\n![図][f]\n\n[f]: ./figures/a.tex\n</Foo>`, choice);
+
+    expect(issuesOf(body)).toEqual(['Foo is not allowed at the top level (line 1)']);
+  });
+});
+
 describe('最上位の段落のコメントとHTMLの要素', () => {
   it('コメントのみの段落（1行に複数のコメント）では誤りがない', () => {
     expect(issuesOf(lesson('{/* a */} {/* b */}', choice))).toEqual([]);
