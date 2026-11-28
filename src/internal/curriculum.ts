@@ -101,6 +101,8 @@ const isDirectory = (path: string) => {
 
 class Resolver {
   readonly issues: Issue[] = [];
+  /** IDが正しいユニットの完全ID。lessons の誤りで組み立てられなかったユニットも含む（前提の誤りを連鎖させないため） */
+  readonly knownUnits = new Set<string>();
 
   constructor(readonly root: string) {}
 
@@ -209,6 +211,7 @@ class Resolver {
         return;
       }
       const validId = this.checkId(yamlPath, 'Unit ID', raw.id, unitIds, true);
+      if (validId) this.knownUnits.add(`${id}/${raw.id}`);
       if (raw.name === undefined) this.add(yamlPath, `${at}.name is missing`);
       else if (typeof raw.name !== 'string') this.add(yamlPath, `${at}.name must be a string`);
       if (raw.prereqs !== undefined && !isStringArray(raw.prereqs)) {
@@ -355,7 +358,8 @@ class Resolver {
     }
 
     if (isRecord(data.prereqs)) this.applyCrossPrereqs(yamlPath, data.prereqs, subjects, ids);
-    // 科目内の前提は学習順で前のユニットに限るため、循環は科目をまたぐ前提を含む
+    // 科目内の前提は学習順で前のユニットに限るため、循環は科目をまたぐ前提を含む。
+    // そのため、科目単体のプロジェクトでは判定せず、curriculum.yaml でのみ判定する
     for (const cycle of findCycles(subjects)) this.add(yamlPath, `Prerequisites form a cycle: ${cycle.join(' -> ')}`);
     return subjects;
   }
@@ -363,9 +367,10 @@ class Resolver {
   /** curriculum.yaml の科目をまたぐ前提を、ユニットの前提に加える */
   applyCrossPrereqs(yamlPath: string, prereqs: Record<string, unknown>, subjects: CurriculumSubject[], ids: string[]) {
     const units = new Map(subjects.flatMap((subject) => subject.units.map((unit) => [unit.fullId, unit] as const)));
-    // subjects にあるが、誤りのため組み立てられなかった科目は、ユニットの存在を判定しない（誤りは表示済み）
+    // subjects にあるが、誤りのため組み立てられなかった科目と、組み立てられなかったユニットは、
+    // 存在するものとして扱う（誤りは表示済み）。前提には、組み立てたユニットのみを加える
     const failed = new Set(ids.filter((id) => !subjects.some((subject) => subject.id === id)));
-    const exists = (fullId: string) => units.has(fullId) || failed.has(fullId.split('/')[0]);
+    const exists = (fullId: string) => units.has(fullId) || this.knownUnits.has(fullId) || failed.has(fullId.split('/')[0]);
     for (const [key, values] of Object.entries(prereqs)) {
       if (!exists(key) || !key.includes('/')) {
         this.add(yamlPath, `The prerequisite key "${key}" is not an existing unit`);
@@ -394,7 +399,9 @@ class Resolver {
 /**
  * 前提の循環（docs/content-schema.md#ビルド時の検証）。循環するユニットの組（強連結成分）ごとに、
  * 組のうち科目の順・ユニットの順で最初のユニットから、そのユニットに戻る最短の経路を返す。
- * 同じ長さの経路は、前提の列挙の順で先のものを選ぶ（幅優先探索で、先に見つけた経路を残す）
+ * 同じ長さの経路は、前提の列挙の順（subject.yaml の前提、curriculum.yaml の前提の順で、それぞれ列挙の順）で
+ * 先のものを選ぶ（幅優先探索で、先に見つけた経路を残す）。
+ * 自身を指す前提は、学習順・同じ科目の検証で除いてあるため、循環は2つ以上のユニットからなる
  */
 export function findCycles(subjects: readonly CurriculumSubject[]): string[][] {
   const units = subjects.flatMap((subject) => subject.units);
@@ -452,7 +459,7 @@ export function findCycles(subjects: readonly CurriculumSubject[]): string[][] {
         }
       }
       // 強連結成分の中では、必ず start に戻る経路がある
-      throw new Error(`No cycle found from ${start}`);
+      throw new Error(`Internal error in findCycles: no cycle found from ${start} (component: ${component.join(', ')}). Please report this as a bug`);
     })
     .sort((a, b) => order.get(a[0])! - order.get(b[0])!);
 }

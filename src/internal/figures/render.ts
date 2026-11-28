@@ -29,7 +29,10 @@ const TIKZ_PREAMBLE = String.raw`\documentclass[tikz,border=2pt]{standalone}
 `;
 const TIKZ_END = '\n\\end{document}\n';
 
-/** matplotlib の実行用スクリプト。引数は、図のスクリプトと出力先 */
+/**
+ * matplotlib の実行用スクリプト。引数は、図のスクリプトと出力先。
+ * スクリプトは文字列リテラルのため、メッセージと同じく、Python のコメントも英語にする（tests/unit/messages.test.ts）
+ */
 const MATPLOTLIB_RUNNER = `import runpy
 import subprocess
 import sys

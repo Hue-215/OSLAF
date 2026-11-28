@@ -182,6 +182,16 @@ describe('前提の検証', () => {
     ]);
   });
 
+  it('lessons の誤りで組み立てられなかったユニットを指す、科目をまたぐ前提は、存在しない誤りにしない', () => {
+    const issues = issuesOf('known-unit', {
+      'curriculum.yaml': 'subjects: [a, b]\nprereqs:\n  b/u1: [a/u1]\n',
+      'a/subject.yaml': 'name: 科目\nunits:\n  - id: u1\n    name: x\n    lessons: []\n',
+      ...subjectFiles('b', [{ id: 'u1', lessons: ['l1'] }]),
+    });
+
+    expect(issues).toEqual([{ file: 'a/subject.yaml', message: 'units[0].lessons must be a non-empty array of lesson IDs' }]);
+  });
+
   it('循環しない前提（同じユニットを複数の経路で前提とする）は、誤りにならない', () => {
     // b/u2 → b/u1 → a/u1、b/u2 → a/u2 → a/u1
     const issues = issuesOf('dag', {

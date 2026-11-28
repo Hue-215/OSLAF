@@ -121,6 +121,12 @@ describe('stringLiterals', () => {
 
     expect(stringLiterals(code)).toEqual(['x', 'y', 'p', 'q', '', 'r', 'z']);
   });
+
+  it('除算とテンプレートの後の、日本語の文字列を取り出す', () => {
+    const code = "const a = `x${b}日本語`;\nconst c = d / 2;\nconst e = '日本';\nconst f = g(h) / 2 + i / 3;\nthrow new Error(`誤り`);";
+
+    expect(stringLiterals(code)).toEqual(['x', '日本語', '日本', '誤り']);
+  });
 });
 
 describe('メッセージの言語', () => {

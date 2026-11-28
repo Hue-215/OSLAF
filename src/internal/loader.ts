@@ -36,20 +36,30 @@ function frontmatterIssues(data: Record<string, unknown>): string[] {
 type StoreEntry = Parameters<LoaderContext['store']['set']>[0];
 
 /**
- * 本文の1行目より前にある、MDXのファイルの行数。
+ * 本文の1行目より前にある、MDXのファイルの行数。求められない場合は、理由を warn に渡して null を返す。
  * @astrojs/mdx は、frontmatter を除いて前後の空白を削った本文を body として渡すため、行番号がファイルとずれる
  */
-function bodyLineOffset(path: string, body: string): number {
+function bodyLineOffset(path: string, body: string, warn: (message: string) => void): number | null {
+  if (body === '') return 0;
   let source: string;
   try {
     source = readFileSync(path, 'utf8');
-  } catch {
-    return 0;
+  } catch (error) {
+    warn(`Cannot read ${path} to compute line numbers (${(error as Error).message})`);
+    return null;
   }
-  // 本文はファイルの末尾にあるため、後ろから探す（frontmatter の中に同じ文字列があっても誤らない）
-  const start = body === '' ? -1 : source.lastIndexOf(body);
-  return start < 0 ? 0 : source.slice(0, start).split('\n').length - 1;
+  // 本文はファイルの末尾にあるため、後ろから探す（frontmatter の中に同じ文字列があっても取り違えない）
+  const start = source.lastIndexOf(body);
+  if (start < 0) {
+    warn(`Cannot find the body of ${path} in the file; line numbers are omitted`);
+    return null;
+  }
+  return source.slice(0, start).split('\n').length - 1;
 }
+
+/** MDXの構文の誤り（remark-mdx・micromark が投げる VFileMessage）か */
+const isSyntaxError = (error: unknown): error is Error & { reason: string; line?: number } =>
+  error instanceof Error && typeof (error as { reason?: unknown }).reason === 'string' && 'ruleId' in error;
 
 export function lessonLoader(): Loader {
   return {
@@ -87,14 +97,18 @@ export function lessonLoader(): Loader {
               return (entry: StoreEntry) => {
                 const file = entry.filePath ?? entry.id;
                 const body = entry.body ?? '';
-                const lineOffset = entry.filePath ? bodyLineOffset(join(root, entry.filePath), body) : 0;
+                const lineOffset = entry.filePath
+                  ? bodyLineOffset(join(root, entry.filePath), body, (message) => context.logger.warn(message))
+                  : 0;
                 let analysis: ReturnType<typeof analyzeLessonBody>;
                 try {
                   analysis = analyzeLessonBody(body, { lineOffset });
                 } catch (error) {
+                  // フレームワークの不具合は、教材の誤りとして表示せず、スタックトレースごと投げる
+                  if (!isSyntaxError(error)) throw error;
                   // MDXの構文の誤りも、ほかの誤りとまとめて表示する
-                  const { reason, line } = error as { reason?: string; line?: number };
-                  report({ file, message: `Invalid MDX syntax: ${reason ?? (error as Error).message}${line ? ` (line ${line + lineOffset})` : ''}` });
+                  const line = error.line && lineOffset !== null ? ` (line ${error.line + lineOffset})` : '';
+                  report({ file, message: `Invalid MDX syntax: ${error.reason}${line}` });
                   invalid.delete(entry.id);
                   return false;
                 }

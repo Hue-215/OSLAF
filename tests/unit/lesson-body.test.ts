@@ -285,7 +285,7 @@ describe('行番号と誤りの集約', () => {
   });
 
   it.each([
-    // 「要素」の行：子要素の間の要素は、段落の開始行ではなく要素の行
+    // 行番号は、誤りのある要素の開始行。子要素の間の要素は、段落の開始行ではなく要素の行
     ['置けない場所の要素', choiceOf([prompt, '  <div>x</div>', ...options, explanation]), 'div is not allowed in Choice (line 3)'],
     ['属性の誤り', lesson(choice, '<Explain title={1}>\n本文\n</Explain>', choice), 'The title attribute of Explain must be a quoted string (line 8)'],
     [
@@ -293,9 +293,9 @@ describe('行番号と誤りの集約', () => {
       lesson(explain(), '<Explain title="a">本文</Explain>', choice),
       'Explain must not be written on a single line; put the opening and closing tags on separate lines (line 5)',
     ],
-    // 「文」の行
+    // 行番号は、import・export の文の開始行
     ['import', lesson('import X from "y"', choice), 'import and export are not allowed (components are provided by the framework) (line 1)'],
-    // 「内容」の行
+    // 行番号は、コンポーネントの外の内容・子要素の間の文章（段落）の開始行
     ['最上位の文章', lesson(explain(), '本文', choice), 'Only blank lines and comments are allowed outside components (line 5)'],
     [
       '子要素の間の文章',
@@ -323,7 +323,7 @@ describe('行番号と誤りの集約', () => {
   });
 });
 
-describe('実装のレビューで見つかった入力', () => {
+describe('空白・コメントと、属性の誤りからの連鎖', () => {
   it.each([
     ['1行に書いた Pair の子要素の間の空白', matchOf(['  <Pair><Left>a</Left> <Right>b</Right></Pair>', '  <Pair><Left>c</Left> <Right>d</Right></Pair>'])],
     ['initial の中のコメント', orderOf(' initial={[1, /* c */ 0]}')],
@@ -349,5 +349,52 @@ describe('実装のレビューで見つかった入力', () => {
     ['文章とページが同じ段落にしかない', 'text <Choice><Prompt>a</Prompt></Choice>', /^Only blank lines and comments are allowed outside components/],
   ])('%s は誤りになる（1件のみ）', (_name, body, reason) => {
     expectOneIssue(body, reason);
+  });
+});
+
+describe('問題の子要素とHTMLの要素の中の図の参照', () => {
+  it.each([
+    ['Option の中', choiceOf([prompt, '  <Option correct>![図](../a.tex)</Option>', '  <Option>B</Option>', explanation]), /\.\/figures\//],
+    ['Left の中（代替テキストなし）', matchOf([pair, '  <Pair><Left>![](./figures/a.tex)</Left><Right>b</Right></Pair>']), /alt text/],
+    ['Explain の中の div の中', lesson(explain('<div>\n![図](../a.tex)\n</div>'), choice), /\.\/figures\//],
+  ])('%s の誤った図の参照は誤りになる（1件のみ）', (_name, body, reason) => {
+    expectOneIssue(body, reason);
+  });
+});
+
+describe('最上位の段落のコメントとHTMLの要素', () => {
+  it('コメントのみの段落（1行に複数のコメント）では誤りがない', () => {
+    expect(issuesOf(lesson('{/* a */} {/* b */}', choice))).toEqual([]);
+  });
+
+  it('1行に書いたページの後のコメントは、1行の誤りのみになる', () => {
+    expectOneIssue(lesson('<Explain title="a">x</Explain> {/* c */}', choice), /^Explain must not be written on a single line/);
+  });
+
+  it('最上位の段落のHTMLの要素は誤りになる（1件のみ）', () => {
+    expectOneIssue(lesson('<span>x</span>', choice), /^span is not allowed at the top level/);
+  });
+});
+
+describe('属性の重複と空の配列', () => {
+  it('correct の重複は、重複の誤りのみになる（正解の個数を判定しない）', () => {
+    expectOneIssue(
+      choiceOf([prompt, '  <Option correct correct>A</Option>', '  <Option>B</Option>', explanation]),
+      /^The correct attribute of Option is duplicated/,
+    );
+  });
+
+  it('initial の重複は、重複の誤りのみになる', () => {
+    expectOneIssue(orderOf(' initial={[1, 0]} initial={[0, 1]}'), /^The initial attribute of Order is duplicated/);
+  });
+
+  it('initial={[]} は、型の誤りにならない（値の条件は並び替え・組み合わせの実装で検証する）', () => {
+    expect(issuesOf(orderOf(' initial={[]}'))).toEqual([]);
+  });
+
+  it('行のずれが分からない（null）場合は、行番号を付けない', () => {
+    const body = lesson(explain(), choiceOf([...options, explanation]));
+
+    expect(analyzeLessonBody(body, { lineOffset: null }).issues).toEqual(['Choice has no Prompt']);
   });
 });

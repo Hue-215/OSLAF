@@ -19,21 +19,24 @@ interface AttributeDefinition {
 
 type Attributes = Record<string, AttributeDefinition>;
 
+/** 属性の検証の結果。マップには、誤りのない属性の値のみを入れる（重複した属性の値は入れない） */
 interface AttributeValues {
-  /** 正しい真偽値の属性の値 */
+  /** 真偽値の属性の値 */
   booleans: Map<string, boolean>;
-  /** 正しい、0以上の整数の配列の属性の値 */
+  /** 0以上の整数の配列の属性の値。initial の値の条件（正解の順序、位置の重複と欠落）の検証に使う */
   indices: Map<string, number[]>;
-  /** 誤りのある属性の名前 */
+  /** 誤り（型の誤り・重複）のある属性の名前 */
   invalid: Set<string>;
 }
 
-interface PageDefinition {
-  type: PageType;
-  attributes: Attributes;
-  /** 問題の項目のコンポーネント。説明ページは持たない */
-  item?: string;
-}
+type QuestionType = Exclude<PageType, 'explain'>;
+
+type PageDefinition =
+  | { type: 'explain'; attributes: Attributes }
+  /** item は、問題の項目のコンポーネント */
+  | { type: QuestionType; attributes: Attributes; item: string };
+
+type QuestionDefinition = Extract<PageDefinition, { item: string }>;
 
 /** ページのコンポーネント（docs/content-schema.md#コンポーネント） */
 const PAGES: Record<string, PageDefinition> = {
@@ -56,13 +59,17 @@ const TYPE_NAMES: Record<AttributeType, string> = {
 
 // remark-mdx が mdast の型に加える、MDXのJSXの要素
 type JsxElement = Extract<RootContent, { type: 'mdxJsxFlowElement' }> | Extract<PhrasingContent, { type: 'mdxJsxTextElement' }>;
+/** 名前のある要素（フラグメント以外） */
+type NamedElement = JsxElement & { name: string };
 type AttributeValueExpression = Extract<
   Extract<JsxElement['attributes'][number], { type: 'mdxJsxAttribute' }>['value'],
   { type: 'mdxJsxAttributeValueExpression' }
 >;
 /** 式の構文木（estree）。依存を増やさないよう、MDXの型から取り出す */
 type Program = NonNullable<NonNullable<AttributeValueExpression['data']>['estree']>;
-type Expression = Extract<Program['body'][number], { type: 'ExpressionStatement' }>['expression'];
+/** MDXの型の構造が変わり、型を取り出せなくなった場合は、never ではなく型の誤りにする */
+type NotNever<T> = [T] extends [never] ? 'Cannot extract the estree types from the MDX types' : T;
+type Expression = NotNever<Extract<Program['body'][number], { type: 'ExpressionStatement' }>['expression']>;
 
 /** 属性の値の式（{...}）の構文木から、1つの式を取り出す。式が1つでなければ undefined */
 function singleExpression(program: Program | null | undefined): Expression | undefined {
@@ -97,8 +104,11 @@ export interface LessonBodyAnalysis {
 }
 
 export interface AnalyzeOptions {
-  /** 本文の1行目より前にある、MDXのファイルの行数（frontmatter など）。行番号に加える */
-  lineOffset?: number;
+  /**
+   * 本文の1行目より前にある、MDXのファイルの行数（frontmatter など）。行番号に加える。
+   * null は行数が分からないことを表し、誤ったファイルの行番号を示さないよう、行番号を付けない
+   */
+  lineOffset?: number | null;
 }
 
 // 数式の中の { } を MDX の式として解釈しないよう、MDXのページと同じく remark-math を使う
@@ -120,9 +130,9 @@ export function imageRefIssues(url: string, alt: string | null | undefined): str
   return issues;
 }
 
-
 const isJsxElement = (node: Nodes): node is JsxElement => node.type === 'mdxJsxFlowElement' || node.type === 'mdxJsxTextElement';
-/** 名前が英大文字で始まる要素と、メンバー式（a.b）の要素をコンポーネントとし、それ以外をHTMLの要素とする */
+const isNamed = (element: JsxElement): element is NamedElement => element.name !== null;
+/** 名前が英大文字で始まる要素、メンバー式（a.b）の要素、フラグメント（<>）をコンポーネントとし、それ以外をHTMLの要素とする */
 const isComponent = (element: JsxElement) => element.name === null || /^[A-Z]/.test(element.name) || element.name.includes('.');
 const elementLabel = (element: JsxElement) => element.name ?? 'A fragment';
 /** 式がコメントのみか（式の構文木の本文が空） */
@@ -130,24 +140,26 @@ const isComment = (node: Nodes) =>
   (node.type === 'mdxFlowExpression' || node.type === 'mdxTextExpression') && node.data?.estree?.body.length === 0;
 const isBlank = (node: Nodes) => node.type === 'text' && node.value.trim() === '';
 
+interface Page {
+  node: Nodes;
+  type: PageType;
+}
+
 class BodyValidator {
   readonly issues: string[] = [];
 
-  constructor(private readonly lineOffset: number) {}
+  constructor(private readonly lineOffset: number | null) {}
 
   add(message: string, node?: Nodes) {
     const line = node?.position?.start.line;
-    this.issues.push(line === undefined ? message : `${message} (line ${line + this.lineOffset})`);
+    this.issues.push(line === undefined || this.lineOffset === null ? message : `${message} (line ${line + this.lineOffset})`);
   }
 
   notAllowed(element: JsxElement, where: string) {
     this.add(`${elementLabel(element)} is not allowed ${where}`, element);
   }
 
-  /**
-   * 属性を検証し、正しい真偽値の属性の値と、誤りのある属性の名前を返す。
-   * #14・#15 は、正しい initial の値（indices）を使って値の条件を検証する
-   */
+  /** 属性を検証し、誤りのない真偽値・配列の属性の値と、誤りのある属性の名前を返す */
   checkAttributes(element: JsxElement, definitions: Attributes): AttributeValues {
     const name = elementLabel(element);
     const seen = new Set<string>();
@@ -166,6 +178,9 @@ class BodyValidator {
       }
       if (seen.has(attribute.name)) {
         this.add(`The ${attribute.name} attribute of ${name} is duplicated`, element);
+        // どちらの値を使うか決められないため、1つ目の値も使わない（値の条件の誤りを連鎖させない）
+        booleans.delete(attribute.name);
+        indices.delete(attribute.name);
         invalid.add(attribute.name);
         continue;
       }
@@ -192,6 +207,10 @@ class BodyValidator {
         this.add(`The ${attribute.name} attribute of ${name} must be ${TYPE_NAMES[definition.type]}`, element);
         invalid.add(attribute.name);
       }
+      if (invalid.has(attribute.name)) {
+        booleans.delete(attribute.name);
+        indices.delete(attribute.name);
+      }
     }
     for (const [attribute, definition] of Object.entries(definitions)) {
       if (definition.required && !seen.has(attribute)) this.add(`${name} requires the ${attribute} attribute`, element);
@@ -217,7 +236,7 @@ class BodyValidator {
 
   /**
    * 問題・Pair の子要素を集める。段落の中の要素も子要素とする。
-   * 子要素の間の文章とコメント以外の式は、段落・式ごとに1件の誤りとする
+   * 子要素の間の文章、コメント以外の式、その他のブロックは、ブロック（段落など）ごとに1件の誤りとする
    */
   collectChildren(parent: JsxElement): JsxElement[] {
     const name = elementLabel(parent);
@@ -241,25 +260,29 @@ class BodyValidator {
     return elements;
   }
 
-  checkQuestion(element: JsxElement, definition: PageDefinition, attributes: AttributeValues) {
-    const name = elementLabel(element);
-    const item = definition.item!;
-    const allowed = new Set(['Prompt', item, 'Explanation']);
-    const children = this.collectChildren(element).filter((child) => {
-      if (child.name !== null && allowed.has(child.name)) return true;
-      this.notAllowed(child, `in ${name}`);
+  /** 子要素のうち、allowed の名前のものを返す。それ以外は置けない場所の誤りとする */
+  allowedChildren(parent: JsxElement, allowed: ReadonlySet<string>): NamedElement[] {
+    return this.collectChildren(parent).filter((child): child is NamedElement => {
+      if (isNamed(child) && allowed.has(child.name)) return true;
+      this.notAllowed(child, `in ${elementLabel(parent)}`);
       return false;
     });
+  }
+
+  checkQuestion(element: JsxElement, definition: QuestionDefinition, attributes: AttributeValues) {
+    const name = elementLabel(element);
+    const { item } = definition;
+    const children = this.allowedChildren(element, new Set(['Prompt', item, 'Explanation']));
 
     let correctCount = 0;
-    /** correct の型が誤った Option がある（正解の個数を判定しない） */
+    /** correct に誤り（型の誤り・重複）のある Option がある（正解の個数を判定しない） */
     let invalidCorrect = false;
     for (const child of children) {
-      const childAttributes = this.checkAttributes(child, CHILD_ATTRIBUTES[child.name!] ?? {});
+      const childAttributes = this.checkAttributes(child, CHILD_ATTRIBUTES[child.name] ?? {});
       if (child.name === 'Option' && childAttributes.booleans.get('correct')) correctCount++;
       if (childAttributes.invalid.has('correct')) invalidCorrect = true;
       if (child.name === 'Pair') this.checkPair(child);
-      else this.checkBody(child.children as Nodes[], child.name!);
+      else this.checkBody(child.children as Nodes[], child.name);
     }
 
     const ofName = (childName: string) => children.filter((child) => child.name === childName);
@@ -278,7 +301,7 @@ class BodyValidator {
     }
 
     // 属性の誤りから、正解の個数の誤りを連鎖させない
-    if (name === 'Choice' && !invalidCorrect && !attributes.invalid.has('multiple')) {
+    if (definition.type === 'choice' && !invalidCorrect && !attributes.invalid.has('multiple')) {
       if (attributes.booleans.get('multiple')) {
         if (correctCount === 0) this.add('A multiple-answer Choice must have at least one correct Option', element);
       } else if (correctCount !== 1) {
@@ -288,24 +311,20 @@ class BodyValidator {
   }
 
   checkPair(pair: JsxElement) {
-    const children = this.collectChildren(pair).filter((child) => {
-      if (child.name === 'Left' || child.name === 'Right') return true;
-      this.notAllowed(child, 'in Pair');
-      return false;
-    });
+    const children = this.allowedChildren(pair, new Set(['Left', 'Right']));
     for (const child of children) {
       this.checkAttributes(child, {});
-      this.checkBody(child.children as Nodes[], child.name!);
+      this.checkBody(child.children as Nodes[], child.name);
     }
     const count = (name: string) => children.filter((child) => child.name === name).length;
     if (count('Left') !== 1 || count('Right') !== 1) this.add('Pair must have exactly one Left and one Right', pair);
   }
 
   /** 最上位の内容を検証し、ページ（コンポーネントと種類）を返す */
-  checkTopLevel(tree: Root): { node: Nodes; type: PageType }[] {
-    const pages: { node: Nodes; type: PageType }[] = [];
+  checkTopLevel(tree: Root): Page[] {
+    const pages: Page[] = [];
     const outside = (node: Nodes) => this.add('Only blank lines and comments are allowed outside components', node);
-    const pageOf = (element: JsxElement) => (element.name !== null && Object.hasOwn(PAGES, element.name) ? PAGES[element.name] : undefined);
+    const pageOf = (element: JsxElement) => (isNamed(element) && Object.hasOwn(PAGES, element.name) ? PAGES[element.name] : undefined);
 
     for (const node of tree.children as RootContent[]) {
       if (node.type === 'mdxJsxFlowElement') {
@@ -316,14 +335,15 @@ class BodyValidator {
         }
         pages.push({ node, type: definition.type });
         const attributes = this.checkAttributes(node, definition.attributes);
-        if (definition.item) this.checkQuestion(node, definition, attributes);
-        else this.checkBody(node.children as Nodes[], elementLabel(node));
+        if (definition.type === 'explain') this.checkBody(node.children as Nodes[], elementLabel(node));
+        else this.checkQuestion(node, definition, attributes);
       } else if (node.type === 'mdxjsEsm') {
         this.add('import and export are not allowed (components are provided by the framework)', node);
       } else if (node.type === 'mdxFlowExpression') {
         if (!isComment(node)) outside(node);
-      } else if (node.type === 'paragraph' && node.children.every((inline) => isJsxElement(inline) || isBlank(inline))) {
-        // 1行に書いた要素は段落の中の要素になる。ページは1行の誤りのみとし、子要素は検証しない
+      } else if (node.type === 'paragraph' && node.children.every((inline) => isJsxElement(inline) || isBlank(inline) || isComment(inline))) {
+        // 1行に書いた要素は段落の中の要素になる。ページは1行の誤りのみとし、属性と子要素は検証しない。
+        // 1行に複数のコメントを書いた行も段落になるため、コメントのみの段落は誤りにしない
         for (const inline of node.children) {
           if (!isJsxElement(inline)) continue;
           const definition = pageOf(inline);
@@ -351,7 +371,8 @@ class BodyValidator {
 
 export function analyzeLessonBody(body: string, options: AnalyzeOptions = {}): LessonBodyAnalysis {
   const tree = parser.parse(body) as Root;
-  const validator = new BodyValidator(options.lineOffset ?? 0);
+  // null（行のずれが分からない）は 0 にせず、行番号を付けない
+  const validator = new BodyValidator(options.lineOffset === undefined ? 0 : options.lineOffset);
 
   const pages = validator.checkTopLevel(tree);
   if (pages.length === 0) validator.add('The lesson has no pages');

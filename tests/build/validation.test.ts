@@ -223,7 +223,7 @@ const failures: FailureCase[] = [
     file: 'a/subject.yaml',
     reason: /none.*does not exist/,
   },
-  // 前提（#13）
+  // 前提（学習順、同じ科目、循環）
   {
     name: 'subject.yaml の前提が自身',
     files: withoutPrereqs(subjectFiles('a', [{ id: 'u1', prereqs: ['u1'], lessons: ['l1'] }])),
@@ -263,7 +263,7 @@ const failures: FailureCase[] = [
     file: 'curriculum.yaml',
     reason: 'Prerequisites form a cycle: a/u1 -> b/u1 -> a/u2 -> a/u1',
   },
-  // 本文（#13）
+  // 本文
   ...[
     ['最上位に表にないコンポーネント（Foo）', `<Foo>\n本文\n</Foo>\n\n${choice}`, /Foo is not allowed at the top level/],
     ['import', `import X from 'y'\n\n${choice}`, /import and export are not allowed/],
@@ -524,6 +524,17 @@ describe('本文の誤りの行番号と見出し', () => {
 
     expect(code, output).not.toBe(0);
     expect(issueLines(output, 'a/u1/l1.mdx'), output).toEqual(['a/u1/l1.mdx: Choice has no Prompt (line 5)']);
+  });
+
+  it('frontmatter の後に空行が複数あっても、ファイルの行番号になる', async () => {
+    // 1〜3行が frontmatter、4〜6行が空行、7行から Prompt のない Choice
+    const body = choice.replace('  <Prompt>正しいものはどれですか。</Prompt>\n', '');
+    const dir = createProject('line-blank', curriculumWith({ 'a/u1/l1.mdx': `---\ntitle: レッスン\n---\n\n\n\n${body}\n` }));
+
+    const { code, output } = await build(dir);
+
+    expect(code, output).not.toBe(0);
+    expect(issueLines(output, 'a/u1/l1.mdx'), output).toEqual(['a/u1/l1.mdx: Choice has no Prompt (line 7)']);
   });
 
   it('MDXの構文の誤りの行番号が、frontmatterを含むファイルの行番号になる', async () => {

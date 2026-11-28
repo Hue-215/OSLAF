@@ -357,3 +357,17 @@ test('完了画面に、1回目の判定で正解した問題数と問題の総�
 
   await expect(page.getByTestId('score')).toHaveText(/^\s*1\s*\/\s*3\s*$/);
 });
+
+test('サンプル教材のすべてのレッスンで、本文の解析と画面のページの数が一致する（[oslaf] のエラーを記録しない）', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error' && message.text().startsWith('[oslaf]')) errors.push(`${page.url()}: ${message.text()}`);
+  });
+  await page.goto(server.url);
+  const hrefs = await page.locator('main a[href]').evaluateAll((links) => links.map((link) => link.getAttribute('href')!));
+  expect(hrefs.length).toBeGreaterThan(0);
+
+  for (const href of hrefs) await openLesson(page, new URL(href, server.url).href);
+
+  expect(errors).toEqual([]);
+});
