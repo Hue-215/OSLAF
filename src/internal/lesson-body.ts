@@ -221,9 +221,8 @@ class BodyValidator {
         for (const message of imageRefIssues(node.url, node.alt)) this.add(message, node);
         continue;
       }
-      // 参照形式の画像は、図の参照の検証（上の image の分岐）と変換（remark-figures）を経ずに Astro が定義を解決してビルドに取り込み、
-      // ローカルの画像の img 要素は Astro が取り込まずに実行時に欠ける。外部の画像もインライン形式で書けるため、
-      // 画像の書き方をインライン形式のみに限る（docs/content-schema.md#図）
+      // 画像はインライン形式のみとする。参照形式の画像は図の参照の検証と変換（remark-figures）を経ずに Astro に取り込まれ、
+      // img 要素は Astro が取り込まないため（docs/content-schema.md#図）
       if (node.type === 'imageReference') {
         this.add('Reference-style images are not allowed; write the image as ![alt](url)', node);
         continue;
