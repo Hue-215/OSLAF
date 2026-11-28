@@ -29,7 +29,10 @@ const TIKZ_PREAMBLE = String.raw`\documentclass[tikz,border=2pt]{standalone}
 `;
 const TIKZ_END = '\n\\end{document}\n';
 
-/** matplotlib の実行用スクリプト。引数は、図のスクリプトと出力先 */
+/**
+ * matplotlib の実行用スクリプト。引数は、図のスクリプトと出力先。
+ * スクリプトは文字列リテラルのため、メッセージと同じく、Python のコメントも英語にする（tests/unit/messages.test.ts）
+ */
 const MATPLOTLIB_RUNNER = `import runpy
 import subprocess
 import sys
@@ -42,7 +45,7 @@ from matplotlib import font_manager
 
 script, output = sys.argv[1], sys.argv[2]
 
-# TeX Live に含まれる原ノ味角ゴシックを使う（図の日本語のため）。見つからなければ失敗させる
+# Use Harano Aji Gothic from TeX Live (for Japanese text in figures). Fail if it is not found
 try:
     path = subprocess.run(
         ["kpsewhich", "HaranoAjiGothic-Regular.otf"], capture_output=True, text=True, check=True
@@ -50,7 +53,7 @@ try:
 except (OSError, subprocess.CalledProcessError):
     path = ""
 if not path:
-    sys.exit("原ノ味角ゴシック（HaranoAjiGothic-Regular.otf）が見つかりません。TeX Live の texlive-lang-japanese を導入してください")
+    sys.exit("Harano Aji Gothic (HaranoAjiGothic-Regular.otf) was not found. Install texlive-lang-japanese from TeX Live")
 font_manager.fontManager.addfont(path)
 family = font_manager.FontProperties(fname=path).get_name()
 
@@ -90,8 +93,8 @@ function run(command: string, args: string[], cwd: string): Promise<RunResult> {
     child.on('close', (code, signal) => {
       // spawn の timeout で停止した場合は killed が true になる。それ以外のシグナル（メモリ不足など）と区別する
       let reason = '';
-      if (child.killed) reason = `${TIMEOUT_MS / 1000}秒以内に終了しませんでした`;
-      else if (signal) reason = `シグナル ${signal} で終了しました`;
+      if (child.killed) reason = `Did not finish within ${TIMEOUT_MS / 1000} seconds`;
+      else if (signal) reason = `Terminated by signal ${signal}`;
       resolve({ code, output: reason ? `${output}\n${reason}` : output });
     });
   });
@@ -135,11 +138,11 @@ async function renderTikz(source: string, sourcePath: string, work: string): Pro
     const errorLines = log.split('\n').filter((line, i, all) => line.startsWith('!') || all[i - 1]?.startsWith('!'));
     // ログの誤りの行がなければ、ツールの出力の末尾（時間切れや、ツールが見つからない場合の理由を含む）を表示する
     const detail = errorLines.length > 0 ? errorLines.join('\n') : tail(latex.code === null ? latex.output : log || latex.output);
-    throw new FigureError(`${sourcePath}: TikZの図の変換に失敗しました\n${detail}`);
+    throw new FigureError(`${sourcePath}: Failed to convert the TikZ figure\n${detail}`);
   }
   const svg = await run('dvisvgm', ['--pdf', '--no-fonts', '--exact-bbox', '-o', 'figure.svg', 'figure.pdf'], work);
   if (svg.code !== 0 || !existsSync(join(work, 'figure.svg'))) {
-    throw new FigureError(`${sourcePath}: TikZの図のSVGへの変換に失敗しました\n${tail(svg.output)}`);
+    throw new FigureError(`${sourcePath}: Failed to convert the TikZ figure to SVG\n${tail(svg.output)}`);
   }
   return readFileSync(join(work, 'figure.svg'), 'utf8');
 }
@@ -149,7 +152,7 @@ async function renderMatplotlib(source: string, sourcePath: string, work: string
   writeFileSync(join(work, 'figure.py'), source);
   const result = await run(python(), ['-I', 'runner.py', 'figure.py', 'figure.svg'], work);
   if (result.code !== 0 || !existsSync(join(work, 'figure.svg'))) {
-    throw new FigureError(`${sourcePath}: matplotlibの図の変換に失敗しました\n${tail(result.output)}`);
+    throw new FigureError(`${sourcePath}: Failed to convert the matplotlib figure\n${tail(result.output)}`);
   }
   return readFileSync(join(work, 'figure.svg'), 'utf8');
 }
@@ -186,12 +189,12 @@ async function withLimit<T>(task: () => Promise<T>): Promise<T> {
 /** 図のソースをSVGに変換する。<svg から始まり、色とIDは加工前（transformSvg を通す前）のもの */
 export async function renderFigure(sourcePath: string, options: RenderOptions): Promise<string> {
   const kind = figureKind(sourcePath);
-  if (!kind) throw new FigureError(`${sourcePath}: 図のソースの拡張子は .tex か .py にします`);
+  if (!kind) throw new FigureError(`${sourcePath}: The figure source must have the extension .tex or .py`);
   let source: string;
   try {
     source = readFileSync(sourcePath, 'utf8');
   } catch (error) {
-    throw new FigureError(`${sourcePath}: 図のソースを読めません（${(error as Error).message}）`);
+    throw new FigureError(`${sourcePath}: Cannot read the figure source (${(error as Error).message})`);
   }
 
   const key = createHash('sha256')
@@ -211,14 +214,14 @@ export async function renderFigure(sourcePath: string, options: RenderOptions): 
       rmSync(work, { recursive: true, force: true });
     }
   });
-  if (!svg.startsWith('<svg')) throw new FigureError(`${sourcePath}: 変換の結果がSVGではありません`);
+  if (!svg.startsWith('<svg')) throw new FigureError(`${sourcePath}: The conversion result is not SVG`);
   try {
     mkdirSync(options.cacheDir, { recursive: true });
     const partial = `${cached}.${process.pid}.tmp`;
     writeFileSync(partial, svg);
     renameSync(partial, cached);
   } catch (error) {
-    throw new FigureError(`${sourcePath}: 変換の結果をキャッシュ（${options.cacheDir}）に保存できません（${(error as Error).message}）`);
+    throw new FigureError(`${sourcePath}: Cannot save the conversion result to the cache (${options.cacheDir}) (${(error as Error).message})`);
   }
   return svg;
 }

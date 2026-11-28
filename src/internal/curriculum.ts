@@ -13,7 +13,7 @@ export interface Issue {
 }
 
 /** 教材の検証の誤りを表示するときの見出し */
-export const VALIDATION_HEADLINE = '教材の検証に失敗しました';
+export const VALIDATION_HEADLINE = 'Content validation failed';
 
 export const formatIssues = (issues: readonly Issue[]): string =>
   issues.map((issue) => `${issue.file}: ${issue.message}`).join('\n');
@@ -101,6 +101,8 @@ const isDirectory = (path: string) => {
 
 class Resolver {
   readonly issues: Issue[] = [];
+  /** IDが正しいユニットの完全ID。lessons の誤りで組み立てられなかったユニットも含む（前提の誤りを連鎖させないため） */
+  readonly knownUnits = new Set<string>();
 
   constructor(readonly root: string) {}
 
@@ -117,13 +119,13 @@ class Resolver {
     try {
       text = readFileSync(path, 'utf8');
     } catch (error) {
-      this.add(path, `ファイルを読めません（${(error as Error).message}）`);
+      this.add(path, `Cannot read the file (${(error as Error).message})`);
       return undefined;
     }
     try {
       return parseYaml(text);
     } catch (error) {
-      this.add(path, `YAMLの構文が誤っています（${(error as Error).message.split('\n')[0]}）`);
+      this.add(path, `Invalid YAML syntax (${(error as Error).message.split('\n')[0]})`);
       return undefined;
     }
   }
@@ -136,7 +138,7 @@ class Resolver {
       const data: unknown = JSON.parse(readFileSync(path, 'utf8'));
       return isRecord(data) ? data : undefined;
     } catch (error) {
-      this.add(path, `JSONを読めません（${(error as Error).message}）`);
+      this.add(path, `Cannot read the JSON (${(error as Error).message})`);
       return undefined;
     }
   }
@@ -144,19 +146,19 @@ class Resolver {
   /** ID の形式・重複・予約名を検証し、使えるIDなら true を返す */
   checkId(path: string, kind: string, id: unknown, seen: Set<string>, reserved: boolean): id is string {
     if (typeof id !== 'string') {
-      this.add(path, `${kind}は文字列にします`);
+      this.add(path, `${kind} must be a string`);
       return false;
     }
     if (!ID_PATTERN.test(id)) {
-      this.add(path, `${kind}「${id}」の形式が誤っています（英小文字と数字をハイフンでつなぎます）`);
+      this.add(path, `${kind} "${id}" is invalid (use lowercase letters and digits joined by hyphens)`);
       return false;
     }
     if (reserved && RESERVED_IDS.has(id)) {
-      this.add(path, `${kind}「${id}」は予約名です`);
+      this.add(path, `${kind} "${id}" is a reserved name`);
       return false;
     }
     if (seen.has(id)) {
-      this.add(path, `${kind}「${id}」が重複しています`);
+      this.add(path, `${kind} "${id}" is duplicated`);
       return false;
     }
     seen.add(id);
@@ -172,7 +174,7 @@ class Resolver {
       ['outDir', 'dist'],
     ] as const) {
       if (resolve(fileURLToPath(config[key])) !== resolve(this.root, expected)) {
-        this.add(configFile, `${key}は既定値（./${expected}）から変更できません`);
+        this.add(configFile, `${key} cannot be changed from the default (./${expected})`);
       }
     }
   }
@@ -181,20 +183,20 @@ class Resolver {
   readSubject(id: string, dir: string): CurriculumSubject | undefined {
     const yamlPath = join(dir, 'subject.yaml');
     if (!existsSync(yamlPath)) {
-      this.add(yamlPath, 'ファイルがありません');
+      this.add(yamlPath, 'File not found');
       return undefined;
     }
     const before = this.issues.length;
     const data = this.readYaml(yamlPath);
     if (data === undefined && this.issues.length > before) return undefined;
     if (!isRecord(data)) {
-      this.add(yamlPath, 'name と units を持つマッピングにします');
+      this.add(yamlPath, 'Must be a mapping with name and units');
       return undefined;
     }
-    if (data.name === undefined) this.add(yamlPath, 'nameがありません');
-    else if (typeof data.name !== 'string') this.add(yamlPath, 'nameは文字列にします');
+    if (data.name === undefined) this.add(yamlPath, 'name is missing');
+    else if (typeof data.name !== 'string') this.add(yamlPath, 'name must be a string');
     if (!Array.isArray(data.units) || data.units.length === 0) {
-      this.add(yamlPath, 'unitsは1つ以上のユニットの配列にします');
+      this.add(yamlPath, 'units must be a non-empty array of units');
       return undefined;
     }
 
@@ -205,17 +207,18 @@ class Resolver {
     data.units.forEach((raw: unknown, index: number) => {
       const at = `units[${index}]`;
       if (!isRecord(raw)) {
-        this.add(yamlPath, `${at}は id、name、lessons を持つマッピングにします`);
+        this.add(yamlPath, `${at} must be a mapping with id, name, and lessons`);
         return;
       }
-      const validId = this.checkId(yamlPath, 'ユニットID', raw.id, unitIds, true);
-      if (raw.name === undefined) this.add(yamlPath, `${at}.nameがありません`);
-      else if (typeof raw.name !== 'string') this.add(yamlPath, `${at}.nameは文字列にします`);
+      const validId = this.checkId(yamlPath, 'Unit ID', raw.id, unitIds, true);
+      if (validId) this.knownUnits.add(`${id}/${raw.id}`);
+      if (raw.name === undefined) this.add(yamlPath, `${at}.name is missing`);
+      else if (typeof raw.name !== 'string') this.add(yamlPath, `${at}.name must be a string`);
       if (raw.prereqs !== undefined && !isStringArray(raw.prereqs)) {
-        this.add(yamlPath, `${at}.prereqsはユニットIDの配列にします`);
+        this.add(yamlPath, `${at}.prereqs must be an array of unit IDs`);
       }
       if (!isStringArray(raw.lessons) || raw.lessons.length === 0) {
-        this.add(yamlPath, `${at}.lessonsは1つ以上のレッスンIDの配列にします`);
+        this.add(yamlPath, `${at}.lessons must be a non-empty array of lesson IDs`);
         return;
       }
       if (!validId) return;
@@ -223,10 +226,10 @@ class Resolver {
       const lessonIds = new Set<string>();
       const lessons: CurriculumLesson[] = [];
       for (const lessonId of raw.lessons) {
-        if (!this.checkId(yamlPath, 'レッスンID', lessonId, lessonIds, false)) continue;
+        if (!this.checkId(yamlPath, 'Lesson ID', lessonId, lessonIds, false)) continue;
         const file = join(dir, unitId, `${lessonId}.mdx`);
         if (!existsSync(file)) {
-          this.add(file, 'ファイルがありません');
+          this.add(file, 'File not found');
           continue;
         }
         lessons.push({ id: lessonId, fullId: `${id}/${unitId}/${lessonId}`, file });
@@ -235,14 +238,24 @@ class Resolver {
       rawPrereqs.set(unitId, isStringArray(raw.prereqs) ? raw.prereqs : []);
     });
 
-    // 科目内の前提：存在しないユニット（学習順と循環は #13 で検証する）。前提は完全IDで持つ
-    for (const unit of units) {
+    // 科目内の前提：存在しないユニットと、学習順で同じか後のユニットは誤りとし、前提に加えない。前提は完全IDで持つ
+    const unitIndex = new Map(units.map((unit, index) => [unit.id, index]));
+    units.forEach((unit, index) => {
       unit.prereqs = (rawPrereqs.get(unit.id) ?? []).flatMap((prereq) => {
-        if (unitIds.has(prereq)) return [`${id}/${prereq}`];
-        this.add(yamlPath, `ユニット「${unit.id}」の前提のユニット「${prereq}」が存在しません`);
-        return [];
+        if (!unitIds.has(prereq)) {
+          this.add(yamlPath, `Unit "${unit.id}" lists a prerequisite unit "${prereq}" that does not exist`);
+          return [];
+        }
+        // 誤りで組み立てられなかったユニットは、学習順を判定しない（誤りは表示済み）
+        const prereqIndex = unitIndex.get(prereq);
+        if (prereqIndex === undefined) return [];
+        if (prereqIndex >= index) {
+          this.add(yamlPath, `Unit "${unit.id}" must list only earlier units as prerequisites, but lists "${prereq}"`);
+          return [];
+        }
+        return [`${id}/${prereq}`];
       });
-    }
+    });
 
     this.checkUnlisted(dir, units);
     return { id, name: typeof data.name === 'string' ? data.name : '', dir, units };
@@ -256,7 +269,7 @@ class Resolver {
       for (const entry of readdirSync(join(dir, name), { withFileTypes: true })) {
         if (!entry.isFile() || !entry.name.endsWith('.mdx')) continue;
         const file = join(dir, name, entry.name);
-        if (!listed.has(file)) this.add(file, 'subject.yamlに列挙されていません');
+        if (!listed.has(file)) this.add(file, 'Not listed in subject.yaml');
       }
     }
   }
@@ -269,18 +282,18 @@ class Resolver {
       const real = existsSync(dir) ? realpathSync(dir) : dir;
       const inside = dir.startsWith(this.root + sep) && real.startsWith(realpathSync(this.root) + sep);
       if (!source.startsWith('./') || !inside) {
-        this.add(yamlPath, `科目「${subjectId}」の取得元「${source}」は、プロジェクトのルートの中のディレクトリを ./ で始まるパスで指定します`);
+        this.add(yamlPath, `The source "${source}" of subject "${subjectId}" must be a path starting with ./ to a directory inside the project root`);
         return undefined;
       }
       return dir;
     }
     if (!Object.hasOwn(dependencies, source)) {
-      this.add(yamlPath, `科目「${subjectId}」の取得元のパッケージ「${source}」がdependenciesにありません`);
+      this.add(yamlPath, `The package "${source}" for subject "${subjectId}" is not in dependencies`);
       return undefined;
     }
     const manifest = findPackageManifest(this.root, source);
     if (!manifest) {
-      this.add(yamlPath, `科目「${subjectId}」の取得元のパッケージ「${source}」を解決できません`);
+      this.add(yamlPath, `Cannot resolve the package "${source}" for subject "${subjectId}"`);
       return undefined;
     }
     return dirname(manifest);
@@ -290,22 +303,22 @@ class Resolver {
     const yamlPath = join(this.root, 'curriculum.yaml');
     const data = this.readYaml(yamlPath);
     if (!isRecord(data)) {
-      if (data !== undefined || this.issues.length === 0) this.add(yamlPath, 'subjects を持つマッピングにします');
+      if (data !== undefined || this.issues.length === 0) this.add(yamlPath, 'Must be a mapping with subjects');
       return [];
     }
     if (!Array.isArray(data.subjects) || data.subjects.length === 0) {
-      this.add(yamlPath, 'subjectsは1つ以上の科目IDの配列にします');
+      this.add(yamlPath, 'subjects must be a non-empty array of subject IDs');
       return [];
     }
-    if (data.sources !== undefined && !isRecord(data.sources)) this.add(yamlPath, 'sourcesは科目IDから取得元へのマッピングにします');
+    if (data.sources !== undefined && !isRecord(data.sources)) this.add(yamlPath, 'sources must be a mapping from subject IDs to sources');
     if (data.prereqs !== undefined && !isRecord(data.prereqs)) {
-      this.add(yamlPath, 'prereqsはユニットの完全IDから、ユニットの完全IDの配列へのマッピングにします');
+      this.add(yamlPath, 'prereqs must be a mapping from full unit IDs to arrays of full unit IDs');
     }
     const sources: Record<string, unknown> = isRecord(data.sources) ? data.sources : {};
     const subjectIds = new Set<string>();
-    const ids = data.subjects.filter((id: unknown) => this.checkId(yamlPath, '科目ID', id, subjectIds, true)) as string[];
+    const ids = data.subjects.filter((id: unknown) => this.checkId(yamlPath, 'Subject ID', id, subjectIds, true)) as string[];
     for (const key of Object.keys(sources)) {
-      if (!data.subjects.includes(key)) this.add(yamlPath, `sourcesの科目ID「${key}」がsubjectsにありません`);
+      if (!data.subjects.includes(key)) this.add(yamlPath, `Subject ID "${key}" in sources is not in subjects`);
     }
 
     const pkg = this.readPackageJson();
@@ -315,19 +328,19 @@ class Resolver {
     for (const id of ids) {
       const source = Object.hasOwn(sources, id) ? sources[id] : undefined;
       if (source !== undefined && typeof source !== 'string') {
-        this.add(yamlPath, `科目「${id}」の取得元は文字列にします`);
+        this.add(yamlPath, `The source of subject "${id}" must be a string`);
         continue;
       }
       const dir = this.resolveSource(yamlPath, id, source ?? `./${id}`, dependencies);
       if (!dir) continue;
       if (!existsSync(join(dir, 'subject.yaml'))) {
-        this.add(join(dir, 'subject.yaml'), 'ファイルがありません');
+        this.add(join(dir, 'subject.yaml'), 'File not found');
         continue;
       }
       const real = realpathSync(dir);
       const other = realDirs.get(real);
       if (other) {
-        this.add(yamlPath, `科目「${other}」と「${id}」の取得元が同じです`);
+        this.add(yamlPath, `Subjects "${other}" and "${id}" have the same source`);
         continue;
       }
       realDirs.set(real, id);
@@ -340,39 +353,116 @@ class Resolver {
       if (isReservedDir(name)) continue;
       const dir = join(this.root, name);
       if (existsSync(join(dir, 'subject.yaml')) && !realDirs.has(realpathSync(dir))) {
-        this.add(join(dir, 'subject.yaml'), 'curriculum.yamlに列挙されていません');
+        this.add(join(dir, 'subject.yaml'), 'Not listed in curriculum.yaml');
       }
     }
 
     if (isRecord(data.prereqs)) this.applyCrossPrereqs(yamlPath, data.prereqs, subjects, ids);
+    // 科目内の前提は学習順で前のユニットに限るため、循環は科目をまたぐ前提を含む。
+    // そのため、科目単体のプロジェクトでは判定せず、curriculum.yaml でのみ判定する
+    for (const cycle of findCycles(subjects)) this.add(yamlPath, `Prerequisites form a cycle: ${cycle.join(' -> ')}`);
     return subjects;
   }
 
   /** curriculum.yaml の科目をまたぐ前提を、ユニットの前提に加える */
   applyCrossPrereqs(yamlPath: string, prereqs: Record<string, unknown>, subjects: CurriculumSubject[], ids: string[]) {
     const units = new Map(subjects.flatMap((subject) => subject.units.map((unit) => [unit.fullId, unit] as const)));
-    // subjects にあるが、誤りのため組み立てられなかった科目は、ユニットの存在を判定しない（誤りは表示済み）
+    // subjects にあるが、誤りのため組み立てられなかった科目と、組み立てられなかったユニットは、
+    // 存在するものとして扱う（誤りは表示済み）。前提には、組み立てたユニットのみを加える
     const failed = new Set(ids.filter((id) => !subjects.some((subject) => subject.id === id)));
-    const exists = (fullId: string) => units.has(fullId) || failed.has(fullId.split('/')[0]);
+    const exists = (fullId: string) => units.has(fullId) || this.knownUnits.has(fullId) || failed.has(fullId.split('/')[0]);
     for (const [key, values] of Object.entries(prereqs)) {
       if (!exists(key) || !key.includes('/')) {
-        this.add(yamlPath, `前提のキーのユニット「${key}」が存在しません`);
+        this.add(yamlPath, `The prerequisite key "${key}" is not an existing unit`);
         continue;
       }
       if (!isStringArray(values)) {
-        this.add(yamlPath, `「${key}」の前提はユニットの完全IDの配列にします`);
+        this.add(yamlPath, `The prerequisites of "${key}" must be an array of full unit IDs`);
         continue;
       }
       for (const value of values) {
         if (!exists(value) || !value.includes('/')) {
-          this.add(yamlPath, `ユニット「${key}」の前提のユニット「${value}」が存在しません`);
+          this.add(yamlPath, `Unit "${key}" lists a prerequisite unit "${value}" that does not exist`);
+          continue;
+        }
+        if (key.split('/')[0] === value.split('/')[0]) {
+          this.add(yamlPath, `Unit "${key}" lists "${value}" in the same subject; write it in subject.yaml`);
           continue;
         }
         const unit = units.get(key);
-        if (unit && !unit.prereqs.includes(value)) unit.prereqs.push(value);
+        if (unit && units.has(value) && !unit.prereqs.includes(value)) unit.prereqs.push(value);
       }
     }
   }
+}
+
+/**
+ * 前提の循環（docs/content-schema.md#ビルド時の検証）。循環するユニットの組（強連結成分）ごとに、
+ * 組のうち科目の順・ユニットの順で最初のユニットから、そのユニットに戻る最短の経路を返す。
+ * 同じ長さの経路は、前提の列挙の順（subject.yaml の前提、curriculum.yaml の前提の順で、それぞれ列挙の順）で
+ * 先のものを選ぶ（幅優先探索で、先に見つけた経路を残す）。
+ * 自身を指す前提は、学習順・同じ科目の検証で除いてあるため、循環は2つ以上のユニットからなる
+ */
+export function findCycles(subjects: readonly CurriculumSubject[]): string[][] {
+  const units = subjects.flatMap((subject) => subject.units);
+  const order = new Map(units.map((unit, index) => [unit.fullId, index]));
+  const edges = new Map(units.map((unit) => [unit.fullId, unit.prereqs.filter((prereq) => order.has(prereq))]));
+
+  // Tarjan の方法で強連結成分を求める
+  const index = new Map<string, number>();
+  const low = new Map<string, number>();
+  const stack: string[] = [];
+  const onStack = new Set<string>();
+  const components: string[][] = [];
+  const visit = (node: string) => {
+    index.set(node, index.size);
+    low.set(node, index.get(node)!);
+    stack.push(node);
+    onStack.add(node);
+    for (const next of edges.get(node)!) {
+      if (!index.has(next)) {
+        visit(next);
+        low.set(node, Math.min(low.get(node)!, low.get(next)!));
+      } else if (onStack.has(next)) {
+        low.set(node, Math.min(low.get(node)!, index.get(next)!));
+      }
+    }
+    if (low.get(node) !== index.get(node)) return;
+    const component: string[] = [];
+    let member: string;
+    do {
+      member = stack.pop()!;
+      onStack.delete(member);
+      component.push(member);
+    } while (member !== node);
+    if (component.length > 1) components.push(component);
+  };
+  for (const unit of units) if (!index.has(unit.fullId)) visit(unit.fullId);
+
+  return components
+    .map((component) => {
+      const members = new Set(component);
+      const start = component.reduce((a, b) => (order.get(a)! <= order.get(b)! ? a : b));
+      const parent = new Map<string, string>();
+      const queue = [start];
+      for (const node of queue) {
+        for (const next of edges.get(node)!) {
+          if (!members.has(next)) continue;
+          if (next === start) {
+            // node から start まで、幅優先探索の親をたどり、逆順にする
+            const between: string[] = [];
+            for (let at = node; at !== start; at = parent.get(at)!) between.push(at);
+            return [start, ...between.reverse(), start];
+          }
+          if (parent.has(next)) continue;
+          parent.set(next, node);
+          queue.push(next);
+        }
+      }
+      // 強連結成分の中では、必ず start に戻る経路がある
+      throw new Error(`Internal error in findCycles: no cycle found from ${start} (component: ${component.join(', ')}). Please report this as a bug`);
+    })
+    .sort((a, b) => order.get(a[0])! - order.get(b[0])!);
 }
 
 /** プロジェクトのルートから、Node.jsの解決方法で `<name>/package.json` を探す */
@@ -400,9 +490,9 @@ export function resolveCurriculum(options: ResolveOptions): Curriculum {
   const hasCurriculum = existsSync(curriculumPath);
 
   if (options.subject === undefined && !hasCurriculum) {
-    resolver.add(curriculumPath, 'ファイルがありません（科目単体のプロジェクトでは、integrationの設定にsubjectを指定します）');
+    resolver.add(curriculumPath, 'File not found (for a single-subject project, set subject in the integration options)');
   } else if (options.subject !== undefined && hasCurriculum) {
-    resolver.add(curriculumPath, '科目単体のプロジェクト（integrationの設定にsubjectを指定）には置けません');
+    resolver.add(curriculumPath, 'Not allowed in a single-subject project (subject is set in the integration options)');
   }
   resolver.checkConfig(options.config);
   if (resolver.issues.length > 0) throw new OslafValidationError(resolver.issues);
@@ -410,7 +500,7 @@ export function resolveCurriculum(options: ResolveOptions): Curriculum {
   let subjects: CurriculumSubject[];
   if (options.subject !== undefined) {
     const configFile = join(root, 'astro.config.mjs');
-    if (!resolver.checkId(configFile, 'integrationの設定のsubjectの科目ID', options.subject, new Set(), true)) {
+    if (!resolver.checkId(configFile, 'The subject ID in the integration options', options.subject, new Set(), true)) {
       throw new OslafValidationError(resolver.issues);
     }
     const subject = resolver.readSubject(options.subject, root);

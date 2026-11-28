@@ -43,7 +43,7 @@ export function openDatabase(path: string): Database {
     sqlite.exec(CREATE_TABLES);
   } catch (error) {
     sqlite?.close();
-    throw new Error(`DB（${path}）を開けません（${(error as Error).message}）`, { cause: error });
+    throw new Error(`Cannot open the database (${path}) (${(error as Error).message})`, { cause: error });
   }
   const db = sqlite;
   const orm = drizzle(async (sql, params, method) => {

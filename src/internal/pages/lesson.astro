@@ -27,8 +27,8 @@ interface Props {
 }
 const { subjectName, lessonId } = Astro.props;
 const entry = await getEntry('lessons', lessonId);
-if (!entry) throw new Error(`レッスン「${lessonId}」が見つかりません。教材の検証の誤りが表示されていないか確認してください`);
-if (!entry.data.pageTypes) throw new Error(`レッスン「${lessonId}」のページの種類がありません`);
+if (!entry) throw new Error(`Lesson "${lessonId}" was not found. Check whether content validation errors were reported`);
+if (!entry.data.pageTypes) throw new Error(`Lesson "${lessonId}" has no page types`);
 const { Content } = await render(entry);
 const components = { Explain, Choice, Prompt, Option, Explanation };
 ---

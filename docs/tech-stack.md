@@ -45,6 +45,7 @@ OSLAF（Open-source learning application framework、仮称）の技術選定。
 | 模式図 | TikZ + dvisvgm | 荷重図、断面図、工具形状など。TeX Liveでビルド時にSVGへ変換し、図のデザインを統一 |
 | フレームワークの配布 | Astroのintegration | gitのタグで配布。カリキュラムのプロジェクトが、フレームワークと科目を依存として取り込む。構成は[配布とリポジトリの構成](distribution.md) |
 | テスト | Vitest + Playwright Test | [テスト](testing.md) |
+| メッセージの言語 | 英語 | フレームワークが出力するメッセージ（ビルド時の検証の誤り、図の変換の失敗、例外、サーバーのログ）。日本語のフォントやロケールのない端末・CIのログでも読めるようにするため。科目名・パス・ツールのエラー出力など、教材やツールに由来する値はそのまま埋め込む。検証の誤りの見出しは`Content validation failed`。学習者が見る画面の文言は日本語 |
 | デプロイ | Docker | マルチステージビルド。Python・TeX Live・Chromiumはビルド用ステージのみに導入。Dockerfileはカリキュラムのプロジェクトに置く（[Dockerfile](distribution.md#dockerfile)） |
 
 ## 保留
