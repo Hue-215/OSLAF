@@ -207,10 +207,6 @@ class BodyValidator {
         this.add(`The ${attribute.name} attribute of ${name} must be ${TYPE_NAMES[definition.type]}`, element);
         invalid.add(attribute.name);
       }
-      if (invalid.has(attribute.name)) {
-        booleans.delete(attribute.name);
-        indices.delete(attribute.name);
-      }
     }
     for (const [attribute, definition] of Object.entries(definitions)) {
       if (definition.required && !seen.has(attribute)) this.add(`${name} requires the ${attribute} attribute`, element);
@@ -286,18 +282,18 @@ class BodyValidator {
     }
 
     const ofName = (childName: string) => children.filter((child) => child.name === childName);
+    let singlesFound = true;
     for (const single of ['Prompt', 'Explanation']) {
       const found = ofName(single);
       if (found.length === 0) this.add(`${name} has no ${single}`, element);
       else if (found.length > 1) this.add(`${name} must have exactly one ${single} (found ${found.length})`, found[1]);
+      if (found.length !== 1) singlesFound = false;
     }
     const items = ofName(item);
     if (items.length < 2) this.add(`${name} must have at least 2 ${item} elements (found ${items.length})`, element);
     // 順序は、Prompt と Explanation がそれぞれ1つの場合のみ判定する（個数の誤りから連鎖させないため）
-    if (ofName('Prompt').length === 1 && ofName('Explanation').length === 1) {
-      if (children[0].name !== 'Prompt' || children.at(-1)!.name !== 'Explanation') {
-        this.add(`The children of ${name} must be in the order Prompt, ${item}, Explanation`, element);
-      }
+    if (singlesFound && (children[0].name !== 'Prompt' || children.at(-1)!.name !== 'Explanation')) {
+      this.add(`The children of ${name} must be in the order Prompt, ${item}, Explanation`, element);
     }
 
     // 属性の誤りから、正解の個数の誤りを連鎖させない
@@ -375,8 +371,9 @@ export function analyzeLessonBody(body: string, options: AnalyzeOptions = {}): L
   const validator = new BodyValidator(options.lineOffset === undefined ? 0 : options.lineOffset);
 
   const pages = validator.checkTopLevel(tree);
-  if (pages.length === 0) validator.add('The lesson has no pages');
-  else if (pages.at(-1)!.type === 'explain') validator.add('The last page must be a question (Choice, Order, or Match)', pages.at(-1)!.node);
+  const lastPage = pages.at(-1);
+  if (!lastPage) validator.add('The lesson has no pages');
+  else if (lastPage.type === 'explain') validator.add('The last page must be a question (Choice, Order, or Match)', lastPage.node);
 
   const pageTypes = pages.map((page) => page.type);
   return {

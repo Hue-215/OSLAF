@@ -55,6 +55,10 @@ function stringLiterals(code: string): string[] {
     return code.length;
   };
 
+  /** 位置 at の / が、正規表現のリテラルの始まりか（直前の記号か、return などのキーワードの後） */
+  const startsRegex = (at: number): boolean =>
+    previous === '' || REGEX_PRECEDER.test(previous) || /\b(return|typeof|case)$/.test(code.slice(0, at).trimEnd());
+
   while (i < code.length) {
     const c = code[i];
     if (c === '/' && code[i + 1] === '/') {
@@ -83,7 +87,7 @@ function stringLiterals(code: string): string[] {
       templates.pop();
       depth--;
       i = readTemplate(i + 1);
-    } else if (c === '/' && (previous === '' || REGEX_PRECEDER.test(previous) || /\b(return|typeof|case)$/.test(code.slice(0, i).trimEnd()))) {
+    } else if (c === '/' && startsRegex(i)) {
       // 正規表現のリテラルを読み飛ばす
       let j = i + 1;
       let inClass = false;

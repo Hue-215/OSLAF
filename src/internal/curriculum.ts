@@ -449,9 +449,10 @@ export function findCycles(subjects: readonly CurriculumSubject[]): string[][] {
         for (const next of edges.get(node)!) {
           if (!members.has(next)) continue;
           if (next === start) {
-            const path = [start];
-            for (let at = node; at !== start; at = parent.get(at)!) path.splice(1, 0, at);
-            return [...path, start];
+            // node から start まで、幅優先探索の親をたどり、逆順にする
+            const between: string[] = [];
+            for (let at = node; at !== start; at = parent.get(at)!) between.push(at);
+            return [start, ...between.reverse(), start];
           }
           if (parent.has(next)) continue;
           parent.set(next, node);
