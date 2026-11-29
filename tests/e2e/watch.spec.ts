@@ -1,4 +1,5 @@
-// 開発サーバーでの subject.yaml の監視（docs/content-schema.md#ビルド時の検証）。
+// 開発サーバーでのファイルの監視（docs/content-schema.md#ビルド時の検証）。
+// subject.yaml の変更の反映と、検証の誤りのあるレッスンの扱いを確認する。
 // Gitで管理している examples/subject を書き換えないよう、一時ディレクトリへのコピーで実行する
 import { spawn } from 'node:child_process';
 import { cpSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -19,31 +20,61 @@ async function freePort(): Promise<number> {
   });
 }
 
-test('開発サーバーの起動中に subject.yaml のユニット名を変更すると、ユニット一覧に反映される', async ({ page }) => {
-  test.setTimeout(180_000);
+interface DevServer {
+  dir: string;
+  origin: string;
+  /** 標準出力と標準エラー出力をつなげたもの */
+  log(): string;
+  stop(): Promise<void>;
+}
+
+/** examples/subject のコピーで開発サーバーを起動し、path のページが応答するまで待つ */
+async function startDevServer(path: string): Promise<DevServer> {
   const dir = mkdtempSync(join(tmpdir(), 'oslaf-watch-'));
   const skip = new Set(['node_modules', 'dist', '.astro', 'data']);
   cpSync(exampleDirs.subject, dir, { recursive: true, filter: (src) => !skip.has(basename(src)) });
   symlinkSync(join(exampleDirs.subject, 'node_modules'), join(dir, 'node_modules'), 'dir');
-  const yamlPath = join(dir, 'subject.yaml');
 
   const port = await freePort();
   const child = spawn(process.execPath, ['node_modules/astro/bin/astro.mjs', 'dev', '--port', String(port), '--host', '127.0.0.1'], {
     cwd: dir,
-    env: { ...process.env, ASTRO_TELEMETRY_DISABLED: '1', OSLAF_DB_PATH: join(dir, 'data/oslaf.db') },
+    env: { ...process.env, ASTRO_TELEMETRY_DISABLED: '1', NO_COLOR: '1', OSLAF_DB_PATH: join(dir, 'data/oslaf.db') },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let log = '';
   child.stdout?.on('data', (chunk) => (log += chunk));
   child.stderr?.on('data', (chunk) => (log += chunk));
   const exited = new Promise((resolve) => child.once('exit', resolve));
-  const url = `http://127.0.0.1:${port}/math/`;
+  const server: DevServer = {
+    dir,
+    origin: `http://127.0.0.1:${port}`,
+    log: () => log,
+    stop: async () => {
+      child.kill();
+      await exited;
+    },
+  };
+  try {
+    await expect
+      .poll(async () => fetch(`${server.origin}${path}`).then((r) => r.status).catch(() => 0), { timeout: 90_000, message: log })
+      .toBe(200);
+  } catch (error) {
+    await server.stop();
+    throw error;
+  }
+  return server;
+}
+
+const count = (text: string, part: string) => text.split(part).length - 1;
+
+test('開発サーバーの起動中に subject.yaml のユニット名を変更すると、ユニット一覧に反映される', async ({ page }) => {
+  test.setTimeout(180_000);
+  const server = await startDevServer('/math/');
+  const yamlPath = join(server.dir, 'subject.yaml');
+  const url = `${server.origin}/math/`;
   const firstUnit = page.locator('main h2').first();
 
   try {
-    await expect
-      .poll(async () => fetch(url).then((r) => r.status).catch(() => 0), { timeout: 90_000, message: log })
-      .toBe(200);
     await blockExternal(page, url);
     await page.goto(url);
     await expect(firstUnit).toHaveText('三角関数');
@@ -56,11 +87,105 @@ test('開発サーバーの起動中に subject.yaml のユニット名を変更
           await page.goto(url).catch(() => undefined);
           return firstUnit.textContent({ timeout: 5_000 }).catch(() => null);
         },
-        { timeout: 90_000, message: log },
+        { timeout: 90_000, message: server.log() },
       )
       .toBe('三角関数（変更）');
   } finally {
-    child.kill();
-    await exited;
+    await server.stop();
+  }
+});
+
+test('開発サーバーで、検証の誤りのあるレッスンには直前の正しい内容が描画され、式が評価されない', async () => {
+  test.setTimeout(300_000);
+  const lessonPath = '/math/trig/unit-circle';
+  const server = await startDevServer(lessonPath);
+  const mdxPath = join(server.dir, 'trig/unit-circle.mdx');
+  const original = readFileSync(mdxPath, 'utf8');
+  const originalWording = '原点を中心とする半径1の円を単位円といいます。';
+  expect(original).toContain(originalWording);
+
+  /** 本文の最初の段落を wording に置き換え、edit でさらに変更した内容 */
+  const variant = (wording: string, edit: (source: string) => string = (source) => source) =>
+    edit(original.replace(originalWording, wording));
+  /** 評価されると、標準出力とページに flag を出力する式を、Explain の末尾（`</Explain>` の直前）に加える */
+  const withExpression = (flag: string) => (source: string) =>
+    source.replace('</Explain>', `\n{(() => { console.log('${flag}'); return '${flag}' })()}\n</Explain>`);
+  const page = async () => {
+    const response = await fetch(`${server.origin}${lessonPath}`);
+    return { status: response.status, html: await response.text() };
+  };
+  /**
+   * 内容を書き込み、開発サーバーの出力に、検証の誤りと loader の処理の終了（Reloaded data from）が新たに表示されるのを待つ。
+   * 誤りは標準エラー出力、処理の終了は標準出力に出るため、届く順序が定まらない。両方を待ち、次の手順の前に loader の処理を終える
+   */
+  const writeInvalid = async (content: string) => {
+    const errors = count(server.log(), 'Content validation failed');
+    const reloads = count(server.log(), 'Reloaded data from');
+    writeFileSync(mdxPath, content);
+    await expect
+      .poll(() => count(server.log(), 'Content validation failed'), { timeout: 60_000, message: server.log() })
+      .toBeGreaterThan(errors);
+    await expect
+      .poll(() => count(server.log(), 'Reloaded data from'), { timeout: 60_000, message: server.log() })
+      .toBeGreaterThan(reloads);
+  };
+
+  try {
+    // T1 本文の式
+    await writeInvalid(variant('OSLAF_WORDING_1', withExpression('OSLAF_FLAG_1')));
+    let result = await page();
+    expect(result.status).toBe(200);
+    expect(result.html).toContain(originalWording);
+    expect(result.html).not.toContain('OSLAF_WORDING_1');
+    expect(result.html).not.toContain('OSLAF_FLAG_1');
+    expect(server.log()).not.toContain('OSLAF_FLAG_1');
+
+    // T2 export
+    await writeInvalid(
+      variant('OSLAF_WORDING_2', (source) =>
+        source.replace('<Explain title="単位円">', "export const x = (() => { console.log('OSLAF_FLAG_2') })()\n\n<Explain title=\"単位円\">"),
+      ),
+    );
+    result = await page();
+    expect(result.status).toBe(200);
+    expect(result.html).toContain(originalWording);
+    expect(result.html).not.toContain('OSLAF_WORDING_2');
+    expect(server.log()).not.toContain('OSLAF_FLAG_2');
+
+    // T3 frontmatter
+    await writeInvalid(variant('OSLAF_WORDING_3', (source) => source.replace('title: 単位円と三角比\n', '')));
+    result = await page();
+    expect(result.status).toBe(200);
+    expect(result.html).toContain(originalWording);
+    expect(result.html).not.toContain('OSLAF_WORDING_3');
+
+    // T4 MDXの構文
+    await writeInvalid(variant('OSLAF_WORDING_4', (source) => source.replace('<Explain title="単位円">', '<Explain title="単位円"')));
+    result = await page();
+    expect(result.status).toBe(200);
+    expect(result.html).toContain(originalWording);
+    expect(result.html).not.toContain('OSLAF_WORDING_4');
+
+    // T5 正しい内容への変更。loader がストアに反映するまで待つ
+    const reloadsBefore = count(server.log(), 'Reloaded data from');
+    writeFileSync(mdxPath, variant('OSLAF_WORDING_5'));
+    await expect
+      .poll(async () => (await page()).html.includes('OSLAF_WORDING_5'), { timeout: 60_000, message: server.log() })
+      .toBe(true);
+    await expect
+      .poll(() => count(server.log(), 'Reloaded data from'), { timeout: 60_000, message: server.log() })
+      .toBeGreaterThan(reloadsBefore);
+
+    // T6 再び誤りのある内容。T5の内容が描画される
+    await writeInvalid(variant('OSLAF_WORDING_6', withExpression('OSLAF_FLAG_6')));
+    result = await page();
+    expect(result.status).toBe(200);
+    expect(result.html).toContain('OSLAF_WORDING_5');
+    expect(result.html).not.toContain(originalWording);
+    expect(result.html).not.toContain('OSLAF_WORDING_6');
+    expect(result.html).not.toContain('OSLAF_FLAG_6');
+    expect(server.log()).not.toContain('OSLAF_FLAG_6');
+  } finally {
+    await server.stop();
   }
 });
