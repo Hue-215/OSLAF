@@ -11,7 +11,7 @@ import rehypeMermaid from 'rehype-mermaid';
 import remarkMath from 'remark-math';
 import { resolveCurriculum } from './internal/curriculum.ts';
 import remarkFigures from './internal/figures/remark-figures.ts';
-import { hasLessonSourceIssues, lessonKey, validLessonBodies } from './internal/lesson-source.ts';
+import { hasLessonSourceIssues, lessonKey, validBody } from './internal/lesson-source.ts';
 
 export interface OslafOptions {
   /** 指定すると科目単体のプロジェクトとなり、プロジェクトのルートをこの科目IDの科目として読む */
@@ -73,14 +73,17 @@ export default function oslaf(options: OslafOptions = {}): AstroIntegration {
                 load(id: string) {
                   const path = id.split('?')[0];
                   if (!path.endsWith('.mdx')) return undefined;
-                  const key = lessonKey(path);
-                  if (!lessonFiles.has(key)) return undefined;
+                  if (!lessonFiles.has(lessonKey(path))) return undefined;
                   const source = readFileSync(path, 'utf8');
+                  // 検証した内容をそのままコンパイルさせる（読み直すと、検証の後の変更が評価され得る）
                   if (!hasLessonSourceIssues(source)) return source;
-                  const body = validLessonBodies().get(key);
+                  // 本文は frontmatter を含まないため、モジュールの frontmatter は空になる。ページはストアのデータを使うため影響しない
+                  const body = validBody(path);
                   if (body !== undefined) return body;
+                  // 直前の正しい内容がない場合（起動中に削除し、誤りのある内容で作り直した場合など）は、評価せずに誤りとする
+                  const file = relative(lessonKey(root), lessonKey(path)).split('\\').join('/');
                   throw new Error(
-                    `${relative(root, path).split('\\').join('/')}: Cannot render the lesson because it has content validation errors and no earlier valid content`,
+                    `${file}: Cannot render the lesson because it has content validation errors and no earlier valid content. Fix the errors shown in the terminal`,
                   );
                 },
               },

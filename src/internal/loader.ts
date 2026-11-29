@@ -10,7 +10,7 @@ import { glob } from 'astro/loaders';
 import curriculum from 'virtual:oslaf/curriculum';
 import { OslafValidationError, type Issue } from './curriculum.ts';
 import { analyzeLessonBody } from './lesson-body.ts';
-import { frontmatterIssues, isSyntaxError, lessonKey, validLessonBodies } from './lesson-source.ts';
+import { clearValidBodies, frontmatterIssues, isSyntaxError, recordValidBody } from './lesson-source.ts';
 
 /**
  * 本文の解析と検証の処理のハッシュ。glob は内容の変わらないMDXを読み直さないため、
@@ -51,10 +51,9 @@ export function lessonLoader(): Loader {
       const root = fileURLToPath(context.config.root);
       const rel = (path: string) => relative(root, path).split(sep).join('/');
       const issues: Issue[] = [];
-      // ページの描画（index.ts の oslaf:lesson-source）が、誤りのあるレッスンの代わりに使う本文。ストアと同じ版に保つ
-      const validBodies = validLessonBodies();
-      const recordBody = (entry: { filePath?: string; body?: string } | undefined) => {
-        if (entry?.filePath && entry.body !== undefined) validBodies.set(lessonKey(join(root, entry.filePath)), entry.body);
+      // ページの描画（index.ts の oslaf:lesson-source）が、誤りのあるレッスンの代わりに使う本文を、ストアと同じ版で記録する
+      const recordBody = (filePath: string | undefined, body: string | undefined) => {
+        if (filePath) recordValidBody(join(root, filePath), body);
       };
       /** frontmatter に誤りのあるエントリ（ストアに保存しない） */
       const invalid = new Set<string>();
@@ -67,6 +66,7 @@ export function lessonLoader(): Loader {
 
       if (context.meta.get('analyzer') !== ANALYZER_HASH) {
         context.store.clear();
+        clearValidBodies();
         context.meta.set('analyzer', ANALYZER_HASH);
       }
 
@@ -107,14 +107,15 @@ export function lessonLoader(): Loader {
                   ...entry,
                   data: { ...entry.data, questionCount: analysis.questionCount, pageTypes: analysis.pageTypes },
                 });
-                recordBody(target.get(entry.id));
+                const saved = target.get(entry.id);
+                recordBody(saved?.filePath ?? entry.filePath, saved?.body);
                 return stored;
               };
             }
+            // ファイルの削除・IDの変更で消したエントリの本文を、記録からも消す
             if (property === 'delete') {
               return (key: string) => {
-                const filePath = target.get(key)?.filePath;
-                if (filePath) validBodies.delete(lessonKey(join(root, filePath)));
+                recordBody(target.get(key)?.filePath, undefined);
                 target.delete(key);
               };
             }
@@ -140,7 +141,10 @@ export function lessonLoader(): Loader {
           generateId: ({ entry }) => idByFile.get(entry) ?? entry,
         }).load({ ...context, store, parseData });
         // 内容が変わらず set を呼ばなかったエントリの本文も記録する
-        for (const key of store.keys()) recordBody(context.store.get(key));
+        for (const key of store.keys()) {
+          const entry = context.store.get(key);
+          recordBody(entry?.filePath, entry?.body);
+        }
       }
 
       loaded = true;

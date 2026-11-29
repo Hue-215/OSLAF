@@ -28,7 +28,7 @@ interface DevServer {
   stop(): Promise<void>;
 }
 
-/** examples/subject のコピーで開発サーバーを起動し、path のページが応答するまで待つ */
+/** examples/subject のコピーで開発サーバーを起動し、path のページがステータス200を返すまで待つ。起動に失敗した場合はサーバーを止める */
 async function startDevServer(path: string): Promise<DevServer> {
   const dir = mkdtempSync(join(tmpdir(), 'oslaf-watch-'));
   const skip = new Set(['node_modules', 'dist', '.astro', 'data']);
@@ -166,18 +166,22 @@ test('開発サーバーで、検証の誤りのあるレッスンには直前�
     expect(result.html).toContain(originalWording);
     expect(result.html).not.toContain('OSLAF_WORDING_4');
 
-    // T5 正しい内容への変更。loader がストアに反映するまで待つ
-    const reloadsBefore = count(server.log(), 'Reloaded data from');
-    writeFileSync(mdxPath, variant('OSLAF_WORDING_5'));
+    // T5 正しい内容への変更。T6で文言5の本文が記録にあるよう、loader がストアに反映するまで待つ。
+    // 本文はプラグインがディスクから読むため、ストアのデータから描画するタイトルの変更で反映を確認する
+    const t5 = (source: string) => source.replace('title: 単位円と三角比', 'title: OSLAF_TITLE_5');
+    writeFileSync(mdxPath, variant('OSLAF_WORDING_5', t5));
     await expect
-      .poll(async () => (await page()).html.includes('OSLAF_WORDING_5'), { timeout: 60_000, message: server.log() })
+      .poll(
+        async () => {
+          const { html } = await page();
+          return html.includes('OSLAF_WORDING_5') && html.includes('<title>OSLAF_TITLE_5');
+        },
+        { timeout: 60_000, message: server.log() },
+      )
       .toBe(true);
-    await expect
-      .poll(() => count(server.log(), 'Reloaded data from'), { timeout: 60_000, message: server.log() })
-      .toBeGreaterThan(reloadsBefore);
 
     // T6 再び誤りのある内容。T5の内容が描画される
-    await writeInvalid(variant('OSLAF_WORDING_6', withExpression('OSLAF_FLAG_6')));
+    await writeInvalid(variant('OSLAF_WORDING_6', (source) => withExpression('OSLAF_FLAG_6')(t5(source))));
     result = await page();
     expect(result.status).toBe(200);
     expect(result.html).toContain('OSLAF_WORDING_5');
@@ -185,6 +189,10 @@ test('開発サーバーで、検証の誤りのあるレッスンには直前�
     expect(result.html).not.toContain('OSLAF_WORDING_6');
     expect(result.html).not.toContain('OSLAF_FLAG_6');
     expect(server.log()).not.toContain('OSLAF_FLAG_6');
+
+    // 標準出力は応答より遅れて届く場合があるため、最後にすべてのフラグを確認し直す
+    await page();
+    for (const flag of ['OSLAF_FLAG_1', 'OSLAF_FLAG_2', 'OSLAF_FLAG_6']) expect(server.log()).not.toContain(flag);
   } finally {
     await server.stop();
   }
