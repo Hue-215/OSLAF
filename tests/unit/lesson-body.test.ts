@@ -474,17 +474,14 @@ describe('本文の式とHTMLの要素の属性', () => {
     expect(issuesOf(body)).toEqual([`${expressionIssue(owner)} (line ${line})`]);
   });
 
-  it('HTMLの要素の属性の値が式の場合は誤りになる', () => {
-    expect(issuesOf(lesson(explain('<span title={f()}>x</span>'), choice))).toEqual(['The title attribute of span must be a quoted string (line 2)']);
-  });
-
-  it('HTMLの要素の属性の誤りは、要素の開始行で誤りになる', () => {
-    // 要素は2行、属性は3行
-    expect(issuesOf(lesson(explain('<span\n  title={a}>x</span>'), choice))).toEqual(['The title attribute of span must be a quoted string (line 2)']);
-  });
-
-  it('HTMLの要素の {...props} の属性は誤りになる', () => {
-    expect(issuesOf(lesson(explain('<span {...x}>x</span>'), choice))).toEqual(['span does not accept the {...} attribute (line 2)']);
+  it.each([
+    ['属性の値が式', '<span title={f()}>x</span>', 'The title attribute of span must be a quoted string (line 2)'],
+    // 要素は2行、属性は3行。誤りは要素の開始行になる
+    ['複数行の要素の属性の値が式', '<span\n  title={a}>x</span>', 'The title attribute of span must be a quoted string (line 2)'],
+    ['{...props} の属性', '<span {...x}>x</span>', 'span does not accept the {...} attribute (line 2)'],
+    ['属性の式の中のコンポーネント（検証しない）', '<span title={<Foo />}>x</span>', 'The title attribute of span must be a quoted string (line 2)'],
+  ])('HTMLの要素の%sは、1件の誤りになる', (_name, body, issue) => {
+    expect(issuesOf(lesson(explain(body), choice))).toEqual([issue]);
   });
 
   it('HTMLの要素の属性の誤りは、属性ごとに1件になる', () => {
@@ -492,10 +489,6 @@ describe('本文の式とHTMLの要素の属性', () => {
       'The title attribute of span must be a quoted string (line 2)',
       'span does not accept the {...} attribute (line 2)',
     ]);
-  });
-
-  it('HTMLの要素の属性の式の中は検証しない', () => {
-    expect(issuesOf(lesson(explain('<span title={<Foo />}>x</span>'), choice))).toEqual(['The title attribute of span must be a quoted string (line 2)']);
   });
 
   it('属性に誤りのあるHTMLの要素も、中身を検証する', () => {
@@ -515,8 +508,27 @@ describe('本文の式とHTMLの要素の属性', () => {
     ['インラインの数式', '$x^{2}$'],
     ['ディスプレイ数式', '$$\n\\frac{a}{b}\n$$'],
     ['HTMLの要素の文字列と属性名のみの属性', '<span title="a" hidden>x</span>'],
+    ['表のセルの中のコメント', '| a |\n| - |\n| {/* c */} |'],
+    ['脚注の定義の中のコメント', '本文[^1]\n\n[^1]: {/* c */}'],
   ])('%s は誤りにならない', (_name, body) => {
     expect(issuesOf(lesson(explain(body), choice))).toEqual([]);
+  });
+
+  it.each([
+    ['表のセルの中の誤った図の参照', '| a |\n| - |\n| ![図](../a.tex) |', /\.\/figures\//],
+    ['脚注の定義の中の代替テキストのない図', '本文[^1]\n\n[^1]: ![](./figures/a.tex)', /alt text/],
+    ['表のセルの中の img 要素', '| a |\n| - |\n| <img src="./figures/a.png" alt="図" /> |', /^img elements are not allowed/],
+  ])('GFM の構文の中の%sは誤りになる（1件のみ）', (_name, body, reason) => {
+    expectOneIssue(lesson(explain(body), choice), reason);
+  });
+
+  it.each([
+    ['Explain', lesson(explain('本文\n\nexport const x = f()\n'), choice), 4],
+    ['Option', choiceOf([prompt, '  <Option correct>\nexport const y = f()\n\n  </Option>', '  <Option>B</Option>', explanation]), 4],
+    ['Left', matchOf([pair, '  <Pair>\n    <Left>\nimport x from "y"\n\n    </Left>\n    <Right>b</Right>\n  </Pair>']), 6],
+    ['Explain の中の div', lesson(explain('<div>\nexport const z = f()\n\n</div>'), choice), 3],
+  ])('%s の中の import・export は誤りになる', (_name, body, line) => {
+    expect(issuesOf(body)).toEqual([`import and export are not allowed (components are provided by the framework) (line ${line})`]);
   });
 
   it('置けない場所の要素の中の式は、検証しない', () => {

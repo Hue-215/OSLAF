@@ -37,7 +37,10 @@ export default function oslaf(options: OslafOptions = {}): AstroIntegration {
           integrations: [mdx(), react()],
           markdown: {
             // Astro 7.4 の標準の処理系（satteri）は remark・rehype のプラグインを実行しないため、unified を設定する
+            // GFM を明示して固定する。本文の検証（internal/lesson-body.ts）は GFM を使って解析するため、
+            // 利用者の設定でページの構文木が変わると、ページでは式になる箇所を検証で見逃す
             processor: unified({
+              gfm: true,
               remarkPlugins: [remarkMath, [remarkFigures, { cacheDir }]],
               rehypePlugins: [rehypeKatex, [rehypeMermaid, { strategy: 'img-svg', dark: true }]],
             }),
