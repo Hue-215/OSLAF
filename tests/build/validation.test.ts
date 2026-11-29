@@ -274,6 +274,7 @@ const failures: FailureCase[] = [
     ['項目が1つ', choice.replace('  <Option>B</Option>\n', ''), /at least 2 Option elements \(found 1\)/],
     ['単一選択で correct が2つ', choice.replace('<Option>B</Option>', '<Option correct>B</Option>'), /single-answer Choice must have exactly one correct Option \(found 2\)/],
     ['Explain の title がない', `${explain.replace(' title="説明"', '')}\n\n${choice}`, /Explain requires the title attribute/],
+    ['本文の式の中の img 要素', `${explain.replace('本文です。', '{<img src="../x.png" />}')}\n\n${choice}`, /Expressions other than comments are not allowed in Explain/],
   ].map(([name, body, reason]) => ({
     name: `本文：${name as string}`,
     files: curriculumWith({ 'a/u1/l1.mdx': mdx(body as string) }),
@@ -514,6 +515,29 @@ describe('段階と図の変換の失敗', () => {
     expect(output).toContain('a/u1/l1.mdx');
     expect(output).toContain('a/u1/figures/broken.tex');
     expect(output).toMatch(/Undefined control sequence/);
+  });
+});
+
+describe('本文の式', () => {
+  // 評価されると、ビルドの出力に oslaf-evaluated が現れる
+  const throwing = "(() => { throw new Error('oslaf-evaluated') })()";
+
+  // 1〜3行が frontmatter、4行が空行、5行から Explain、6行から本文
+  it.each([
+    ['本文の式', `{${throwing}}`, 'Expressions other than comments are not allowed in Explain (line 6)'],
+    // 表の区切り（|）がインラインコードの区切りにまたがる。GFM を使わない構文木では、式がインラインコードの中になる。8行が式を含む行
+    ['表のセルの中の式', `| a | b |\n| - | - |\n| \`x | {${throwing}} \` |`, 'Expressions other than comments are not allowed in Explain (line 8)'],
+    ['HTMLの要素の属性の式', `<span title={${throwing}}>x</span>`, 'The title attribute of span must be a quoted string (line 6)'],
+    // 7行は空行（export の範囲を閉じる）
+    ['Explain の中の export', `export const x = ${throwing}\n`, 'import and export are not allowed (components are provided by the framework) (line 6)'],
+  ])('%s を評価せずに、検証の誤りでビルドが失敗する', async (_name, body, issue) => {
+    const dir = createProject('expression', curriculumWith({ 'a/u1/l1.mdx': mdx(`${explain.replace('本文です。', body)}\n\n${choice}`) }));
+
+    const { code, output } = await build(dir);
+
+    expect(code, output).not.toBe(0);
+    expect(issueLines(output, 'a/u1/l1.mdx'), output).toEqual([`a/u1/l1.mdx: ${issue}`]);
+    expect(output).not.toContain('oslaf-evaluated');
   });
 });
 
