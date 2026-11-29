@@ -110,7 +110,7 @@ test('開発サーバーで、検証の誤りのあるレッスンには直前�
   /** 評価されると、標準出力とページに flag を出力する式を、Explain の末尾（`</Explain>` の直前）に加える */
   const withExpression = (flag: string) => (source: string) =>
     source.replace('</Explain>', `\n{(() => { console.log('${flag}'); return '${flag}' })()}\n</Explain>`);
-  const page = async () => {
+  const fetchLesson = async () => {
     const response = await fetch(`${server.origin}${lessonPath}`);
     return { status: response.status, html: await response.text() };
   };
@@ -133,7 +133,7 @@ test('開発サーバーで、検証の誤りのあるレッスンには直前�
   try {
     // T1 本文の式
     await writeInvalid(variant('OSLAF_WORDING_1', withExpression('OSLAF_FLAG_1')));
-    let result = await page();
+    let result = await fetchLesson();
     expect(result.status).toBe(200);
     expect(result.html).toContain(originalWording);
     expect(result.html).not.toContain('OSLAF_WORDING_1');
@@ -146,7 +146,7 @@ test('開発サーバーで、検証の誤りのあるレッスンには直前�
         source.replace('<Explain title="単位円">', "export const x = (() => { console.log('OSLAF_FLAG_2') })()\n\n<Explain title=\"単位円\">"),
       ),
     );
-    result = await page();
+    result = await fetchLesson();
     expect(result.status).toBe(200);
     expect(result.html).toContain(originalWording);
     expect(result.html).not.toContain('OSLAF_WORDING_2');
@@ -154,14 +154,14 @@ test('開発サーバーで、検証の誤りのあるレッスンには直前�
 
     // T3 frontmatter
     await writeInvalid(variant('OSLAF_WORDING_3', (source) => source.replace('title: 単位円と三角比\n', '')));
-    result = await page();
+    result = await fetchLesson();
     expect(result.status).toBe(200);
     expect(result.html).toContain(originalWording);
     expect(result.html).not.toContain('OSLAF_WORDING_3');
 
     // T4 MDXの構文
     await writeInvalid(variant('OSLAF_WORDING_4', (source) => source.replace('<Explain title="単位円">', '<Explain title="単位円"')));
-    result = await page();
+    result = await fetchLesson();
     expect(result.status).toBe(200);
     expect(result.html).toContain(originalWording);
     expect(result.html).not.toContain('OSLAF_WORDING_4');
@@ -173,7 +173,7 @@ test('開発サーバーで、検証の誤りのあるレッスンには直前�
     await expect
       .poll(
         async () => {
-          const { html } = await page();
+          const { html } = await fetchLesson();
           return html.includes('OSLAF_WORDING_5') && html.includes('<title>OSLAF_TITLE_5');
         },
         { timeout: 60_000, message: server.log() },
@@ -181,8 +181,9 @@ test('開発サーバーで、検証の誤りのあるレッスンには直前�
       .toBe(true);
 
     // T6 再び誤りのある内容。T5の内容が描画される
-    await writeInvalid(variant('OSLAF_WORDING_6', (source) => withExpression('OSLAF_FLAG_6')(t5(source))));
-    result = await page();
+    const t6 = (source: string) => withExpression('OSLAF_FLAG_6')(t5(source));
+    await writeInvalid(variant('OSLAF_WORDING_6', t6));
+    result = await fetchLesson();
     expect(result.status).toBe(200);
     expect(result.html).toContain('OSLAF_WORDING_5');
     expect(result.html).not.toContain(originalWording);
@@ -191,7 +192,7 @@ test('開発サーバーで、検証の誤りのあるレッスンには直前�
     expect(server.log()).not.toContain('OSLAF_FLAG_6');
 
     // 標準出力は応答より遅れて届く場合があるため、最後にすべてのフラグを確認し直す
-    await page();
+    await fetchLesson();
     for (const flag of ['OSLAF_FLAG_1', 'OSLAF_FLAG_2', 'OSLAF_FLAG_6']) expect(server.log()).not.toContain(flag);
   } finally {
     await server.stop();

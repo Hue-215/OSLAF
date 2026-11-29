@@ -107,6 +107,7 @@ export function lessonLoader(): Loader {
                   ...entry,
                   data: { ...entry.data, questionCount: analysis.questionCount, pageTypes: analysis.pageTypes },
                 });
+                // ストアが保存した版と一致させるため、保存後の値を読む
                 const saved = target.get(entry.id);
                 recordBody(saved?.filePath ?? entry.filePath, saved?.body);
                 return stored;
@@ -142,7 +143,7 @@ export function lessonLoader(): Loader {
         }).load({ ...context, store, parseData });
         // 内容が変わらず set を呼ばなかったエントリの本文も記録する
         for (const key of store.keys()) {
-          const entry = context.store.get(key);
+          const entry = store.get(key);
           recordBody(entry?.filePath, entry?.body);
         }
       }

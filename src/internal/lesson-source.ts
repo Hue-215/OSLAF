@@ -47,8 +47,8 @@ export function hasLessonSourceIssues(source: string): boolean {
     // 例外の種類を問わず誤りとみなす
     return true;
   }
-  // loader は frontmatterIssues の後に、コレクションのスキーマでも検証する
-  if (frontmatterIssues(frontmatter).length > 0 || !collectionSchema.safeParse(frontmatter).success) return true;
+  // コレクションのスキーマは frontmatterSchema を含むため、loader の2段階の検証（frontmatterIssues と parseData）と同じ結果になる
+  if (!collectionSchema.safeParse(frontmatter).success) return true;
   try {
     // 誤りの有無だけを使うため、行番号は求めない
     return analyzeLessonBody(content.trim(), { lineOffset: null }).issues.length > 0;
@@ -81,15 +81,16 @@ function realPath(path: string): string {
   }
 }
 
+const VALID_BODIES_KEY = Symbol.for('oslaf.validLessonBodies');
+
 /**
  * レッスンのMDXのパス（lessonKey）から、ストアにある直前の正しい本文（frontmatter を除いたもの）への対応表。
  * loader と integration はモジュールの実体が異なるため、同じプロセスの globalThis で共有する。
  * loader だけが書き込み、ストアと同じ版に保つ
  */
 function validBodies(): Map<string, string> {
-  const key = Symbol.for('oslaf.validLessonBodies');
   const holder = globalThis as unknown as Record<symbol, Map<string, string> | undefined>;
-  return (holder[key] ??= new Map());
+  return (holder[VALID_BODIES_KEY] ??= new Map());
 }
 
 /** path のレッスンの直前の正しい本文を記録する。body がなければ、記録を消す（ストアと異なる版を残さない） */
