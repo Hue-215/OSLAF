@@ -274,6 +274,7 @@ const failures: FailureCase[] = [
     ['項目が1つ', choice.replace('  <Option>B</Option>\n', ''), /at least 2 Option elements \(found 1\)/],
     ['単一選択で correct が2つ', choice.replace('<Option>B</Option>', '<Option correct>B</Option>'), /single-answer Choice must have exactly one correct Option \(found 2\)/],
     ['Explain の title がない', `${explain.replace(' title="説明"', '')}\n\n${choice}`, /Explain requires the title attribute/],
+    ['本文の式の中の img 要素', `${explain.replace('本文です。', '{<img src="../x.png" />}')}\n\n${choice}`, /Expressions other than comments are not allowed in Explain/],
   ].map(([name, body, reason]) => ({
     name: `本文：${name as string}`,
     files: curriculumWith({ 'a/u1/l1.mdx': mdx(body as string) }),
@@ -514,6 +515,33 @@ describe('段階と図の変換の失敗', () => {
     expect(output).toContain('a/u1/l1.mdx');
     expect(output).toContain('a/u1/figures/broken.tex');
     expect(output).toMatch(/Undefined control sequence/);
+  });
+});
+
+describe('本文の式', () => {
+  it('本文の式を評価せずに、検証の誤りでビルドが失敗する', async () => {
+    const throwing = "{(() => { throw new Error('oslaf-evaluated') })()}";
+    const dir = createProject('expression', curriculumWith({ 'a/u1/l1.mdx': mdx(`${explain.replace('本文です。', throwing)}\n\n${choice}`) }));
+
+    const { code, output } = await build(dir);
+
+    expect(code, output).not.toBe(0);
+    // 1〜3行が frontmatter、4行が空行、5行から説明、6行が式
+    expect(issueLines(output, 'a/u1/l1.mdx'), output).toEqual(['a/u1/l1.mdx: Expressions other than comments are not allowed in Explain (line 6)']);
+    expect(output).not.toContain('oslaf-evaluated');
+  });
+
+  it('表のセルの中の式も、評価せずに検証の誤りでビルドが失敗する', async () => {
+    // 表の区切り（|）がインラインコードの区切りにまたがる。GFM を使わない構文木では、式がインラインコードの中になる
+    const table = "| a | b |\n| - | - |\n| `x | {(() => { throw new Error('oslaf-evaluated') })()} ` |";
+    const dir = createProject('expression-table', curriculumWith({ 'a/u1/l1.mdx': mdx(`${explain.replace('本文です。', table)}\n\n${choice}`) }));
+
+    const { code, output } = await build(dir);
+
+    expect(code, output).not.toBe(0);
+    // 1〜3行が frontmatter、4行が空行、5行から説明、8行が式を含む行
+    expect(issueLines(output, 'a/u1/l1.mdx'), output).toEqual(['a/u1/l1.mdx: Expressions other than comments are not allowed in Explain (line 8)']);
+    expect(output).not.toContain('oslaf-evaluated');
   });
 });
 

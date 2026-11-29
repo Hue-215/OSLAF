@@ -1,6 +1,7 @@
 // レッスンの本文の解析と検証（docs/content-schema.md#問題数、#図、#コンポーネントの書き方、#ビルド時の検証）。
 // loader が本文を構文木にし、問題数とページの種類を数え、本文と図の参照を検証する
 import type { Nodes, Paragraph, PhrasingContent, Root, RootContent } from 'mdast';
+import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import remarkMdx from 'remark-mdx';
 import remarkParse from 'remark-parse';
@@ -111,8 +112,9 @@ export interface AnalyzeOptions {
   lineOffset?: number | null;
 }
 
-// 数式の中の { } を MDX の式として解釈しないよう、MDXのページと同じく remark-math を使う
-const parser = unified().use(remarkParse).use(remarkMath).use(remarkMdx);
+// MDXのページと同じ構文の拡張（Astro の MDX が既定で有効にする GFM と、remark-math）を使い、同じ構文木にする。
+// 構文木が異なると、ページでは式や要素になる箇所（表のセル・脚注の中など）を検証できないため
+const parser = unified().use(remarkParse).use(remarkMdx).use(remarkGfm).use(remarkMath);
 
 /** 外部の画像の参照か（http:・https:・data: のスキームを持つ）。それ以外はローカルの参照とする */
 const isExternal = (url: string) => /^(https?|data):/i.test(url);
@@ -135,9 +137,9 @@ const isNamed = (element: JsxElement): element is NamedElement => element.name !
 /** 名前が英大文字で始まる要素、メンバー式（a.b）の要素、フラグメント（<>）をコンポーネントとし、それ以外をHTMLの要素とする */
 const isComponent = (element: JsxElement) => element.name === null || /^[A-Z]/.test(element.name) || element.name.includes('.');
 const elementLabel = (element: JsxElement) => element.name ?? 'A fragment';
-/** 式がコメントのみか（式の構文木の本文が空） */
-const isComment = (node: Nodes) =>
-  (node.type === 'mdxFlowExpression' || node.type === 'mdxTextExpression') && node.data?.estree?.body.length === 0;
+const isExpression = (node: Nodes) => node.type === 'mdxFlowExpression' || node.type === 'mdxTextExpression';
+/** 式がコメントのみか（式の構文木の本文が空。中身が空の式 {} を含む） */
+const isComment = (node: Nodes) => isExpression(node) && node.data?.estree?.body.length === 0;
 const isBlank = (node: Nodes) => node.type === 'text' && node.value.trim() === '';
 
 interface Page {
@@ -214,9 +216,30 @@ class BodyValidator {
     return { booleans, indices, invalid };
   }
 
-  /** 本文（コンポーネントを置けない場所）の中のコンポーネントと画像の書き方を検証する。img 以外のHTMLの要素の中も探す */
+  /**
+   * HTMLの要素の属性が、式を含まない形（引用符の文字列・属性名のみ）か検証する。
+   * 式はビルド時に評価されるため、属性の値の式と {...props} を書けないものとする（属性名は検証しない）
+   */
+  checkHtmlAttributes(element: NamedElement) {
+    for (const attribute of element.attributes) {
+      if (attribute.type === 'mdxJsxExpressionAttribute') {
+        this.add(`${element.name} does not accept the {...} attribute`, element);
+      } else if (typeof attribute.value === 'object' && attribute.value !== null) {
+        this.add(`The ${attribute.name} attribute of ${element.name} must be ${TYPE_NAMES.string}`, element);
+      }
+    }
+  }
+
+  /**
+   * 本文（コンポーネントを置けない場所）の中のコンポーネント、画像、式の書き方を検証する。img 以外のHTMLの要素の中も探す。
+   * 本文の式はコメントのみとする。式はビルド時に評価され、中身（JSX 以外の式を含む）を検証できないため
+   */
   checkBody(nodes: readonly Nodes[], owner: string) {
     for (const node of nodes) {
+      if (isExpression(node)) {
+        if (!isComment(node)) this.add(`Expressions other than comments are not allowed in ${owner}`, node);
+        continue;
+      }
       if (node.type === 'image') {
         for (const message of imageRefIssues(node.url, node.alt)) this.add(message, node);
         continue;
@@ -236,6 +259,8 @@ class BodyValidator {
         this.notAllowed(node, `in ${owner}`);
         continue;
       }
+      // 属性に誤りがあっても、中身は検証する（属性と中身の誤りは連鎖しないため）
+      if (isJsxElement(node) && isNamed(node)) this.checkHtmlAttributes(node);
       if ('children' in node) this.checkBody(node.children as Nodes[], owner);
     }
   }

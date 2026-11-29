@@ -129,7 +129,7 @@ describe('正しい本文', () => {
     ['並び替え', orderOf(' initial={[1, 0]}')],
     ['自己終了の Explain', lesson('<Explain title="説明" />', choice)],
     ['最上位と子要素の間のコメント', lesson('{/* 最初 */}', explain(), '{/* 間 */}', choiceOf([prompt, '  {/* 子要素の間 */}', ...options, explanation]))],
-    ['本文の中のHTMLの要素と式', lesson(explain('改行<br />と$x$<sup>2</sup>、{1 + 1}'), choiceOf([prompt, '  <Option correct>A<sup>2</sup></Option>', '  <Option>B</Option>', explanation]))],
+    ['本文の中のHTMLの要素', lesson(explain('改行<br />と$x$<sup>2</sup>'), choiceOf([prompt, '  <Option correct>A<sup>2</sup></Option>', '  <Option>B</Option>', explanation]))],
     ['本文の中のブロックのHTMLの要素', lesson(explain('<div>\n本文\n</div>'), choice)],
   ])('%s では誤りがない', (_name, body) => {
     expect(issuesOf(body)).toEqual([]);
@@ -427,6 +427,111 @@ describe('参照形式の画像と img 要素', () => {
     const body = lesson(`<Foo>\n${img}\n\n![図][f]\n\n[f]: ./figures/a.tex\n</Foo>`, choice);
 
     expect(issuesOf(body)).toEqual(['Foo is not allowed at the top level (line 1)']);
+  });
+});
+
+describe('本文の式とHTMLの要素の属性', () => {
+  const expressionIssue = (owner: string) => `Expressions other than comments are not allowed in ${owner}`;
+
+  it('本文のコメント以外の式は、行番号を付けて誤りになる', () => {
+    // Explain の開始タグは1行、式は2行
+    expect(issuesOf(lesson(explain('本文{1 + 1}'), choice))).toEqual([`${expressionIssue('Explain')} (line 2)`]);
+  });
+
+  it('複数行の式は、式の開始行で誤りになる', () => {
+    expect(issuesOf(lesson(explain('{\n  f()\n}'), choice))).toEqual([`${expressionIssue('Explain')} (line 2)`]);
+  });
+
+  it('式ごとに1件の誤りになる', () => {
+    expect(issuesOf(lesson(explain('{1}と{2}'), choice))).toEqual([`${expressionIssue('Explain')} (line 2)`, `${expressionIssue('Explain')} (line 2)`]);
+  });
+
+  it.each([
+    ['img 要素（./figures/ の外を参照する）', '{<img src="../x.png" />}'],
+    ['表にないコンポーネント', '{<Foo />}'],
+  ])('式の中の %s は検証しない（式の誤りの1件のみ）', (_name, expression) => {
+    expect(issuesOf(lesson(explain(expression), choice))).toEqual([`${expressionIssue('Explain')} (line 2)`]);
+  });
+
+  it.each([
+    ['強調', '**{1}**'],
+    ['リンクの文字列', '[{1}](https://example.com)'],
+    ['リスト', '- {1}'],
+    ['見出し', '## {1}'],
+    // GFM の構文。MDXのページは GFM を有効にするため、検証でも同じ構文木にする
+    ['表のセル（インラインコードの区切りにまたがる）', '| a | b |\n| - | - |\n| `x | {f()} ` |'],
+    ['脚注の定義', '本文[^1]\n\n[^1]: {f()}'],
+  ])('Markdownの構造（%s）の中の式も誤りになる', (_name, body) => {
+    expectOneIssue(lesson(explain(body), choice), /^Expressions other than comments are not allowed in Explain/);
+  });
+
+  it.each([
+    ['Prompt', choiceOf(['  <Prompt>{1}</Prompt>', ...options, explanation]), 2],
+    ['Option', choiceOf([prompt, '  <Option correct>{1}</Option>', '  <Option>B</Option>', explanation]), 3],
+    ['Left', matchOf([pair, '  <Pair><Left>{1}</Left><Right>b</Right></Pair>']), 4],
+    ['Explain', lesson(explain('<div>\n{1}\n</div>'), choice), 3],
+  ])('%s の本文の式は、その名前を示して誤りになる', (owner, body, line) => {
+    expect(issuesOf(body)).toEqual([`${expressionIssue(owner)} (line ${line})`]);
+  });
+
+  it('HTMLの要素の属性の値が式の場合は誤りになる', () => {
+    expect(issuesOf(lesson(explain('<span title={f()}>x</span>'), choice))).toEqual(['The title attribute of span must be a quoted string (line 2)']);
+  });
+
+  it('HTMLの要素の属性の誤りは、要素の開始行で誤りになる', () => {
+    // 要素は2行、属性は3行
+    expect(issuesOf(lesson(explain('<span\n  title={a}>x</span>'), choice))).toEqual(['The title attribute of span must be a quoted string (line 2)']);
+  });
+
+  it('HTMLの要素の {...props} の属性は誤りになる', () => {
+    expect(issuesOf(lesson(explain('<span {...x}>x</span>'), choice))).toEqual(['span does not accept the {...} attribute (line 2)']);
+  });
+
+  it('HTMLの要素の属性の誤りは、属性ごとに1件になる', () => {
+    expect(issuesOf(lesson(explain('<span title={a} {...b}>x</span>'), choice))).toEqual([
+      'The title attribute of span must be a quoted string (line 2)',
+      'span does not accept the {...} attribute (line 2)',
+    ]);
+  });
+
+  it('HTMLの要素の属性の式の中は検証しない', () => {
+    expect(issuesOf(lesson(explain('<span title={<Foo />}>x</span>'), choice))).toEqual(['The title attribute of span must be a quoted string (line 2)']);
+  });
+
+  it('属性に誤りのあるHTMLの要素も、中身を検証する', () => {
+    // 誤りは、要素の属性、中身の順に並ぶ
+    expect(issuesOf(lesson(explain('<span title={a}>{1}</span>'), choice))).toEqual([
+      'The title attribute of span must be a quoted string (line 2)',
+      `${expressionIssue('Explain')} (line 2)`,
+    ]);
+  });
+
+  it.each([
+    ['コメント', '本文{/* コメント */}本文'],
+    ['空の式', '本文{}本文'],
+    ['エスケープした波括弧', '\\{1\\}'],
+    ['インラインコード', '`{x}`'],
+    ['フェンスのコードブロック', '```\n{x}\n```'],
+    ['インラインの数式', '$x^{2}$'],
+    ['ディスプレイ数式', '$$\n\\frac{a}{b}\n$$'],
+    ['HTMLの要素の文字列と属性名のみの属性', '<span title="a" hidden>x</span>'],
+  ])('%s は誤りにならない', (_name, body) => {
+    expect(issuesOf(lesson(explain(body), choice))).toEqual([]);
+  });
+
+  it('置けない場所の要素の中の式は、検証しない', () => {
+    expect(issuesOf(lesson(explain('<Foo>{1}</Foo>'), choice))).toEqual(['Foo is not allowed in Explain (line 2)']);
+  });
+
+  it.each([
+    ['最上位', lesson('<div title={a}>\n本文\n</div>', choice), 'div is not allowed at the top level (line 1)'],
+    ['問題の子要素の間', choiceOf([prompt, '  <span {...x}>x</span>', ...options, explanation]), 'span is not allowed in Choice (line 3)'],
+  ])('%s のHTMLの要素の属性の式は、置けない場所の要素の誤りのみになる', (_name, body, issue) => {
+    expect(issuesOf(body)).toEqual([issue]);
+  });
+
+  it('img 要素の属性の式は、img 要素の誤りのみになる', () => {
+    expect(issuesOf(lesson(explain('<img src={x} alt="図" />'), choice))).toEqual(['img elements are not allowed; write the image as ![alt](url) (line 2)']);
   });
 });
 
