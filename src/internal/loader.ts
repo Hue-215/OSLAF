@@ -7,31 +7,18 @@ import { join, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Loader, LoaderContext } from 'astro/loaders';
 import { glob } from 'astro/loaders';
-import { z } from 'astro/zod';
 import curriculum from 'virtual:oslaf/curriculum';
 import { OslafValidationError, type Issue } from './curriculum.ts';
 import { analyzeLessonBody } from './lesson-body.ts';
-
-export const frontmatterSchema = z.object({ title: z.string() });
+import { clearValidBodies, frontmatterIssues, isSyntaxError, recordValidBody } from './lesson-source.ts';
 
 /**
  * 本文の解析と検証の処理のハッシュ。glob は内容の変わらないMDXを読み直さないため、
  * フレームワークの更新で解析や検証が変わったときは、ストアを消して全レッスンを読み直す
  */
 const ANALYZER_HASH = createHash('sha256')
-  .update(['./lesson-body.ts', './loader.ts'].map((path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8')).join('\0'))
+  .update(['./lesson-body.ts', './lesson-source.ts', './loader.ts'].map((path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8')).join('\0'))
   .digest('hex');
-
-/** zod の誤りを、frontmatter の項目ごとの理由にする */
-function frontmatterIssues(data: Record<string, unknown>): string[] {
-  const result = frontmatterSchema.safeParse(data);
-  if (result.success) return [];
-  return result.error.issues.map((issue) => {
-    const key = issue.path.join('.');
-    if (key === '') return `Invalid frontmatter (${issue.message})`;
-    return data[key] === undefined ? `frontmatter is missing ${key}` : `frontmatter ${key} has the wrong type (${issue.message})`;
-  });
-}
 
 type StoreEntry = Parameters<LoaderContext['store']['set']>[0];
 
@@ -57,10 +44,6 @@ function bodyLineOffset(path: string, body: string, warn: (message: string) => v
   return source.slice(0, start).split('\n').length - 1;
 }
 
-/** MDXの構文の誤り（remark-mdx・micromark が投げる VFileMessage）か */
-const isSyntaxError = (error: unknown): error is Error & { reason: string; line?: number } =>
-  error instanceof Error && typeof (error as { reason?: unknown }).reason === 'string' && 'ruleId' in error;
-
 export function lessonLoader(): Loader {
   return {
     name: 'oslaf-lessons',
@@ -68,6 +51,10 @@ export function lessonLoader(): Loader {
       const root = fileURLToPath(context.config.root);
       const rel = (path: string) => relative(root, path).split(sep).join('/');
       const issues: Issue[] = [];
+      // ページの描画（index.ts の oslaf:lesson-source）が、誤りのあるレッスンの代わりに使う本文を、ストアと同じ版で記録する
+      const recordBody = (filePath: string | undefined, body: string | undefined) => {
+        if (filePath) recordValidBody(join(root, filePath), body);
+      };
       /** frontmatter に誤りのあるエントリ（ストアに保存しない） */
       const invalid = new Set<string>();
       // 最初の読み込みの後（開発サーバーでのファイルの変更）に見つかった誤りは、その都度表示する
@@ -79,6 +66,7 @@ export function lessonLoader(): Loader {
 
       if (context.meta.get('analyzer') !== ANALYZER_HASH) {
         context.store.clear();
+        clearValidBodies();
         context.meta.set('analyzer', ANALYZER_HASH);
       }
 
@@ -115,10 +103,21 @@ export function lessonLoader(): Loader {
                 for (const message of analysis.issues) report({ file, message });
                 // 誤りのあるエントリは保存しない（開発サーバーでは、直前の正しい内容が残る）
                 if (invalid.delete(entry.id) || analysis.issues.length > 0) return false;
-                return target.set({
+                const stored = target.set({
                   ...entry,
                   data: { ...entry.data, questionCount: analysis.questionCount, pageTypes: analysis.pageTypes },
                 });
+                // ストアが保存した版と一致させるため、保存後の値を読む
+                const saved = target.get(entry.id);
+                recordBody(saved?.filePath ?? entry.filePath, saved?.body);
+                return stored;
+              };
+            }
+            // ファイルの削除・IDの変更で消したエントリの本文を、記録からも消す
+            if (property === 'delete') {
+              return (key: string) => {
+                recordBody(target.get(key)?.filePath, undefined);
+                target.delete(key);
               };
             }
             const value = Reflect.get(target, property, receiver);
@@ -142,6 +141,11 @@ export function lessonLoader(): Loader {
           pattern: [...idByFile.keys()],
           generateId: ({ entry }) => idByFile.get(entry) ?? entry,
         }).load({ ...context, store, parseData });
+        // 内容が変わらず set を呼ばなかったエントリの本文も記録する
+        for (const key of store.keys()) {
+          const entry = store.get(key);
+          recordBody(entry?.filePath, entry?.body);
+        }
       }
 
       loaded = true;

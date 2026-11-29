@@ -1,5 +1,6 @@
 // フレームワークの integration（docs/distribution.md#カリキュラムのプロジェクト）
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import mdx from '@astrojs/mdx';
 import react from '@astrojs/react';
@@ -10,6 +11,7 @@ import rehypeMermaid from 'rehype-mermaid';
 import remarkMath from 'remark-math';
 import { resolveCurriculum } from './internal/curriculum.ts';
 import remarkFigures from './internal/figures/remark-figures.ts';
+import { hasLessonSourceIssues, lessonKey, validBody } from './internal/lesson-source.ts';
 
 export interface OslafOptions {
   /** 指定すると科目単体のプロジェクトとなり、プロジェクトのルートをこの科目IDの科目として読む */
@@ -32,6 +34,12 @@ export default function oslaf(options: OslafOptions = {}): AstroIntegration {
         addWatchFile(join(root, 'curriculum.yaml'));
         for (const subject of curriculum.subjects) addWatchFile(join(subject.dir, 'subject.yaml'));
 
+        const lessonFiles = new Set(
+          curriculum.subjects.flatMap((subject) =>
+            subject.units.flatMap((unit) => unit.lessons.map((lesson) => lessonKey(join(subject.dir, unit.id, `${lesson.id}.mdx`)))),
+          ),
+        );
+
         const cacheDir = join(root, 'node_modules/.cache/oslaf/figures');
         updateConfig({
           integrations: [mdx(), react()],
@@ -53,6 +61,31 @@ export default function oslaf(options: OslafOptions = {}): AstroIntegration {
                 resolveId: (id: string) => (id === VIRTUAL_ID ? RESOLVED_VIRTUAL_ID : undefined),
                 load: (id: string) =>
                   id === RESOLVED_VIRTUAL_ID ? `export default ${JSON.stringify(curriculum)};` : undefined,
+              },
+              {
+                // 開発サーバーで、検証の誤りのあるレッスンを評価せず、ストアにある直前の正しい本文を描画する。
+                // MDXのエントリは描画を遅延するため、ストアではなくディスクのMDXがコンパイルされる。
+                // loader がファイルの変更を処理する前に要求されても評価しないよう、読み込むたびに自ら検証する。
+                // ビルドは、検証の誤りがあれば描画の前に失敗するため対象外とする
+                name: 'oslaf:lesson-source',
+                apply: 'serve',
+                enforce: 'pre',
+                load(id: string) {
+                  const path = id.split('?')[0];
+                  if (!path.endsWith('.mdx')) return undefined;
+                  if (!lessonFiles.has(lessonKey(path))) return undefined;
+                  const source = readFileSync(path, 'utf8');
+                  // 検証した内容をそのままコンパイルさせる（読み直すと、検証の後の変更が評価され得る）
+                  if (!hasLessonSourceIssues(source)) return source;
+                  // 本文は frontmatter を含まないため、モジュールの frontmatter は空になる。ページはストアのデータを使うため影響しない
+                  const body = validBody(path);
+                  if (body !== undefined) return body;
+                  // 直前の正しい内容がない場合（起動中に削除し、誤りのある内容で作り直した場合など）は、評価せずに誤りとする
+                  const file = relative(lessonKey(root), lessonKey(path)).split('\\').join('/');
+                  throw new Error(
+                    `${file}: Cannot render the lesson because it has content validation errors and no earlier valid content. Fix the errors shown in the terminal`,
+                  );
+                },
               },
             ],
           },
