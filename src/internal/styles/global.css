@@ -38,6 +38,8 @@
 }
 
 html {
+  /* 縦のスクロールの有無によらず、3画面のヘッダーの位置を揃える */
+  scrollbar-gutter: stable;
   background: var(--bg);
   color: var(--fg);
   -webkit-text-size-adjust: 100%;
@@ -107,8 +109,7 @@ a {
   min-height: 60px;
 }
 
-.icon-button,
-.header-spacer {
+.icon-button {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -159,7 +160,7 @@ a {
   border-radius: 0;
 }
 
-/* ユニット一覧（最小限。docs/unit-list.md#ユニット一覧） */
+/* ユニット一覧（docs/unit-list.md#ユニット一覧） */
 .unit-list {
   max-width: var(--content-width);
   margin: 0 auto;
@@ -182,6 +183,11 @@ a {
   font-size: 1.125rem;
 }
 
+/* マップから最後に選んだユニット */
+.unit.picked .unit-name {
+  color: var(--accent);
+}
+
 .unit-done {
   color: var(--accent);
 }
@@ -193,6 +199,13 @@ a {
   white-space: nowrap;
 }
 
+.unit-prereqs {
+  margin: 8px 0 0;
+  color: var(--fg-muted);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
 .lessons {
   list-style: none;
   margin: 16px 0 0;
@@ -201,23 +214,31 @@ a {
   gap: 8px;
 }
 
+/* チェックの欄は未完了でも幅を取り、レッスン名の左端を揃える */
 .lesson-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
-  padding: 12px 12px 12px 8px;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px 12px 8px 12px;
   border: 1px solid var(--fg-faint);
   border-radius: var(--radius);
   text-decoration: none;
+  line-height: 1.4;
 }
 
 .lesson-row:hover {
   border-color: var(--fg-muted);
 }
 
+/* 次のレッスン。枠線の太さの差は余白で吸収し、行の中の位置を揃える */
+.lesson-row.is-next {
+  border: 2px solid var(--accent);
+  padding: 7px 11px 7px 11px;
+}
+
 .lesson-check {
-  flex: none;
-  width: 24px;
   color: var(--accent);
 }
 
@@ -226,17 +247,145 @@ a {
 }
 
 .lesson-title {
-  flex: 1;
   min-width: 0;
 }
 
-.lesson-count {
+/* 右端の「問題n問 >」。次のレッスンだけ背景をアクセントで塗る。位置が揃うよう、塗らない行も同じ余白を取る */
+.lesson-end {
   display: inline-flex;
-  flex: none;
   align-items: center;
+  gap: 4px;
+  padding: 8px 8px 8px 12px;
+  border-radius: var(--radius);
   color: var(--fg-muted);
   font-size: 0.875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.lesson-row.is-next .lesson-end {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+/* マップ（docs/unit-list.md#マップ）。図の領域のみ画面の幅まで広げる */
+.map-main {
+  padding: 16px 0 48px;
+}
+
+.map-scroll {
+  position: relative;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 4px;
+}
+
+.map {
+  position: relative;
+  margin-inline: auto;
+}
+
+.map-edges {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+
+.edge {
+  fill: none;
+  stroke: var(--fg-muted);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  marker-end: url(#oslaf-arrow);
+}
+
+.edge[data-highlight] {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  marker-end: url(#oslaf-arrow-highlight);
+}
+
+.arrow-head {
+  fill: var(--fg-muted);
+}
+
+.arrow-head-highlight {
+  fill: var(--accent);
+}
+
+.map-column {
+  position: absolute;
+  top: 0;
+  display: grid;
+  place-items: center;
+  border-bottom: 1px solid var(--fg-faint);
+  color: var(--fg-muted);
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
+}
+
+/* 遷移元の科目 */
+.map-column[aria-current='true'] {
+  border-bottom: 2px solid var(--accent);
+  color: var(--accent);
+}
+
+.map-node {
+  position: absolute;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px 4px 12px;
+  border: 2px solid var(--fg-faint);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+
+.map-node:hover {
+  border-color: var(--fg-muted);
+}
+
+.map-node[data-highlight] {
+  border-color: var(--accent);
+}
+
+/* マップから最後に選んだユニット */
+.map-node[aria-current='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.map-node-name {
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.map-node-state {
+  display: inline-flex;
+  align-items: center;
+  color: var(--fg-muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.map-node-state .material-symbols-outlined {
+  color: var(--accent);
+}
+
+.map-node[aria-current='true'] .map-node-state,
+.map-node[aria-current='true'] .map-node-state .material-symbols-outlined {
+  color: var(--bg);
 }
 
 /* 出題画面 */
