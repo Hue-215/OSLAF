@@ -145,35 +145,39 @@ const isBlank = (node: Nodes) => node.type === 'text' && node.value.trim() === '
 
 const ESM_ISSUE = 'import and export are not allowed (components are provided by the framework)';
 
+// 本文に書けるHTMLの要素と属性（docs/content-schema.md#書けるhtmlの要素と属性 の2つの表）。それ以外の要素と属性は誤りとする。
+// 名前は小文字で書き、照合する名前は asciiLowerCase で小文字にする
+const ALLOWED_ELEMENT_NAMES = [
+  // 文字の装飾
+  ...['br', 'wbr', 'span', 'strong', 'em', 'b', 'i', 'u', 's', 'small', 'mark', 'sup', 'sub'],
+  ...['code', 'kbd', 'samp', 'var', 'abbr', 'dfn', 'q', 'cite', 'ins', 'del', 'bdi', 'bdo'],
+  // ルビ
+  ...['ruby', 'rt', 'rp'],
+  // ブロック
+  ...['div', 'p', 'blockquote', 'pre', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'figure', 'figcaption', 'details', 'summary'],
+  // リスト
+  ...['ul', 'ol', 'li', 'dl', 'dt', 'dd'],
+  // 表
+  ...['table', 'caption', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'colgroup', 'col'],
+  // リンク
+  'a',
+];
 /** 書けるすべての要素に書ける属性 */
 const GLOBAL_ATTRIBUTES = ['title', 'lang', 'dir'];
-/**
- * 本文に書けるHTMLの要素と、要素ごとに書ける属性（docs/content-schema.md#書けるhtmlの要素と属性）。それ以外の要素と属性は誤りとする。
- * キーと属性名は小文字で、照合する名前は asciiLowerCase で小文字にする
- */
+/** 要素ごとに書ける属性 */
+const ELEMENT_ATTRIBUTES: Readonly<Record<string, readonly string[]>> = {
+  a: ['href'],
+  ol: ['start', 'reversed', 'type'],
+  li: ['value'],
+  th: ['colspan', 'rowspan', 'scope'],
+  td: ['colspan', 'rowspan'],
+  colgroup: ['span'],
+  col: ['span'],
+  details: ['open'],
+};
+/** 書ける要素から、その要素に書ける属性への対応 */
 const ALLOWED_ELEMENTS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
-  Object.entries({
-    // 文字の装飾
-    ...Object.fromEntries(
-      'br wbr span strong em b i u s small mark sup sub code kbd samp var abbr dfn q cite ins del bdi bdo'
-        .split(' ')
-        .map((name) => [name, []]),
-    ),
-    // ルビ、ブロック、リスト、表
-    ...Object.fromEntries(
-      'ruby rt rp div p blockquote pre hr h1 h2 h3 h4 h5 h6 figure figcaption summary ul dl dt dd table caption thead tbody tfoot tr'
-        .split(' ')
-        .map((name) => [name, []]),
-    ),
-    a: ['href'],
-    ol: ['start', 'reversed', 'type'],
-    li: ['value'],
-    th: ['colspan', 'rowspan', 'scope'],
-    td: ['colspan', 'rowspan'],
-    col: ['span'],
-    colgroup: ['span'],
-    details: ['open'],
-  }).map(([name, attributes]) => [name, new Set([...GLOBAL_ATTRIBUTES, ...attributes])]),
+  ALLOWED_ELEMENT_NAMES.map((name) => [name, new Set([...GLOBAL_ATTRIBUTES, ...(ELEMENT_ATTRIBUTES[name] ?? [])])]),
 );
 
 /** ASCIIの英大文字のみを小文字にする。ブラウザーはHTMLの要素名・属性名をこの規則で照合し、ASCII以外の文字（U+212A など）は変換しないため */
@@ -326,8 +330,11 @@ class BodyValidator {
         const allowed = ALLOWED_ELEMENTS.get(normalized);
         if (allowed === undefined) {
           // 表にない要素は、1つの誤りから誤りを連鎖させないよう、中身（属性を含む）を検証しない
-          const hint = normalized === 'img' ? 'write images as ![alt](url)' : undefined;
-          this.add(hint ? `${node.name} elements are not allowed; ${hint}` : `${node.name} elements are not allowed in lessons`, node);
+          const message =
+            normalized === 'img'
+              ? `${node.name} elements are not allowed; write images as ![alt](url)`
+              : `${node.name} elements are not allowed in lessons`;
+          this.add(message, node);
           continue;
         }
         // 属性に誤りがあっても、中身は検証する（属性と中身の誤りは連鎖しないため）
