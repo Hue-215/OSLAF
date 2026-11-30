@@ -10,13 +10,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: 単体・ビルド・E2Eのテスト（テスト用のイメージ）
-        run: npm run test:container
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: 型チェック
+        run: npm run typecheck
+      - name: リンター
+        run: npm run lint
       - name: ライセンスの確認
-        run: npm ci --no-audit --no-fund && npm run check:licenses
+        run: npm run check:licenses
+      - name: 単体・ビルド・E2Eのテスト（テスト用のイメージ）
+        run: npm run test:container
 
   docker:
     runs-on: ubuntu-latest

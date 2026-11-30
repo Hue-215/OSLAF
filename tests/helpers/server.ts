@@ -1,5 +1,5 @@
 // E2Eで、ビルドしたプロジェクトのサーバーを起動し、DBを読み書きする（docs/testing.md#dbとaction）。
-import { spawn, type ChildProcess } from 'node:child_process';
+import { type ChildProcess, spawn } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -95,7 +95,9 @@ export async function startServer(projectDir: string): Promise<TestServer> {
     rows: () =>
       withDb(dbPath, (db) => {
         if (!hasTable(db)) return [];
-        return db.prepare('SELECT user_id, lesson_id, completed_at FROM lesson_completions ORDER BY lesson_id').all() as unknown as CompletionRow[];
+        return db
+          .prepare('SELECT user_id, lesson_id, completed_at FROM lesson_completions ORDER BY lesson_id')
+          .all() as unknown as CompletionRow[];
       }),
     clear: () =>
       withDb(dbPath, (db) => {

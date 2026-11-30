@@ -1,6 +1,6 @@
 // 構成の解決（docs/content-schema.md#ビルド時の検証、docs/distribution.md#科目の取得元）
 import { describe, expect, it } from 'vitest';
-import { OslafValidationError, resolveCurriculum, type Issue } from '../../src/internal/curriculum.ts';
+import { type Issue, OslafValidationError, resolveCurriculum } from '../../src/internal/curriculum.ts';
 import { subjectFiles } from '../helpers/content.ts';
 import { createProject, type Files } from '../helpers/project.ts';
 
@@ -90,21 +90,35 @@ function issuesOf(name: string, files: Files): Issue[] {
 }
 
 /** 科目aのユニットu1・u2（u2はu1を前提とする） */
-const subjectA = () => subjectFiles('a', [{ id: 'u1', lessons: ['l1'] }, { id: 'u2', prereqs: ['u1'], lessons: ['l1'] }]);
+const subjectA = () =>
+  subjectFiles('a', [
+    { id: 'u1', lessons: ['l1'] },
+    { id: 'u2', prereqs: ['u1'], lessons: ['l1'] },
+  ]);
 /** 科目bのユニットu1・u2（u2はu1を前提とする） */
-const subjectB = () => subjectFiles('b', [{ id: 'u1', lessons: ['l1'] }, { id: 'u2', prereqs: ['u1'], lessons: ['l1'] }]);
+const subjectB = () =>
+  subjectFiles('b', [
+    { id: 'u1', lessons: ['l1'] },
+    { id: 'u2', prereqs: ['u1'], lessons: ['l1'] },
+  ]);
 
 describe('前提の検証', () => {
   it.each([
     ['自身', [{ id: 'u1', prereqs: ['u1'], lessons: ['l1'] }], 'Unit "u1" must list only earlier units as prerequisites, but lists "u1"'],
     [
       '学習順で後のユニット',
-      [{ id: 'u1', prereqs: ['u2'], lessons: ['l1'] }, { id: 'u2', lessons: ['l1'] }],
+      [
+        { id: 'u1', prereqs: ['u2'], lessons: ['l1'] },
+        { id: 'u2', lessons: ['l1'] },
+      ],
       'Unit "u1" must list only earlier units as prerequisites, but lists "u2"',
     ],
     [
       '学習順で後のユニット（逆向きの前提と合わせても、循環として表示しない）',
-      [{ id: 'u1', prereqs: ['u2'], lessons: ['l1'] }, { id: 'u2', prereqs: ['u1'], lessons: ['l1'] }],
+      [
+        { id: 'u1', prereqs: ['u2'], lessons: ['l1'] },
+        { id: 'u2', prereqs: ['u1'], lessons: ['l1'] },
+      ],
       'Unit "u1" must list only earlier units as prerequisites, but lists "u2"',
     ],
   ])('subject.yaml で%sを指すと、誤りになる', (_name, units, message) => {
@@ -160,7 +174,10 @@ describe('前提の検証', () => {
     const issues = issuesOf('cycle-tie', {
       'curriculum.yaml': 'subjects: [a, b]\nprereqs:\n  a/u1: [b/u2, b/u1]\n  b/u1: [a/u2]\n  b/u2: [a/u2]\n',
       ...subjectA(),
-      ...subjectFiles('b', [{ id: 'u1', lessons: ['l1'] }, { id: 'u2', lessons: ['l1'] }]),
+      ...subjectFiles('b', [
+        { id: 'u1', lessons: ['l1'] },
+        { id: 'u2', lessons: ['l1'] },
+      ]),
     });
 
     expect(issues).toEqual([{ file: 'curriculum.yaml', message: 'Prerequisites form a cycle: a/u1 -> b/u2 -> a/u2 -> a/u1' }]);

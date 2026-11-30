@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { openDatabase, resolveDbPath } from '../../src/internal/db.ts';
-import { LessonNotFoundError, getCompletedLessonIds, recordCompletion } from '../../src/internal/progress.ts';
+import { getCompletedLessonIds, LessonNotFoundError, recordCompletion } from '../../src/internal/progress.ts';
 
 const tempDir = () => mkdtempSync(join(tmpdir(), 'oslaf-db-'));
 const lessonIds = new Set(['math/trig/a', 'math/trig/b']);
@@ -68,9 +68,7 @@ describe('recordCompletion', () => {
     const path = join(tempDir(), 'oslaf.db');
     const db = openDatabase(path);
 
-    const error = await recordCompletion(db, { userId: 'local', lessonId: 'math/trig/zzz', lessonIds, now: 1 }).catch(
-      (e: unknown) => e,
-    );
+    const error = await recordCompletion(db, { userId: 'local', lessonId: 'math/trig/zzz', lessonIds, now: 1 }).catch((e: unknown) => e);
     db.close();
 
     expect(error).toBeInstanceOf(LessonNotFoundError);

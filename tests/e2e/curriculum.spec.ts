@@ -1,11 +1,11 @@
 // カリキュラムのプロジェクト（examples/curriculum）。科目の取得元、再エクスポート、ルート
 // docs/distribution.md#確認項目
-import { expect, test } from '@playwright/test';
-import { exampleDirs } from './global-setup.ts';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { expect, test } from '@playwright/test';
 import { answer, mainButton, openLesson, press, waitReady } from '../helpers/lesson.ts';
 import { blockExternal, startServer, type TestServer } from '../helpers/server.ts';
+import { exampleDirs } from './global-setup.ts';
 
 let server: TestServer;
 test.beforeAll(async () => {
@@ -27,7 +27,13 @@ test.describe('パッケージ・パス・省略の取得元の科目が、す�
   const subjects = [
     { id: 'math', name: '数学（サンプル）', unit: '三角関数', lesson: '単位円と三角比', path: '/math/trig/unit-circle/' },
     { id: 'phys', name: '物理基礎', unit: '力学', lesson: '力のつり合い', path: '/phys/mech/force/' },
-    { id: 'mat', name: '材料力学', unit: 'せん断力と曲げモーメント', lesson: '片持ちはりの曲げモーメント', path: '/mat/bmd/cantilever-moment/' },
+    {
+      id: 'mat',
+      name: '材料力学',
+      unit: 'せん断力と曲げモーメント',
+      lesson: '片持ちはりの曲げモーメント',
+      path: '/mat/bmd/cantilever-moment/',
+    },
   ];
   for (const subject of subjects) {
     test(subject.id, async ({ page }) => {

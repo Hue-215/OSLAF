@@ -1,7 +1,6 @@
 // 出題画面（説明ページと選択）。docs/lesson-screen.md の確認項目のうち説明と選択に関するもの
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
-import { exampleDirs } from './global-setup.ts';
+import { expect, type Page, test } from '@playwright/test';
 import {
   answer,
   backLink,
@@ -18,6 +17,7 @@ import {
   unitCircle,
 } from '../helpers/lesson.ts';
 import { blockExternal, startServer, type TestServer } from '../helpers/server.ts';
+import { exampleDirs } from './global-setup.ts';
 
 let server: TestServer;
 test.beforeAll(async () => {

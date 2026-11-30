@@ -6,7 +6,7 @@
 
 | 種類 | ツール | 対象 | 配置 |
 | --- | --- | --- | --- |
-| 単体 | Vitest | 構成の解決と検証、問題数、SVGの加工、図の変換、完了の記録の関数、パッケージの内容 | `tests/unit/` |
+| 単体 | Vitest | 構成の解決と検証、問題数、SVGの加工、図の変換、完了の記録の関数、パッケージの内容、リンターの設定、CIのジョブ | `tests/unit/` |
 | ビルド | Vitest | 一時ディレクトリに生成したプロジェクトで`astro build`を実行し、終了コードと出力を確認する | `tests/build/` |
 | E2E | Playwright Test（Chromium） | ビルドしたプロジェクトのサーバーを起動し、ブラウザで操作する。開発サーバーでの監視のテストのみ、開発サーバーを起動する | `tests/e2e/` |
 | Docker | シェルスクリプトとPlaywright Test | [配布とリポジトリの構成](distribution.md#確認項目)の手順で`docker build`し、起動したコンテナに対してE2Eのテストの一部を実行する | `tests/docker/` |
@@ -21,8 +21,25 @@
 | `npm test` | 単体・ビルド・E2Eのテストを実行する。必要なツールを導入した環境で使う |
 | `npm run test:docker` | Dockerのテストを実行する。Dockerが必要 |
 | `npm run check:licenses` | 依存のライセンスを確認する（[技術選定](tech-stack.md#決定)） |
+| `npm run typecheck` | 型チェック（[静的な検査](#静的な検査)） |
+| `npm run lint` | リンター・整形・importの並びの検査（[静的な検査](#静的な検査)） |
+| `npm run format` | 整形・importの並び・安全な自動修正を適用する |
 
 `examples/`のプロジェクトは、テストの前に`npm install --install-links`でインストールする。
+
+## 静的な検査
+
+型チェック（`tsc --noEmit`）と、Biomeによるリンター・整形の検査を行う。どちらもTeX LiveやPythonが不要なため、テスト用のイメージを使わずに実行できる。
+
+| 項目 | 内容 |
+| --- | --- |
+| 型チェックの対象 | `tsconfig.json`の`include`（`src/`、`tests/`、ルートの`*.config.ts`。`examples/`と`tests/.tmp/`を除く） |
+| Biomeの対象 | `src/`・`tests/`の`.ts`・`.tsx`・`.mjs`・`.astro`と、ルートの`*.config.ts`（`tests/.tmp/`を除く）。設定ファイルの`biome.json`は、Biomeが常に整形の対象にする |
+| Biomeの規則 | 推奨の規則（`recommended`）から、`style/noNonNullAssertion`を外したもの。`npm run lint`は警告も失敗にする |
+| 整形 | 空白2つのインデント、行の長さ140、シングルクォート |
+
+- 規則を個別に抑制する場合は、`biome-ignore`のコメントに理由を書く。`.astro`のテンプレートでは、出力のHTMLに残らないよう`{/* biome-ignore ... */}`の形で書く
+- `.astro`のテンプレートの検査・整形はexperimentalの機能のため、`.astro`に自動修正を適用した場合は、コミット前に差分を目視で確認する
 
 ## DBとAction
 
@@ -62,5 +79,5 @@ GitHub Actionsで、pull requestと`develop`・`main`へのpushのたびに次�
 
 | ジョブ | 内容 |
 | --- | --- |
-| `test` | テスト用のイメージで単体・ビルド・E2Eのテストを実行し、ランナーでライセンスを確認する |
+| `test` | ランナーで型チェック、リンター、ライセンスの確認を実行し、テスト用のイメージで単体・ビルド・E2Eのテストを実行する |
 | `docker` | Dockerのテスト |

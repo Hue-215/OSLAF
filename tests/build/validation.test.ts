@@ -4,13 +4,10 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { lessonMdx, minimalCurriculum, minimalSubject, subjectFiles } from '../helpers/content.ts';
-import { allIssueLines, build, createProject, issueLines, projectsRoot, type Files, type ProjectOptions } from '../helpers/project.ts';
+import { allIssueLines, build, createProject, type Files, issueLines, type ProjectOptions, projectsRoot } from '../helpers/project.ts';
 
 /** 1×1の透明なPNG */
-const png = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
-  'base64',
-);
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 
 interface FailureCase {
   name: string;
@@ -169,7 +166,12 @@ const failures: FailureCase[] = [
   },
   {
     name: 'ユニットIDが重複',
-    files: curriculumWith(subjectFiles('a', [{ id: 'u1', lessons: ['l1'] }, { id: 'u1', lessons: ['l1'] }])),
+    files: curriculumWith(
+      subjectFiles('a', [
+        { id: 'u1', lessons: ['l1'] },
+        { id: 'u1', lessons: ['l1'] },
+      ]),
+    ),
     file: 'a/subject.yaml',
     reason: 'duplicated',
   },
@@ -219,7 +221,12 @@ const failures: FailureCase[] = [
   },
   {
     name: 'subject.yaml の前提が存在しないユニット',
-    files: curriculumWith(subjectFiles('a', [{ id: 'u1', lessons: ['l1'] }, { id: 'u2', prereqs: ['none'], lessons: ['l1'] }])),
+    files: curriculumWith(
+      subjectFiles('a', [
+        { id: 'u1', lessons: ['l1'] },
+        { id: 'u2', prereqs: ['none'], lessons: ['l1'] },
+      ]),
+    ),
     file: 'a/subject.yaml',
     reason: /none.*does not exist/,
   },
@@ -232,7 +239,12 @@ const failures: FailureCase[] = [
   },
   {
     name: 'subject.yaml の前提が学習順で後のユニット',
-    files: withoutPrereqs(subjectFiles('a', [{ id: 'u1', prereqs: ['u2'], lessons: ['l1'] }, { id: 'u2', lessons: ['l1'] }])),
+    files: withoutPrereqs(
+      subjectFiles('a', [
+        { id: 'u1', prereqs: ['u2'], lessons: ['l1'] },
+        { id: 'u2', lessons: ['l1'] },
+      ]),
+    ),
     file: 'a/subject.yaml',
     reason: /"u1".*only earlier units.*"u2"/,
   },
@@ -240,7 +252,10 @@ const failures: FailureCase[] = [
     // 誤りのある前提は循環の判定に含めないため、循環の行は表示しない
     name: 'subject.yaml の前提が学習順で後のユニット（逆向きの前提と合わせて循環する）',
     files: withoutPrereqs(
-      subjectFiles('a', [{ id: 'u1', prereqs: ['u2'], lessons: ['l1'] }, { id: 'u2', prereqs: ['u1'], lessons: ['l1'] }]),
+      subjectFiles('a', [
+        { id: 'u1', prereqs: ['u2'], lessons: ['l1'] },
+        { id: 'u2', prereqs: ['u1'], lessons: ['l1'] },
+      ]),
     ),
     file: 'a/subject.yaml',
     reason: /"u1".*only earlier units.*"u2"/,
@@ -249,7 +264,10 @@ const failures: FailureCase[] = [
     name: 'curriculum.yaml の前提が同じ科目のユニット',
     files: curriculumWith({
       'curriculum.yaml': 'subjects: [a, b]\nprereqs:\n  b/u1: [a/u1]\n  a/u2: [a/u1]\n',
-      ...subjectFiles('a', [{ id: 'u1', lessons: ['l1'] }, { id: 'u2', lessons: ['l1'] }]),
+      ...subjectFiles('a', [
+        { id: 'u1', lessons: ['l1'] },
+        { id: 'u2', lessons: ['l1'] },
+      ]),
     }),
     file: 'curriculum.yaml',
     reason: /"a\/u2".*"a\/u1".*same subject/,
@@ -258,7 +276,10 @@ const failures: FailureCase[] = [
     name: '科目内の前提と科目をまたぐ前提を合わせて循環する',
     files: curriculumWith({
       'curriculum.yaml': 'subjects: [a, b]\nprereqs:\n  b/u1: [a/u2]\n  a/u1: [b/u1]\n',
-      ...subjectFiles('a', [{ id: 'u1', lessons: ['l1'] }, { id: 'u2', prereqs: ['u1'], lessons: ['l1'] }]),
+      ...subjectFiles('a', [
+        { id: 'u1', lessons: ['l1'] },
+        { id: 'u2', prereqs: ['u1'], lessons: ['l1'] },
+      ]),
     }),
     file: 'curriculum.yaml',
     reason: 'Prerequisites form a cycle: a/u1 -> b/u1 -> a/u2 -> a/u1',
@@ -270,11 +291,23 @@ const failures: FailureCase[] = [
     ['コンポーネントの外の文章', `本文\n\n${choice}`, /outside components/],
     ['最後のページが説明', `${choice}\n\n${explain}`, /last page must be a question/],
     ['Prompt がない', choice.replace('  <Prompt>正しいものはどれですか。</Prompt>\n', ''), /Choice has no Prompt/],
-    ['Explanation が2つ', choice.replace('</Choice>', '  <Explanation>解説</Explanation>\n</Choice>'), /exactly one Explanation \(found 2\)/],
+    [
+      'Explanation が2つ',
+      choice.replace('</Choice>', '  <Explanation>解説</Explanation>\n</Choice>'),
+      /exactly one Explanation \(found 2\)/,
+    ],
     ['項目が1つ', choice.replace('  <Option>B</Option>\n', ''), /at least 2 Option elements \(found 1\)/],
-    ['単一選択で correct が2つ', choice.replace('<Option>B</Option>', '<Option correct>B</Option>'), /single-answer Choice must have exactly one correct Option \(found 2\)/],
+    [
+      '単一選択で correct が2つ',
+      choice.replace('<Option>B</Option>', '<Option correct>B</Option>'),
+      /single-answer Choice must have exactly one correct Option \(found 2\)/,
+    ],
     ['Explain の title がない', `${explain.replace(' title="説明"', '')}\n\n${choice}`, /Explain requires the title attribute/],
-    ['本文の式の中の img 要素', `${explain.replace('本文です。', '{<img src="../x.png" />}')}\n\n${choice}`, /Expressions other than comments are not allowed in Explain/],
+    [
+      '本文の式の中の img 要素',
+      `${explain.replace('本文です。', '{<img src="../x.png" />}')}\n\n${choice}`,
+      /Expressions other than comments are not allowed in Explain/,
+    ],
   ].map(([name, body, reason]) => ({
     name: `本文：${name as string}`,
     files: curriculumWith({ 'a/u1/l1.mdx': mdx(body as string) }),
@@ -488,10 +521,7 @@ describe('誤りの表示', () => {
 describe('段階と図の変換の失敗', () => {
   it('構成の段階に誤りがあれば、レッスンの段階（frontmatter）の誤りは表示しない', async () => {
     const noTitle = lessonMdx().replace('title: レッスン\n', '');
-    const dir = createProject(
-      'stages',
-      curriculumWith({ 'b/u1/extra.mdx': lessonMdx(), 'a/u1/l1.mdx': noTitle }),
-    );
+    const dir = createProject('stages', curriculumWith({ 'b/u1/extra.mdx': lessonMdx(), 'a/u1/l1.mdx': noTitle }));
 
     const { code, output } = await build(dir);
 
@@ -526,10 +556,18 @@ describe('本文の式', () => {
   it.each([
     ['本文の式', `{${throwing}}`, 'Expressions other than comments are not allowed in Explain (line 6)'],
     // 表の区切り（|）がインラインコードの区切りにまたがる。GFM を使わない構文木では、式がインラインコードの中になる。8行が式を含む行
-    ['表のセルの中の式', `| a | b |\n| - | - |\n| \`x | {${throwing}} \` |`, 'Expressions other than comments are not allowed in Explain (line 8)'],
+    [
+      '表のセルの中の式',
+      `| a | b |\n| - | - |\n| \`x | {${throwing}} \` |`,
+      'Expressions other than comments are not allowed in Explain (line 8)',
+    ],
     ['HTMLの要素の属性の式', `<span title={${throwing}}>x</span>`, 'The title attribute of span must be a quoted string (line 6)'],
     // 7行は空行（export の範囲を閉じる）
-    ['Explain の中の export', `export const x = ${throwing}\n`, 'import and export are not allowed (components are provided by the framework) (line 6)'],
+    [
+      'Explain の中の export',
+      `export const x = ${throwing}\n`,
+      'import and export are not allowed (components are provided by the framework) (line 6)',
+    ],
   ])('%s を評価せずに、検証の誤りでビルドが失敗する', async (_name, body, issue) => {
     const dir = createProject('expression', curriculumWith({ 'a/u1/l1.mdx': mdx(`${explain.replace('本文です。', body)}\n\n${choice}`) }));
 
@@ -544,7 +582,10 @@ describe('本文の式', () => {
 describe('本文の誤りの行番号と見出し', () => {
   it('本文の誤りの行番号が、frontmatterを含むファイルの行番号になる', async () => {
     // 1〜3行が frontmatter、4行が空行、5行から Prompt のない Choice
-    const dir = createProject('line-body', curriculumWith({ 'a/u1/l1.mdx': mdx(choice.replace('  <Prompt>正しいものはどれですか。</Prompt>\n', '')) }));
+    const dir = createProject(
+      'line-body',
+      curriculumWith({ 'a/u1/l1.mdx': mdx(choice.replace('  <Prompt>正しいものはどれですか。</Prompt>\n', '')) }),
+    );
 
     const { code, output } = await build(dir);
 

@@ -381,7 +381,10 @@ class BodyValidator {
         this.add(ESM_ISSUE, node);
       } else if (node.type === 'mdxFlowExpression') {
         if (!isComment(node)) outside(node);
-      } else if (node.type === 'paragraph' && node.children.every((inline) => isJsxElement(inline) || isBlank(inline) || isComment(inline))) {
+      } else if (
+        node.type === 'paragraph' &&
+        node.children.every((inline) => isJsxElement(inline) || isBlank(inline) || isComment(inline))
+      ) {
         // 1行に書いた要素は段落の中の要素になる。ページは1行の誤りのみとし、属性と子要素は検証しない。
         // 1行に複数のコメントを書いた行も段落になるため、コメントのみの段落は誤りにしない
         for (const inline of node.children) {
