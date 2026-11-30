@@ -1,8 +1,8 @@
 /// <reference path="./internal/virtual.d.ts" />
 // Actions の定義。カリキュラムのプロジェクトの src/actions/index.ts が再エクスポートする
 import { ActionError, defineAction } from 'astro:actions';
-import { z } from 'astro/zod';
 import curriculum from 'virtual:oslaf/curriculum';
+import { z } from 'astro/zod';
 import { getDatabase } from './internal/db.ts';
 import { LessonNotFoundError, LOCAL_USER_ID, recordCompletion } from './internal/progress.ts';
 

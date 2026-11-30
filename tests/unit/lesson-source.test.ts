@@ -19,7 +19,7 @@ describe('hasLessonSourceIssues', () => {
     ['コレクションのスキーマの誤り', lessonMdx().replace('title: レッスン', 'title: レッスン\nquestionCount: a')],
     ['YAMLの構文の誤り', lessonMdx().replace('title: レッスン', 'title: [')],
     ['MDXの構文の誤り', lessonMdx().replace('<Explain title="説明">', '<Explain title="説明"')],
-    ['frontmatter がない', lessonMdx().replace(/^---\n[^]*?\n---\n/, '')],
+    ['frontmatter がない', lessonMdx().replace(/^---\n[\s\S]*?\n---\n/, '')],
   ])('%s では true を返す', (_name, source) => {
     expect(hasLessonSourceIssues(source)).toBe(true);
   });

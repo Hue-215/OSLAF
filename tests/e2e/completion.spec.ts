@@ -1,8 +1,8 @@
 // レッスンの完了の記録。docs/progress.md の確認項目のうち #6 の範囲
-import { expect, test, type Page } from '@playwright/test';
-import { exampleDirs } from './global-setup.ts';
+import { expect, type Page, test } from '@playwright/test';
 import { answer, backLink, graph, icon, mainButton, openLesson, press, progressBar, waitReady } from '../helpers/lesson.ts';
 import { blockExternal, startServer, type TestServer } from '../helpers/server.ts';
+import { exampleDirs } from './global-setup.ts';
 
 let server: TestServer;
 test.beforeAll(async () => {
@@ -34,9 +34,7 @@ test('「結果を見る」で行が追加され、ユニット一覧で完了�
   await expect(mainButton(page)).toHaveText('閉じる');
   await expect(mainButton(page)).toBeEnabled();
 
-  await expect.poll(() => server.rows()).toEqual([
-    { user_id: 'local', lesson_id: 'math/trig/graph', completed_at: expect.any(Number) },
-  ]);
+  await expect.poll(() => server.rows()).toEqual([{ user_id: 'local', lesson_id: 'math/trig/graph', completed_at: expect.any(Number) }]);
   await press(page, '閉じる');
   await expect(icon(lessonRow(page), 'check')).toHaveCount(1);
   await expect(icon(page.getByRole('link', { name: /単位円と三角比/ }), 'check')).toHaveCount(0);

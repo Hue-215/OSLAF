@@ -2,9 +2,9 @@
 import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { unified } from '@astrojs/markdown-remark';
 import mdx from '@astrojs/mdx';
 import react from '@astrojs/react';
-import { unified } from '@astrojs/markdown-remark';
 import type { AstroIntegration } from 'astro';
 import rehypeKatex from 'rehype-katex';
 import rehypeMermaid from 'rehype-mermaid';
@@ -59,8 +59,7 @@ export default function oslaf(options: OslafOptions = {}): AstroIntegration {
               {
                 name: 'oslaf:curriculum',
                 resolveId: (id: string) => (id === VIRTUAL_ID ? RESOLVED_VIRTUAL_ID : undefined),
-                load: (id: string) =>
-                  id === RESOLVED_VIRTUAL_ID ? `export default ${JSON.stringify(curriculum)};` : undefined,
+                load: (id: string) => (id === RESOLVED_VIRTUAL_ID ? `export default ${JSON.stringify(curriculum)};` : undefined),
               },
               {
                 // 開発サーバーで、検証の誤りのあるレッスンを評価せず、ストアにある直前の正しい本文を描画する。

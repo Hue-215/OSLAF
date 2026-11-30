@@ -2,7 +2,7 @@
 // ページの本文はAstroのコンポーネントが出力した静的なHTMLを子要素として受け取り、
 // ページの切り替え、回答、判定、ヘッダー・フッター・フィードバック・完了画面の表示を制御する
 import { actions } from 'astro:actions';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { PageType } from '../lesson-body.ts';
 

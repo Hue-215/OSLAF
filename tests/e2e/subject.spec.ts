@@ -1,8 +1,8 @@
 // 科目単体のプレビュー（examples/subject）。ユニット一覧、図と数式の変換、問題数
 // docs/distribution.md#確認項目、docs/content-schema.md#確認項目
 import { expect, test } from '@playwright/test';
-import { exampleDirs } from './global-setup.ts';
 import { blockExternal, startServer, type TestServer } from '../helpers/server.ts';
+import { exampleDirs } from './global-setup.ts';
 
 let server: TestServer;
 test.beforeAll(async () => {

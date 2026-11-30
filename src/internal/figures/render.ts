@@ -2,7 +2,7 @@
 // 結果はキャッシュに保存し、ソース・変換処理・ツールのバージョンが同じなら再利用する
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,7 +19,7 @@ export class FigureError extends Error {
 export type FigureKind = 'tikz' | 'matplotlib';
 
 export const figureKind = (path: string): FigureKind | undefined =>
-  ({ '.tex': 'tikz', '.py': 'matplotlib' } as const)[extname(path).toLowerCase() as '.tex' | '.py'];
+  (({ '.tex': 'tikz', '.py': 'matplotlib' }) as const)[extname(path).toLowerCase() as '.tex' | '.py'];
 
 /** TikZ の前文。図のデザインを統一するため、すべての図で同じものを使う */
 const TIKZ_PREAMBLE = String.raw`\documentclass[tikz,border=2pt]{standalone}
@@ -207,9 +207,7 @@ export async function renderFigure(sourcePath: string, options: RenderOptions): 
   const svg = await withLimit(async () => {
     const work = mkdtempSync(join(tmpdir(), 'oslaf-figure-'));
     try {
-      return stripProlog(
-        kind === 'tikz' ? await renderTikz(source, sourcePath, work) : await renderMatplotlib(source, sourcePath, work),
-      );
+      return stripProlog(kind === 'tikz' ? await renderTikz(source, sourcePath, work) : await renderMatplotlib(source, sourcePath, work));
     } finally {
       rmSync(work, { recursive: true, force: true });
     }
@@ -221,7 +219,9 @@ export async function renderFigure(sourcePath: string, options: RenderOptions): 
     writeFileSync(partial, svg);
     renameSync(partial, cached);
   } catch (error) {
-    throw new FigureError(`${sourcePath}: Cannot save the conversion result to the cache (${options.cacheDir}) (${(error as Error).message})`);
+    throw new FigureError(
+      `${sourcePath}: Cannot save the conversion result to the cache (${options.cacheDir}) (${(error as Error).message})`,
+    );
   }
   return svg;
 }

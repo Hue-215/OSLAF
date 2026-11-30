@@ -7,8 +7,8 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { exampleDirs } from './global-setup.ts';
 import { blockExternal } from '../helpers/server.ts';
+import { exampleDirs } from './global-setup.ts';
 
 async function freePort(): Promise<number> {
   return new Promise((resolve) => {
@@ -56,7 +56,13 @@ async function startDevServer(path: string): Promise<DevServer> {
   };
   try {
     await expect
-      .poll(async () => fetch(`${server.origin}${path}`).then((r) => r.status).catch(() => 0), { timeout: 90_000, message: log })
+      .poll(
+        async () =>
+          fetch(`${server.origin}${path}`)
+            .then((r) => r.status)
+            .catch(() => 0),
+        { timeout: 90_000, message: log },
+      )
       .toBe(200);
   } catch (error) {
     await server.stop();
@@ -125,9 +131,7 @@ test('開発サーバーで、検証の誤りのあるレッスンには直前�
     await expect
       .poll(() => count(server.log(), 'Content validation failed'), { timeout: 60_000, message: server.log() })
       .toBeGreaterThan(errors);
-    await expect
-      .poll(() => count(server.log(), 'Reloaded data from'), { timeout: 60_000, message: server.log() })
-      .toBeGreaterThan(reloads);
+    await expect.poll(() => count(server.log(), 'Reloaded data from'), { timeout: 60_000, message: server.log() }).toBeGreaterThan(reloads);
   };
 
   try {
@@ -143,7 +147,10 @@ test('開発サーバーで、検証の誤りのあるレッスンには直前�
     // T2 export
     await writeInvalid(
       variant('OSLAF_WORDING_2', (source) =>
-        source.replace('<Explain title="単位円">', "export const x = (() => { console.log('OSLAF_FLAG_2') })()\n\n<Explain title=\"単位円\">"),
+        source.replace(
+          '<Explain title="単位円">',
+          'export const x = (() => { console.log(\'OSLAF_FLAG_2\') })()\n\n<Explain title="単位円">',
+        ),
       ),
     );
     result = await fetchLesson();

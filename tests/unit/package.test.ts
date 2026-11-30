@@ -1,8 +1,9 @@
-// パッケージの内容と公開API（docs/distribution.md#確認項目）
+// パッケージの内容と公開API（docs/distribution.md#確認項目）、CIのジョブ（docs/testing.md#ci）
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 import { repoRoot } from '../helpers/project.ts';
 
 function packedFiles(dir: string): string[] {
@@ -39,5 +40,53 @@ describe('科目のパッケージ（examples/subject）', () => {
     expect(files.some((f) => /^[^/]+\/figures\//.test(f))).toBe(true);
     expect(files).not.toContain('astro.config.mjs');
     expect(files.filter((f) => f.startsWith('src/') || f.startsWith('node_modules/'))).toEqual([]);
+  });
+});
+
+// CI のジョブ（docs/testing.md#ci）
+describe('CI', () => {
+  /** 失敗の扱いに関わる設定（if・shell・continue-on-error） */
+  interface Conditions {
+    if?: unknown;
+    shell?: unknown;
+    'continue-on-error'?: unknown;
+  }
+  interface Step extends Conditions {
+    run?: string;
+  }
+  const workflow = parse(readFileSync(join(repoRoot, '.github/workflows/ci.yml'), 'utf8')) as {
+    defaults?: unknown;
+    jobs: { test: Conditions & { defaults?: unknown; steps: Step[] } };
+  };
+  const job = workflow.jobs.test;
+
+  /** run を行と && で区切ったコマンドのいずれかが command と一致する、最初の手順 */
+  function stepRunning(command: string): Step | undefined {
+    return job.steps.find((step) =>
+      (step.run ?? '')
+        .split(/\n|&&/)
+        .map((part) => part.trim())
+        .includes(command),
+    );
+  }
+
+  /** 条件による省略、終了コードを無視するシェル、失敗の無視がない */
+  function expectNotIgnored(target: Conditions | undefined): void {
+    expect(target?.if).toBeUndefined();
+    expect(target?.shell).toBeUndefined();
+    expect([undefined, false]).toContain(target?.['continue-on-error']);
+  }
+
+  it('test ジョブの失敗を無視しない', () => {
+    expectNotIgnored(job);
+    expect(job.defaults).toBeUndefined();
+    expect(workflow.defaults).toBeUndefined();
+  });
+
+  it.each(['npm run typecheck', 'npm run lint'])('test ジョブで %s を実行し、失敗を無視しない', (command) => {
+    const step = stepRunning(command);
+
+    expect(step).toBeDefined();
+    expectNotIgnored(step);
   });
 });

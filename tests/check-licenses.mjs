@@ -22,7 +22,9 @@ function isAllowed(name, licenses) {
   if (fontPackages.get(name) === String(licenses)) return true;
   const expressions = Array.isArray(licenses) ? licenses : [licenses];
   return expressions.every((expression) => {
-    const options = String(expression).replace(/[()*]/g, '').split(/\s+OR\s+/);
+    const options = String(expression)
+      .replace(/[()*]/g, '')
+      .split(/\s+OR\s+/);
     return options.some((option) => allowed.has(option.trim()));
   });
 }

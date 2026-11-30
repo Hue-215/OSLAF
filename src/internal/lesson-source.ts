@@ -90,7 +90,8 @@ const VALID_BODIES_KEY = Symbol.for('oslaf.validLessonBodies');
  */
 function validBodies(): Map<string, string> {
   const holder = globalThis as unknown as Record<symbol, Map<string, string> | undefined>;
-  return (holder[VALID_BODIES_KEY] ??= new Map());
+  holder[VALID_BODIES_KEY] ??= new Map();
+  return holder[VALID_BODIES_KEY];
 }
 
 /** path のレッスンの直前の正しい本文を記録する。body がなければ、記録を消す（ストアと異なる版を残さない） */

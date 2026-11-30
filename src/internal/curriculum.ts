@@ -15,8 +15,7 @@ export interface Issue {
 /** 教材の検証の誤りを表示するときの見出し */
 export const VALIDATION_HEADLINE = 'Content validation failed';
 
-export const formatIssues = (issues: readonly Issue[]): string =>
-  issues.map((issue) => `${issue.file}: ${issue.message}`).join('\n');
+export const formatIssues = (issues: readonly Issue[]): string => issues.map((issue) => `${issue.file}: ${issue.message}`).join('\n');
 
 /** 教材の検証の誤り。message は見出しの行と、1件につき1行の「相対パス: 理由」 */
 export class OslafValidationError extends Error {
@@ -76,10 +75,8 @@ const RESERVED_DIRS = new Set(['node_modules', 'src', 'public', 'dist', 'data'])
 const RESERVED_IDS = new Set(['src', 'public', 'dist', 'data']);
 const isReservedDir = (name: string) => RESERVED_DIRS.has(name) || name.startsWith('.');
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-const isStringArray = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.every((item) => typeof item === 'string');
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isStringArray = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === 'string');
 
 function subdirectories(dir: string): string[] {
   try {
@@ -282,7 +279,10 @@ class Resolver {
       const real = existsSync(dir) ? realpathSync(dir) : dir;
       const inside = dir.startsWith(this.root + sep) && real.startsWith(realpathSync(this.root) + sep);
       if (!source.startsWith('./') || !inside) {
-        this.add(yamlPath, `The source "${source}" of subject "${subjectId}" must be a path starting with ./ to a directory inside the project root`);
+        this.add(
+          yamlPath,
+          `The source "${source}" of subject "${subjectId}" must be a path starting with ./ to a directory inside the project root`,
+        );
         return undefined;
       }
       return dir;
@@ -460,7 +460,9 @@ export function findCycles(subjects: readonly CurriculumSubject[]): string[][] {
         }
       }
       // 強連結成分の中では、必ず start に戻る経路がある
-      throw new Error(`Internal error in findCycles: no cycle found from ${start} (component: ${component.join(', ')}). Please report this as a bug`);
+      throw new Error(
+        `Internal error in findCycles: no cycle found from ${start} (component: ${component.join(', ')}). Please report this as a bug`,
+      );
     })
     .sort((a, b) => order.get(a[0])! - order.get(b[0])!);
 }

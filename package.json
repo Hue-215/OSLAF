@@ -25,7 +25,9 @@
     "test:container": "sh tests/run-in-container.sh",
     "test:docker": "sh tests/docker/run.sh",
     "check:licenses": "node tests/check-licenses.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check --error-on-warnings .",
+    "format": "biome check --write ."
   },
   "peerDependencies": {
     "@astrojs/node": ">=11.1.14 <12",
@@ -56,6 +58,7 @@
   "devDependencies": {
     "@astrojs/node": "^11.1.14",
     "@axe-core/playwright": "^4.14.1",
+    "@biomejs/biome": "2.6.9",
     "@playwright/test": "^1.65.1",
     "@types/hast": "^3.0.5",
     "@types/mdast": "^4.0.4",

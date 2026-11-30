@@ -5,10 +5,10 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import curriculum from 'virtual:oslaf/curriculum';
 import type { Loader, LoaderContext } from 'astro/loaders';
 import { glob } from 'astro/loaders';
-import curriculum from 'virtual:oslaf/curriculum';
-import { OslafValidationError, type Issue } from './curriculum.ts';
+import { type Issue, OslafValidationError } from './curriculum.ts';
 import { analyzeLessonBody } from './lesson-body.ts';
 import { clearValidBodies, frontmatterIssues, isSyntaxError, recordValidBody } from './lesson-source.ts';
 
@@ -17,7 +17,11 @@ import { clearValidBodies, frontmatterIssues, isSyntaxError, recordValidBody } f
  * フレームワークの更新で解析や検証が変わったときは、ストアを消して全レッスンを読み直す
  */
 const ANALYZER_HASH = createHash('sha256')
-  .update(['./lesson-body.ts', './lesson-source.ts', './loader.ts'].map((path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8')).join('\0'))
+  .update(
+    ['./lesson-body.ts', './lesson-source.ts', './loader.ts']
+      .map((path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8'))
+      .join('\0'),
+  )
   .digest('hex');
 
 type StoreEntry = Parameters<LoaderContext['store']['set']>[0];

@@ -2,7 +2,7 @@
 // プロジェクトは tests/.tmp/projects/ に作る。tests/.tmp/node_modules/oslaf をリポジトリへのリンクにして、
 // プロジェクトから `oslaf` と、リポジトリの node_modules の astro などを解決できるようにする。
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync, existsSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 

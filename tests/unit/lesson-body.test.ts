@@ -8,8 +8,7 @@ const explanation = '  <Explanation>解説</Explanation>';
 const choiceOf = (children: string[], attributes = '') => `<Choice${attributes}>\n${children.join('\n')}\n</Choice>`;
 const choice = choiceOf([prompt, ...options, explanation]);
 const explain = (body = '本文') => `<Explain title="説明">\n${body}\n</Explain>`;
-const orderOf = (attributes: string) =>
-  `<Order${attributes}>\n${prompt}\n  <Item>a</Item>\n  <Item>b</Item>\n${explanation}\n</Order>`;
+const orderOf = (attributes: string) => `<Order${attributes}>\n${prompt}\n  <Item>a</Item>\n  <Item>b</Item>\n${explanation}\n</Order>`;
 const matchOf = (pairs: string[]) => `<Match initial={[1, 0]}>\n${prompt}\n${pairs.join('\n')}\n${explanation}\n</Match>`;
 const pair = '  <Pair><Left>a</Left><Right>b</Right></Pair>';
 const lesson = (...pages: string[]) => pages.join('\n\n');
@@ -119,17 +118,35 @@ describe('正しい本文', () => {
     ],
     [
       '組み合わせの Pair を複数行に分ける',
-      matchOf(['  <Pair>\n    <Left>a</Left>\n    <Right>b</Right>\n  </Pair>', '  <Pair>\n    <Right>d</Right>\n    <Left>c</Left>\n  </Pair>']),
+      matchOf([
+        '  <Pair>\n    <Left>a</Left>\n    <Right>b</Right>\n  </Pair>',
+        '  <Pair>\n    <Right>d</Right>\n    <Left>c</Left>\n  </Pair>',
+      ]),
     ],
-    ['複数選択で correct が2つ', choiceOf([prompt, '  <Option correct>A</Option>', '  <Option correct>B</Option>', explanation], ' multiple')],
+    [
+      '複数選択で correct が2つ',
+      choiceOf([prompt, '  <Option correct>A</Option>', '  <Option correct>B</Option>', explanation], ' multiple'),
+    ],
     ['複数選択を multiple={true} で書く', choiceOf([prompt, ...options, explanation], ' multiple={true}')],
     ['単一選択を multiple={false} で書く', choiceOf([prompt, ...options, explanation], ' multiple={false}')],
-    ['correct={false} は正解に数えない', choiceOf([prompt, '  <Option correct>A</Option>', '  <Option correct={false}>B</Option>', explanation])],
+    [
+      'correct={false} は正解に数えない',
+      choiceOf([prompt, '  <Option correct>A</Option>', '  <Option correct={false}>B</Option>', explanation]),
+    ],
     ['correct={true} で書く', choiceOf([prompt, '  <Option correct={true}>A</Option>', '  <Option>B</Option>', explanation])],
     ['並び替え', orderOf(' initial={[1, 0]}')],
     ['自己終了の Explain', lesson('<Explain title="説明" />', choice)],
-    ['最上位と子要素の間のコメント', lesson('{/* 最初 */}', explain(), '{/* 間 */}', choiceOf([prompt, '  {/* 子要素の間 */}', ...options, explanation]))],
-    ['本文の中のHTMLの要素', lesson(explain('改行<br />と$x$<sup>2</sup>'), choiceOf([prompt, '  <Option correct>A<sup>2</sup></Option>', '  <Option>B</Option>', explanation]))],
+    [
+      '最上位と子要素の間のコメント',
+      lesson('{/* 最初 */}', explain(), '{/* 間 */}', choiceOf([prompt, '  {/* 子要素の間 */}', ...options, explanation])),
+    ],
+    [
+      '本文の中のHTMLの要素',
+      lesson(
+        explain('改行<br />と$x$<sup>2</sup>'),
+        choiceOf([prompt, '  <Option correct>A<sup>2</sup></Option>', '  <Option>B</Option>', explanation]),
+      ),
+    ],
     ['本文の中のブロックのHTMLの要素', lesson(explain('<div>\n本文\n</div>'), choice)],
   ])('%s では誤りがない', (_name, body) => {
     expect(issuesOf(body)).toEqual([]);
@@ -140,15 +157,27 @@ describe('置けない場所のコンポーネント', () => {
   it.each([
     ['Explain の中の Option', lesson(explain('<Option>A</Option>'), choice), /^Option is not allowed in Explain/],
     ['Explain の中の Choice', lesson(explain(choice), choice), /^Choice is not allowed in Explain/],
-    ['Explain の中の HTMLの要素の中の Option', lesson(explain('<div>\n<Option>A</Option>\n</div>'), choice), /^Option is not allowed in Explain/],
-    ['Prompt の中の Option', choiceOf(['  <Prompt>問題<Option>A</Option></Prompt>', ...options, explanation]), /^Option is not allowed in Prompt/],
+    [
+      'Explain の中の HTMLの要素の中の Option',
+      lesson(explain('<div>\n<Option>A</Option>\n</div>'), choice),
+      /^Option is not allowed in Explain/,
+    ],
+    [
+      'Prompt の中の Option',
+      choiceOf(['  <Prompt>問題<Option>A</Option></Prompt>', ...options, explanation]),
+      /^Option is not allowed in Prompt/,
+    ],
     ['最上位の Prompt', lesson('<Prompt>\n問題\n</Prompt>', choice), /^Prompt is not allowed at the top level/],
     ['最上位の Foo', lesson('<Foo>\n本文\n</Foo>', choice), /^Foo is not allowed at the top level/],
     ['最上位の div で囲んだ Choice', lesson(`<div>\n${choice}\n</div>`, choice), /^div is not allowed at the top level/],
     ['Choice の中の Item', choiceOf([prompt, ...options, '  <Item>X</Item>', explanation]), /^Item is not allowed in Choice/],
     ['Choice の子要素の間の div', choiceOf([prompt, '  <div>x</div>', ...options, explanation]), /^div is not allowed in Choice/],
     ['Match の中の Left', matchOf([pair, pair, '  <Left>a</Left>']), /^Left is not allowed in Match/],
-    ['Pair の中の Option', matchOf([pair, '  <Pair><Left>a</Left><Right>b</Right><Option>c</Option></Pair>']), /^Option is not allowed in Pair/],
+    [
+      'Pair の中の Option',
+      matchOf([pair, '  <Pair><Left>a</Left><Right>b</Right><Option>c</Option></Pair>']),
+      /^Option is not allowed in Pair/,
+    ],
     ['名前のない要素', lesson('<>\n本文\n</>', choice), /^A fragment is not allowed at the top level/],
   ])('%s は誤りになる（1件のみ）', (_name, body, reason) => {
     expectOneIssue(body, reason);
@@ -164,7 +193,11 @@ describe('import・export とコンポーネントの外の内容', () => {
     ['最上位のコードブロック', lesson('```\ncode\n```', choice), /^Only blank lines and comments are allowed outside components/],
     ['最上位の数式', lesson('$$\nx\n$$', choice), /^Only blank lines and comments are allowed outside components/],
     ['最上位のコメント以外の式', lesson('{1}', choice), /^Only blank lines and comments are allowed outside components/],
-    ['同じ段落の文章とページ', lesson('a <Explain title="x">b</Explain>', choice), /^Only blank lines and comments are allowed outside components/],
+    [
+      '同じ段落の文章とページ',
+      lesson('a <Explain title="x">b</Explain>', choice),
+      /^Only blank lines and comments are allowed outside components/,
+    ],
   ])('%s は誤りになる（1件のみ）', (_name, body, reason) => {
     expectOneIssue(body, reason);
   });
@@ -215,20 +248,68 @@ describe('子要素の定義', () => {
     ['Prompt がない', choiceOf([...options, explanation]), /^Choice has no Prompt/],
     ['Explanation がない', choiceOf([prompt, ...options]), /^Choice has no Explanation/],
     ['Prompt が2つ', choiceOf([prompt, prompt, ...options, explanation]), /^Choice must have exactly one Prompt \(found 2\)/],
-    ['Explanation が2つ（順序の誤りを出さない）', choiceOf([prompt, ...options, explanation, explanation]), /^Choice must have exactly one Explanation \(found 2\)/],
-    ['Option が1つ', choiceOf([prompt, '  <Option correct>A</Option>', explanation]), /^Choice must have at least 2 Option elements \(found 1\)/],
-    ['Item が1つ', `<Order initial={[0]}>\n${prompt}\n  <Item>a</Item>\n${explanation}\n</Order>`, /^Order must have at least 2 Item elements \(found 1\)/],
+    [
+      'Explanation が2つ（順序の誤りを出さない）',
+      choiceOf([prompt, ...options, explanation, explanation]),
+      /^Choice must have exactly one Explanation \(found 2\)/,
+    ],
+    [
+      'Option が1つ',
+      choiceOf([prompt, '  <Option correct>A</Option>', explanation]),
+      /^Choice must have at least 2 Option elements \(found 1\)/,
+    ],
+    [
+      'Item が1つ',
+      `<Order initial={[0]}>\n${prompt}\n  <Item>a</Item>\n${explanation}\n</Order>`,
+      /^Order must have at least 2 Item elements \(found 1\)/,
+    ],
     ['Pair が1つ', matchOf([pair]), /^Match must have at least 2 Pair elements \(found 1\)/],
-    ['Explanation が Option の前', choiceOf([prompt, explanation, ...options]), /^The children of Choice must be in the order Prompt, Option, Explanation/],
-    ['Prompt が Option の後', choiceOf([...options, prompt, explanation]), /^The children of Choice must be in the order Prompt, Option, Explanation/],
-    ['子要素の間の文章', choiceOf([prompt, '', '  テキスト', '', ...options, explanation]), /^Only whitespace and comments are allowed between the children of Choice/],
-    ['子要素の間のコメント以外の式', choiceOf([prompt, '', '  {1}', '', ...options, explanation]), /^Only whitespace and comments are allowed between the children of Choice/],
+    [
+      'Explanation が Option の前',
+      choiceOf([prompt, explanation, ...options]),
+      /^The children of Choice must be in the order Prompt, Option, Explanation/,
+    ],
+    [
+      'Prompt が Option の後',
+      choiceOf([...options, prompt, explanation]),
+      /^The children of Choice must be in the order Prompt, Option, Explanation/,
+    ],
+    [
+      '子要素の間の文章',
+      choiceOf([prompt, '', '  テキスト', '', ...options, explanation]),
+      /^Only whitespace and comments are allowed between the children of Choice/,
+    ],
+    [
+      '子要素の間のコメント以外の式',
+      choiceOf([prompt, '', '  {1}', '', ...options, explanation]),
+      /^Only whitespace and comments are allowed between the children of Choice/,
+    ],
     ['Pair の Right がない', matchOf([pair, '  <Pair><Left>a</Left></Pair>']), /^Pair must have exactly one Left and one Right/],
-    ['Pair の Left が2つ', matchOf([pair, '  <Pair><Left>a</Left><Left>c</Left><Right>b</Right></Pair>']), /^Pair must have exactly one Left and one Right/],
-    ['Pair の子要素の間の文章', matchOf([pair, '  <Pair><Left>a</Left>と<Right>b</Right></Pair>']), /^Only whitespace and comments are allowed between the children of Pair/],
-    ['単一選択で correct が0', choiceOf([prompt, '  <Option>A</Option>', '  <Option>B</Option>', explanation]), /^A single-answer Choice must have exactly one correct Option \(found 0\)/],
-    ['単一選択で correct が2つ', choiceOf([prompt, '  <Option correct>A</Option>', '  <Option correct>B</Option>', explanation]), /^A single-answer Choice must have exactly one correct Option \(found 2\)/],
-    ['複数選択で correct が0', choiceOf([prompt, '  <Option>A</Option>', '  <Option>B</Option>', explanation], ' multiple'), /^A multiple-answer Choice must have at least one correct Option/],
+    [
+      'Pair の Left が2つ',
+      matchOf([pair, '  <Pair><Left>a</Left><Left>c</Left><Right>b</Right></Pair>']),
+      /^Pair must have exactly one Left and one Right/,
+    ],
+    [
+      'Pair の子要素の間の文章',
+      matchOf([pair, '  <Pair><Left>a</Left>と<Right>b</Right></Pair>']),
+      /^Only whitespace and comments are allowed between the children of Pair/,
+    ],
+    [
+      '単一選択で correct が0',
+      choiceOf([prompt, '  <Option>A</Option>', '  <Option>B</Option>', explanation]),
+      /^A single-answer Choice must have exactly one correct Option \(found 0\)/,
+    ],
+    [
+      '単一選択で correct が2つ',
+      choiceOf([prompt, '  <Option correct>A</Option>', '  <Option correct>B</Option>', explanation]),
+      /^A single-answer Choice must have exactly one correct Option \(found 2\)/,
+    ],
+    [
+      '複数選択で correct が0',
+      choiceOf([prompt, '  <Option>A</Option>', '  <Option>B</Option>', explanation], ' multiple'),
+      /^A multiple-answer Choice must have at least one correct Option/,
+    ],
   ])('%s は誤りになる（1件のみ）', (_name, body, reason) => {
     expectOneIssue(body, reason);
   });
@@ -248,10 +329,18 @@ describe('属性', () => {
     ['title={1}', lesson('<Explain title={1}>\n本文\n</Explain>', choice), /^The title attribute of Explain must be a quoted string/],
     ['title={"a"}', lesson('<Explain title={"a"}>\n本文\n</Explain>', choice), /^The title attribute of Explain must be a quoted string/],
     ['title（値なし）', lesson('<Explain title>\n本文\n</Explain>', choice), /^The title attribute of Explain must be a quoted string/],
-    ['multiple="true"', choiceOf([prompt, ...options, explanation], ' multiple="true"'), /^The multiple attribute of Choice must be a boolean/],
+    [
+      'multiple="true"',
+      choiceOf([prompt, ...options, explanation], ' multiple="true"'),
+      /^The multiple attribute of Choice must be a boolean/,
+    ],
     ['multiple={1}', choiceOf([prompt, ...options, explanation], ' multiple={1}'), /^The multiple attribute of Choice must be a boolean/],
     // 複数選択にし、型の誤った correct を正解に数えるかどうかに依らず、正解の個数を誤りにしない
-    ['correct="yes"', choiceOf([prompt, '  <Option correct="yes">A</Option>', '  <Option correct>B</Option>', explanation], ' multiple'), /^The correct attribute of Option must be a boolean/],
+    [
+      'correct="yes"',
+      choiceOf([prompt, '  <Option correct="yes">A</Option>', '  <Option correct>B</Option>', explanation], ' multiple'),
+      /^The correct attribute of Option must be a boolean/,
+    ],
     ['Order の initial がない', orderOf(''), /^Order requires the initial attribute/],
     ['Match の initial がない', matchOf([pair, pair]).replace(' initial={[1, 0]}', ''), /^Match requires the initial attribute/],
     ['initial={[0, -1]}', orderOf(' initial={[0, -1]}'), /^The initial attribute of Order must be an array of non-negative integers/],
@@ -259,11 +348,19 @@ describe('属性', () => {
     ['initial="0,1"', orderOf(' initial="0,1"'), /^The initial attribute of Order must be an array of non-negative integers/],
     ['initial={["1", 0]}', orderOf(' initial={["1", 0]}'), /^The initial attribute of Order must be an array of non-negative integers/],
     ['initial={order}', orderOf(' initial={order}'), /^The initial attribute of Order must be an array of non-negative integers/],
-    ['Choice の initial', choiceOf([prompt, ...options, explanation], ' initial={[0, 1]}'), /^Choice does not accept the initial attribute/],
+    [
+      'Choice の initial',
+      choiceOf([prompt, ...options, explanation], ' initial={[0, 1]}'),
+      /^Choice does not accept the initial attribute/,
+    ],
     ['Prompt の属性', choiceOf(['  <Prompt id="x">問題</Prompt>', ...options, explanation]), /^Prompt does not accept the id attribute/],
     ['{...props}', lesson('<Explain title="a" {...props}>\n本文\n</Explain>', choice), /^Explain does not accept the \{\.\.\.\} attribute/],
     // 正解を1つにし、単一選択・複数選択のどちらとして扱っても、正解の個数を誤りにしない
-    ['multiple の重複', choiceOf([prompt, ...options, explanation], ' multiple multiple'), /^The multiple attribute of Choice is duplicated/],
+    [
+      'multiple の重複',
+      choiceOf([prompt, ...options, explanation], ' multiple multiple'),
+      /^The multiple attribute of Choice is duplicated/,
+    ],
   ])('%s は誤りになる（1件のみ）', (_name, body, reason) => {
     expectOneIssue(body, reason);
   });
@@ -287,14 +384,22 @@ describe('行番号と誤りの集約', () => {
   it.each([
     // 行番号は、誤りのある要素の開始行。子要素の間の要素は、段落の開始行ではなく要素の行
     ['置けない場所の要素', choiceOf([prompt, '  <div>x</div>', ...options, explanation]), 'div is not allowed in Choice (line 3)'],
-    ['属性の誤り', lesson(choice, '<Explain title={1}>\n本文\n</Explain>', choice), 'The title attribute of Explain must be a quoted string (line 8)'],
+    [
+      '属性の誤り',
+      lesson(choice, '<Explain title={1}>\n本文\n</Explain>', choice),
+      'The title attribute of Explain must be a quoted string (line 8)',
+    ],
     [
       '1行に書いたページ',
       lesson(explain(), '<Explain title="a">本文</Explain>', choice),
       'Explain must not be written on a single line; put the opening and closing tags on separate lines (line 5)',
     ],
     // 行番号は、import・export の文の開始行
-    ['import', lesson('import X from "y"', choice), 'import and export are not allowed (components are provided by the framework) (line 1)'],
+    [
+      'import',
+      lesson('import X from "y"', choice),
+      'import and export are not allowed (components are provided by the framework) (line 1)',
+    ],
     // 行番号は、コンポーネントの外の内容・子要素の間の文章（段落）の開始行
     ['最上位の文章', lesson(explain(), '本文', choice), 'Only blank lines and comments are allowed outside components (line 5)'],
     [
@@ -325,7 +430,10 @@ describe('行番号と誤りの集約', () => {
 
 describe('空白・コメントと、属性の誤りからの連鎖', () => {
   it.each([
-    ['1行に書いた Pair の子要素の間の空白', matchOf(['  <Pair><Left>a</Left> <Right>b</Right></Pair>', '  <Pair><Left>c</Left> <Right>d</Right></Pair>'])],
+    [
+      '1行に書いた Pair の子要素の間の空白',
+      matchOf(['  <Pair><Left>a</Left> <Right>b</Right></Pair>', '  <Pair><Left>c</Left> <Right>d</Right></Pair>']),
+    ],
     ['initial の中のコメント', orderOf(' initial={[1, /* c */ 0]}')],
   ])('%s では誤りがない', (_name, body) => {
     expect(issuesOf(body)).toEqual([]);
@@ -346,7 +454,11 @@ describe('空白・コメントと、属性の誤りからの連鎖', () => {
     // 置けない場所の要素の中身（図の参照を含む）は検証しない
     ['置けない場所の要素の中の画像', lesson('<Foo>\n![](../x.png)\n</Foo>', choice), /^Foo is not allowed at the top level/],
     // 文章と同じ段落のページもページとして数え、「ページがない」を連鎖させない
-    ['文章とページが同じ段落にしかない', 'text <Choice><Prompt>a</Prompt></Choice>', /^Only blank lines and comments are allowed outside components/],
+    [
+      '文章とページが同じ段落にしかない',
+      'text <Choice><Prompt>a</Prompt></Choice>',
+      /^Only blank lines and comments are allowed outside components/,
+    ],
   ])('%s は誤りになる（1件のみ）', (_name, body, reason) => {
     expectOneIssue(body, reason);
   });
@@ -443,7 +555,10 @@ describe('本文の式とHTMLの要素の属性', () => {
   });
 
   it('式ごとに1件の誤りになる', () => {
-    expect(issuesOf(lesson(explain('{1}と{2}'), choice))).toEqual([`${expressionIssue('Explain')} (line 2)`, `${expressionIssue('Explain')} (line 2)`]);
+    expect(issuesOf(lesson(explain('{1}と{2}'), choice))).toEqual([
+      `${expressionIssue('Explain')} (line 2)`,
+      `${expressionIssue('Explain')} (line 2)`,
+    ]);
   });
 
   it.each([
@@ -479,7 +594,11 @@ describe('本文の式とHTMLの要素の属性', () => {
     // 要素は2行、属性は3行。誤りは要素の開始行になる
     ['複数行の要素の属性の値が式', '<span\n  title={a}>x</span>', 'The title attribute of span must be a quoted string (line 2)'],
     ['{...props} の属性', '<span {...x}>x</span>', 'span does not accept the {...} attribute (line 2)'],
-    ['属性の式の中のコンポーネント（検証しない）', '<span title={<Foo />}>x</span>', 'The title attribute of span must be a quoted string (line 2)'],
+    [
+      '属性の式の中のコンポーネント（検証しない）',
+      '<span title={<Foo />}>x</span>',
+      'The title attribute of span must be a quoted string (line 2)',
+    ],
   ])('HTMLの要素の%sは、1件の誤りになる', (_name, body, issue) => {
     expect(issuesOf(lesson(explain(body), choice))).toEqual([issue]);
   });
@@ -543,7 +662,9 @@ describe('本文の式とHTMLの要素の属性', () => {
   });
 
   it('img 要素の属性の式は、img 要素の誤りのみになる', () => {
-    expect(issuesOf(lesson(explain('<img src={x} alt="図" />'), choice))).toEqual(['img elements are not allowed; write the image as ![alt](url) (line 2)']);
+    expect(issuesOf(lesson(explain('<img src={x} alt="図" />'), choice))).toEqual([
+      'img elements are not allowed; write the image as ![alt](url) (line 2)',
+    ]);
   });
 });
 

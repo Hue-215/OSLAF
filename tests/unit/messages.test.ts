@@ -118,6 +118,7 @@ describe('stringLiterals', () => {
     const code = [
       "const a = 'x'; // 'コメント'",
       '/* "コメント" */ const b = "y";',
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: テンプレートリテラルを含むソースコードを、文字列として与える
       'const c = `p${a + `q${b}`}r`;',
       "const d = /'[\"]/.test(a) ? { e: 'z' } : 1 / 2 / 3;",
       'function f() { return /"/; }',
@@ -127,6 +128,7 @@ describe('stringLiterals', () => {
   });
 
   it('除算とテンプレートの後の、日本語の文字列を取り出す', () => {
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: テンプレートリテラルを含むソースコードを、文字列として与える
     const code = "const a = `x${b}日本語`;\nconst c = d / 2;\nconst e = '日本';\nconst f = g(h) / 2 + i / 3;\nthrow new Error(`誤り`);";
 
     expect(stringLiterals(code)).toEqual(['x', '日本語', '日本', '誤り']);
