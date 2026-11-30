@@ -6,7 +6,7 @@ import remarkMath from 'remark-math';
 import remarkMdx from 'remark-mdx';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
-import { isPermutation } from './questions/answer.ts';
+import { isOrderCorrect, isPermutation } from './questions/answer.ts';
 
 /** ページの種類。content.ts のスキーマと出題画面も、この定義を使う */
 export const PAGE_TYPES = ['explain', 'choice', 'order', 'match'] as const;
@@ -163,9 +163,6 @@ export function initialAttribute(element: JsxElement): number[] | undefined {
   const { value } = attributes[0];
   return typeof value === 'object' && value !== null ? indicesLiteral(singleExpression(value.data?.estree)) : undefined;
 }
-
-/** 正解の順序（0, 1, …）と同じか */
-const isOrderSorted = (values: readonly number[]) => values.every((value, index) => value === index);
 
 const ESM_ISSUE = 'import and export are not allowed (components are provided by the framework)';
 
@@ -383,7 +380,7 @@ class BodyValidator {
         `The initial attribute of ${name} must contain each ${item} position from 0 to ${count - 1} exactly once (found [${initial.join(', ')}])`,
         element,
       );
-    } else if (type === 'order' && isOrderSorted(initial)) {
+    } else if (type === 'order' && isOrderCorrect(initial)) {
       this.add(`The initial attribute of ${name} must differ from the correct order`, element);
     }
   }

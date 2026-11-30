@@ -15,20 +15,21 @@ export interface RemarkQuestionsOptions {
 
 type FlowElement = Extract<RootContent, { type: 'mdxJsxFlowElement' }>;
 
+/** 文字列の値の属性 */
+const stringAttributes = (attributes: Record<string, string>) =>
+  Object.entries(attributes).map(([name, value]) => ({ type: 'mdxJsxAttribute' as const, name, value }));
+
 const flowElement = (name: string, attributes: Record<string, string>, children: JsxElement[]): FlowElement => ({
   type: 'mdxJsxFlowElement',
   name,
-  attributes: Object.entries(attributes).map(([attribute, value]) => ({ type: 'mdxJsxAttribute', name: attribute, value })),
+  attributes: stringAttributes(attributes),
   children: children as FlowElement['children'],
 });
 
 /** 要素に文字列の属性を加えた新しい要素 */
 const withAttributes = (element: JsxElement, attributes: Record<string, string>): JsxElement => ({
   ...element,
-  attributes: [
-    ...element.attributes,
-    ...Object.entries(attributes).map(([name, value]) => ({ type: 'mdxJsxAttribute' as const, name, value })),
-  ],
+  attributes: [...element.attributes, ...stringAttributes(attributes)],
 });
 
 /** 組み替えられない構造。検証を通った内容では発生しないため、フレームワークの内部の誤りとして扱う */
@@ -72,20 +73,19 @@ function regroupMatch(match: JsxElement) {
       const children = childElements(pair);
       const left = children.filter((child) => child.name === 'Left');
       const right = children.filter((child) => child.name === 'Right');
-      return left.length === 1 && right.length === 1 ? { left: left[0], right: right[0] } : undefined;
+      if (left.length !== 1 || right.length !== 1) throw new ArrangeError('each Pair must have exactly one Left and one Right');
+      return { left: left[0], right: right[0] };
     });
-    if (sides.some((side) => !side)) throw new ArrangeError('each Pair must have exactly one Left and one Right');
-    const valid = sides as { left: JsxElement; right: JsxElement }[];
     return flowElement('MatchBoard', {}, [
       flowElement(
         'MatchColumn',
         { side: 'left' },
-        valid.map(({ left }, pair) => withAttributes(left, { pair: String(pair) })),
+        sides.map(({ left }, pair) => withAttributes(left, { pair: String(pair) })),
       ),
       flowElement(
         'MatchColumn',
         { side: 'right' },
-        initial.map((pair) => withAttributes(valid[pair].right, { pair: String(pair) })),
+        initial.map((pair) => withAttributes(sides[pair].right, { pair: String(pair) })),
       ),
     ]);
   });

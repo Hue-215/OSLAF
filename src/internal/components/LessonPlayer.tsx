@@ -181,6 +181,7 @@ function pageIssues(pages: PageElements[], pageTypes: PageType[]): string[] {
     }
     if (page.type === 'match') {
       const count = page.matchLeft.length;
+      // data-pair の重複・欠落で、配列に抜けがないか（抜けは length に数えられるが、Object.keys に現れない）
       const complete = (items: MatchItemElements[]) => items.length === count && Object.keys(items).length === count;
       if (count < 2 || !complete(page.matchLeft) || !complete(page.matchRight)) return [`${where} has invalid Match items`];
     }
@@ -314,7 +315,8 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
     pages.forEach((p, i) => {
       const current = answers[i] ?? initialAnswer(p);
       const status = judgements[i]?.status ?? 'answering';
-      const shown = status === 'revealed';
+      const answering = status === 'answering';
+      const revealed = status === 'revealed';
       if (current.type === 'order' && p.orderList) {
         const { order } = current;
         const elements = order.map((position) => p.orderItems[position].element);
@@ -324,9 +326,9 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
           const item = p.orderItems[position];
           item.number.textContent = String(k + 1);
           item.handle.setAttribute('aria-label', `${k + 1}番目 / ${order.length}。↑↓キーで移動`);
-          item.handle.hidden = status !== 'answering';
-          item.element.classList.toggle('is-correct', shown && position === k);
-          item.element.classList.toggle('is-incorrect', shown && position !== k);
+          item.handle.hidden = !answering;
+          item.element.classList.toggle('is-correct', revealed && position === k);
+          item.element.classList.toggle('is-incorrect', revealed && position !== k);
         });
         const focus = pendingFocusRef.current;
         if (focus !== null && i === index) {
@@ -341,13 +343,13 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
           item.element.setAttribute('aria-pressed', String(isSelected));
           item.element.classList.toggle('is-selected', isSelected);
           // 判定後は操作を無視する。文字色を変えずに正誤の表示を読めるよう、disabled の見た目にしない
-          if (status === 'answering') item.element.removeAttribute('aria-disabled');
+          if (answering) item.element.removeAttribute('aria-disabled');
           else item.element.setAttribute('aria-disabled', 'true');
         };
         p.matchLeft.forEach((item, pair) => {
           sync(item, 'left', pair);
-          item.element.classList.toggle('is-correct', shown && pairs[pair] === pair);
-          item.element.classList.toggle('is-incorrect', shown && pairs[pair] !== pair);
+          item.element.classList.toggle('is-correct', revealed && pairs[pair] === pair);
+          item.element.classList.toggle('is-incorrect', revealed && pairs[pair] !== pair);
         });
         p.matchRight.forEach((item, pair) => {
           sync(item, 'right', pair);
