@@ -694,13 +694,86 @@ describe('属性の重複と空の配列', () => {
     expectOneIssue(orderOf(' initial={[1, 0]} initial={[0, 1]}'), /^The initial attribute of Order is duplicated/);
   });
 
-  it('initial={[]} は、型の誤りにならない（値の条件は並び替え・組み合わせの実装で検証する）', () => {
-    expect(issuesOf(orderOf(' initial={[]}'))).toEqual([]);
+  it('initial={[]} は、型の誤りにならず、値の誤り（位置の欠落）のみになる', () => {
+    expectOneIssue(
+      orderOf(' initial={[]}'),
+      /^The initial attribute of Order must contain each Item position from 0 to 1 exactly once \(found \[\]\)/,
+    );
   });
 
   it('行のずれが分からない（null）場合は、行番号を付けない', () => {
     const body = lesson(explain(), choiceOf([...options, explanation]));
 
     expect(analyzeLessonBody(body, { lineOffset: null }).issues).toEqual(['Choice has no Prompt']);
+  });
+});
+
+describe('initial の値', () => {
+  const pairs = (count: number) => Array.from({ length: count }, (_, i) => `  <Pair><Left>l${i}</Left><Right>r${i}</Right></Pair>`);
+  const matchWith = (initial: string, count = 2) =>
+    `<Match initial={${initial}}>\n${prompt}\n${pairs(count).join('\n')}\n${explanation}\n</Match>`;
+  const items = (count: number) => Array.from({ length: count }, (_, i) => `  <Item>i${i}</Item>`);
+  const orderWith = (initial: string, count = 2) =>
+    `<Order initial={${initial}}>\n${prompt}\n${items(count).join('\n')}\n${explanation}\n</Order>`;
+
+  it.each([
+    [
+      'Order の位置の重複',
+      orderWith('[0, 0]'),
+      /^The initial attribute of Order must contain each Item position from 0 to 1 exactly once \(found \[0, 0\]\)/,
+    ],
+    [
+      'Order の位置の欠落',
+      orderWith('[2, 0]', 3),
+      /^The initial attribute of Order must contain each Item position from 0 to 2 exactly once \(found \[2, 0\]\)/,
+    ],
+    [
+      'Order の範囲外の位置',
+      orderWith('[1, 2]'),
+      /^The initial attribute of Order must contain each Item position from 0 to 1 exactly once \(found \[1, 2\]\)/,
+    ],
+    [
+      'Order の余分な位置',
+      orderWith('[1, 0, 1]'),
+      /^The initial attribute of Order must contain each Item position from 0 to 1 exactly once \(found \[1, 0, 1\]\)/,
+    ],
+    ['Order が正解の順序と同じ', orderWith('[0, 1, 2]', 3), /^The initial attribute of Order must differ from the correct order/],
+    [
+      'Match の位置の重複',
+      matchWith('[1, 1]'),
+      /^The initial attribute of Match must contain each Pair position from 0 to 1 exactly once \(found \[1, 1\]\)/,
+    ],
+    [
+      'Match の位置の欠落',
+      matchWith('[2, 0]', 3),
+      /^The initial attribute of Match must contain each Pair position from 0 to 2 exactly once \(found \[2, 0\]\)/,
+    ],
+  ])('%s は誤りになる（1件のみ）', (_name, body, pattern) => {
+    expectOneIssue(body, pattern);
+  });
+
+  it('誤りの行番号は、Order・Match の要素の行になる', () => {
+    expect(issuesOf(lesson(explain(), orderWith('[0, 1]')))[0]).toMatch(/ \(line 5\)$/);
+  });
+
+  it.each([
+    ['Order の正しい initial', orderWith('[2, 0, 3, 1]', 4)],
+    ['Match の initial が Pair の順と同じ', matchWith('[0, 1]')],
+    ['Match の正しい initial', matchWith('[2, 0, 1]', 3)],
+  ])('%s は誤りにならない', (_name, body) => {
+    expect(issuesOf(body)).toEqual([]);
+  });
+
+  it.each([
+    ['initial の型の誤り', orderWith('[0, -1]'), /^The initial attribute of Order must be an array of non-negative integers/],
+    [
+      'initial の重複',
+      `<Order initial={[0, 0]} initial={[0, 1]}>\n${prompt}\n${items(2).join('\n')}\n${explanation}\n</Order>`,
+      /^The initial attribute of Order is duplicated/,
+    ],
+    ['Item が1つで、位置が重複する initial', orderWith('[0, 0]', 1), /^Order must have at least 2 Item elements \(found 1\)/],
+    ['Pair が1つで、位置が範囲外の initial', matchWith('[1]', 1), /^Match must have at least 2 Pair elements \(found 1\)/],
+  ])('%s では、initial の値の誤りを連鎖して表示しない', (_name, body, pattern) => {
+    expectOneIssue(body, pattern);
   });
 });

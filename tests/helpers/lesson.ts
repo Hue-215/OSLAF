@@ -59,3 +59,41 @@ export const unitCircle = {
 
 /** examples/subject のレッスン trig/graph（説明と単一選択の2ページ） */
 export const graph = { path: '/math/trig/graph/', pages: 2, correct: [2], wrong: [0] };
+
+/** 現在のページの並び替えの項目（表示順） */
+export const orderItems = (page: Page): Locator => page.locator('[data-order-item]:visible');
+/** 並び替えの項目のドラッグハンドル */
+export const orderHandle = (item: Locator): Locator => item.getByRole('button');
+/** 現在のページの組み合わせの列（side は「左列」か「右列」）の項目 */
+export const matchItems = (page: Page, side: '左列' | '右列'): Locator =>
+  page.getByRole('group', { name: side }).filter({ visible: true }).locator('[data-match-item]');
+/** 組み合わせの項目の記号のバッジ */
+export const matchBadge = (item: Locator): Locator => item.locator('[data-match-badge]');
+/** 要素の中のKaTeXの出力に含まれるTeXのソース（annotation）。MDXの記述と比較する */
+export async function texSources(locator: Locator): Promise<string[]> {
+  return Promise.all((await locator.all()).map(async (item) => (await item.locator('annotation').first().textContent())?.trim() ?? ''));
+}
+
+/**
+ * examples/subject のレッスン calc/rules。ページ1は説明、ページ2は並び替え、ページ3は組み合わせ。
+ * order.items は正解の順の項目、order.initial は初期表示の順（items の位置）。
+ * match の left・right は Pair の順の TeX のソース、match.initial は右列の表示順（Pair の位置）
+ */
+export const rules = {
+  path: '/math/calc/rules/',
+  pages: 3,
+  order: {
+    items: [
+      'xからx+hまでの関数の変化量を求める',
+      '変化量をhで割り、平均変化率を求める',
+      '式を整理して、分母のhを約分する',
+      'hを0に近づけた極限を求める',
+    ],
+    initial: [2, 0, 3, 1],
+  },
+  match: {
+    left: ['x^2', '\\sin x', 'e^x', '\\log x'],
+    right: ['2x', '\\cos x', 'e^x', '\\dfrac{1}{x}'],
+    initial: [3, 0, 2, 1],
+  },
+};

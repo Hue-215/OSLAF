@@ -395,6 +395,193 @@ a {
   color: var(--incorrect);
 }
 
+/* 並び替え・組み合わせ（docs/lesson-screen.md#並び替え、#組み合わせ）。
+   フィードバックの位置は本文（Prompt、項目、Explanation）の後に出力するため、順序で解説の前に置く */
+.order,
+.match {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.order > .prompt,
+.match > .prompt {
+  order: 0;
+  font-weight: 700;
+}
+
+.order > .order-list,
+.match > .match-board {
+  order: 1;
+}
+
+.order > .feedback-slot,
+.match > .feedback-slot {
+  order: 2;
+}
+
+.order > .explanation,
+.match > .explanation {
+  order: 3;
+}
+
+.order-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.order-item {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--fg-faint);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.order-item.is-dragging {
+  position: relative;
+  z-index: 1;
+  border-color: var(--accent);
+  box-shadow:
+    inset 0 0 0 1px var(--accent),
+    0 4px 12px rgb(0 0 0 / 0.25);
+}
+
+.order-item.is-correct,
+.match-item.is-correct {
+  border-color: var(--correct);
+  box-shadow: inset 0 0 0 1px var(--correct);
+}
+
+.order-item.is-incorrect,
+.match-item.is-incorrect {
+  border-color: var(--incorrect);
+  box-shadow: inset 0 0 0 1px var(--incorrect);
+}
+
+.order-number {
+  color: var(--accent);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.order-body,
+.match-body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.order-note,
+.match-note {
+  color: var(--incorrect);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.order-handle {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: grab;
+  /* タッチでのドラッグ中に、ページをスクロールさせない */
+  touch-action: none;
+  user-select: none;
+}
+
+.order-handle:hover {
+  background: var(--fg-faint);
+  color: var(--fg);
+}
+
+.order-item.is-dragging .order-handle {
+  cursor: grabbing;
+}
+
+.order-mark,
+.match-mark {
+  display: inline-flex;
+  flex: none;
+}
+
+.order-mark:empty,
+.match-mark:empty {
+  display: none;
+}
+
+/* 組み合わせは、幅400pxでも2列を横に並べる */
+.match-board {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.match-column {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.match-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 8px;
+  border: 1px solid var(--fg-faint);
+  border-radius: var(--radius);
+  background: var(--bg);
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.match-column-right .match-item {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.match-item:hover:not([aria-disabled='true']) {
+  border-color: var(--fg-muted);
+}
+
+.match-item.is-selected {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.match-item[aria-disabled='true'] {
+  cursor: default;
+}
+
+.badge {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.625rem;
+  height: 1.625rem;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--bg);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.badge.badge-empty {
+  border: 1px dashed var(--fg-muted);
+  background: transparent;
+}
+
 /* フィードバック（docs/lesson-screen.md#フィードバック） */
 .feedback {
   display: flex;
