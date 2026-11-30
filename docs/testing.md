@@ -23,7 +23,7 @@
 | `npm run check:licenses` | 依存のライセンスを確認する（[技術選定](tech-stack.md#決定)） |
 | `npm run typecheck` | 型チェック（[静的な検査](#静的な検査)） |
 | `npm run lint` | リンター・整形・importの並びの検査（[静的な検査](#静的な検査)） |
-| `npm run format` | 整形・importの並び・安全な自動修正を適用する |
+| `npm run format` | 整形・importの並び・安全な自動修正を適用する（[静的な検査](#静的な検査)） |
 
 `examples/`のプロジェクトは、テストの前に`npm install --install-links`でインストールする。
 
@@ -35,8 +35,8 @@
 | --- | --- |
 | 型チェックの対象 | `tsconfig.json`の`include`（`src/`、`tests/`、ルートの`*.config.ts`。`examples/`と`tests/.tmp/`を除く） |
 | Biomeの対象 | `src/`・`tests/`の`.ts`・`.tsx`・`.mjs`・`.astro`と、ルートの`*.config.ts`（`tests/.tmp/`を除く）。設定ファイルの`biome.json`は、Biomeが常に整形の対象にする |
-| Biomeの規則 | 推奨の規則（`recommended`）から、`style/noNonNullAssertion`を外したもの。`npm run lint`は警告も失敗にする |
-| 整形 | 空白2つのインデント、行の長さ140、シングルクォート |
+| Biomeの規則 | 推奨の規則（`recommended`）から、`style/noNonNullAssertion`を除外したもの。`npm run lint`は警告も失敗にする |
+| 整形 | 空白2つのインデント、行の長さ140、シングルクォート（JSXの属性はダブルクォート） |
 
 - 規則を個別に抑制する場合は、`biome-ignore`のコメントに理由を書く。`.astro`のテンプレートでは、出力のHTMLに残らないよう`{/* biome-ignore ... */}`の形で書く
 - `.astro`のテンプレートの検査・整形はexperimentalの機能のため、`.astro`に自動修正を適用した場合は、コミット前に差分を目視で確認する

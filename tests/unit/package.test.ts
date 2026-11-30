@@ -1,4 +1,4 @@
-// パッケージの内容と公開API（docs/distribution.md#確認項目）
+// パッケージの内容と公開API（docs/distribution.md#確認項目）、CIのジョブ（docs/testing.md#ci）
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -45,16 +45,23 @@ describe('科目のパッケージ（examples/subject）', () => {
 
 // CI のジョブ（docs/testing.md#ci）
 describe('CI', () => {
-  interface Step {
-    run?: string;
+  /** 失敗の扱いに関わる設定（if・shell・defaults・continue-on-error） */
+  interface Conditions {
+    if?: unknown;
+    shell?: unknown;
+    defaults?: unknown;
     'continue-on-error'?: unknown;
   }
+  interface Step extends Conditions {
+    run?: string;
+  }
   const workflow = parse(readFileSync(join(repoRoot, '.github/workflows/ci.yml'), 'utf8')) as {
-    jobs: { test: { steps: Step[]; 'continue-on-error'?: unknown } };
+    defaults?: unknown;
+    jobs: { test: Conditions & { steps: Step[] } };
   };
   const job = workflow.jobs.test;
 
-  /** run の各コマンド（行と && で区切ったもの）に command がある手順 */
+  /** run を行と && で区切ったコマンドのいずれかが command と一致する、最初の手順 */
   function stepRunning(command: string): Step | undefined {
     return job.steps.find((step) =>
       (step.run ?? '')
@@ -68,7 +75,13 @@ describe('CI', () => {
     const step = stepRunning(command);
 
     expect(step).toBeDefined();
-    expect(step?.['continue-on-error']).toBeUndefined();
-    expect(job['continue-on-error']).toBeUndefined();
+    // 条件による省略、終了コードを無視するシェル、失敗の無視がない
+    for (const target of [step, job]) {
+      expect(target?.if).toBeUndefined();
+      expect(target?.shell).toBeUndefined();
+      expect([undefined, false]).toContain(target?.['continue-on-error']);
+    }
+    expect(job.defaults).toBeUndefined();
+    expect(workflow.defaults).toBeUndefined();
   });
 });

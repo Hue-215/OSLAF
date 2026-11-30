@@ -7,6 +7,8 @@
       "src/**/*.mjs",
       "src/**/*.astro",
       "tests/**/*.ts",
+      "tests/**/*.tsx",
+      "tests/**/*.astro",
       "tests/**/*.mjs",
       "!tests/.tmp",
       "*.config.ts"

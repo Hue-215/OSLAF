@@ -1,5 +1,5 @@
 // リンター・フォーマッターの設定（docs/testing.md#静的な検査）。
-// 一時ディレクトリにリポジトリの biome.json を複製し、違反を含むファイルを置いて実行する。
+// 一時ディレクトリにリポジトリの biome.json を複製し、違反を含むファイルを配置して実行する。
 // tests/.tmp/ はルートの設定では対象外だが、一時ディレクトリの中で実行すると、その中の biome.json が使われる
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -15,7 +15,7 @@ afterAll(() => {
   for (const dir of tmpDirs) rmSync(dir, { recursive: true, force: true });
 });
 
-/** files を置いた一時ディレクトリを作り、リポジトリの biome.json を複製する */
+/** files を配置した一時ディレクトリを作り、リポジトリの biome.json を複製する */
 function makeProject(files: Record<string, string>): string {
   const root = join(repoRoot, 'tests/.tmp');
   mkdirSync(root, { recursive: true });
@@ -37,8 +37,16 @@ interface Diagnostic {
 /** dir で biome lint を実行し、診断のパスと規則の組を返す */
 function lintDiagnostics(dir: string): { path: string; category: string }[] {
   const result = spawnSync(biome, ['lint', '--reporter=json', '--max-diagnostics=1000', '.'], { cwd: dir, encoding: 'utf8' });
-  if (result.status !== 0 && result.status !== 1) throw new Error(`biome lint exited with ${result.status}: ${result.stderr}`);
-  const report = JSON.parse(result.stdout) as { diagnostics: Diagnostic[] };
+  if (result.status !== 0 && result.status !== 1) {
+    throw new Error(`biome lint exited with ${result.status} (signal: ${result.signal}): ${result.error ?? result.stderr}`);
+  }
+  let report: { diagnostics: Diagnostic[] };
+  try {
+    report = JSON.parse(result.stdout);
+  } catch (error) {
+    // 設定の誤りなどでは、終了コード 1 で JSON を出力しない
+    throw new Error(`biome lint did not output JSON (exit ${result.status}): ${result.stderr}`, { cause: error });
+  }
   return report.diagnostics.map((d) => ({ path: d.location?.path ?? '', category: d.category }));
 }
 
@@ -46,7 +54,17 @@ const DEBUGGER = 'debugger;\n';
 const ASTRO_DEBUGGER = '---\ndebugger;\n---\n<p>a</p>\n';
 
 describe('検査の対象', () => {
-  const included = ['src/a.ts', 'src/a.tsx', 'src/a.mjs', 'src/components/A.astro', 'tests/unit/a.ts', 'tests/a.mjs', 'vitest.config.ts'];
+  const included = [
+    'src/a.ts',
+    'src/a.tsx',
+    'src/a.mjs',
+    'src/components/A.astro',
+    'tests/unit/a.ts',
+    'tests/a.tsx',
+    'tests/A.astro',
+    'tests/a.mjs',
+    'vitest.config.ts',
+  ];
   const excluded: Record<string, string> = {
     'tests/.tmp/a.ts': DEBUGGER,
     'examples/a.ts': DEBUGGER,
@@ -94,7 +112,7 @@ describe('.astro のテンプレート', () => {
 describe('npm run lint', () => {
   const pkg = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
 
-  /** package.json の scripts.lint を、files を置いた一時ディレクトリで実行し、終了コードを返す */
+  /** package.json の scripts.lint を、files を配置した一時ディレクトリで実行し、終了コードと出力を返す */
   function runLint(files: Record<string, string>): { status: number | null; output: string } {
     const dir = makeProject(files);
     const result = spawnSync(pkg.scripts.lint, {
@@ -113,13 +131,18 @@ describe('npm run lint', () => {
   });
 
   it.each([
-    ['警告の規則の違反だけ', 'export function f(): void {\n  const unused = 1;\n}\n'],
-    ['整形の違反だけ', "export const a = 'x'\n"],
-    ['import の並びの違反だけ', "import { b } from './b.ts';\nimport { a } from './a.ts';\n\nexport const c = a + b;\n"],
-  ])('%s のファイルでは失敗する', (_name, source) => {
-    // Biome は、指摘があると 1 を返す（コマンドが見つからない場合などと区別する）
+    ['警告の規則の違反だけ', 'export function f(): void {\n  const unused = 1;\n}\n', 'lint/correctness/noUnusedVariables'],
+    ['整形の違反だけ', "export const a = 'x'\n", 'format'],
+    [
+      'import の並びの違反だけ',
+      "import { b } from './b.ts';\nimport { a } from './a.ts';\n\nexport const c = a + b;\n",
+      'assist/source/organizeImports',
+    ],
+  ])('%s のファイルでは失敗する', (_name, source, category) => {
     const { status, output } = runLint({ 'src/a.ts': source });
 
+    // Biome は指摘があると 1 を返す。終了コードを 1 に限定し、コマンドが見つからない場合（127）などの失敗と区別する
     expect(status, output).toBe(1);
+    expect(output).toContain(category);
   });
 });
