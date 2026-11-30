@@ -145,6 +145,34 @@ const isBlank = (node: Nodes) => node.type === 'text' && node.value.trim() === '
 
 const ESM_ISSUE = 'import and export are not allowed (components are provided by the framework)';
 
+/**
+ * 本文に書けないHTMLの要素と、その誤りの理由。要素名で判定し、属性は見ない。
+ * 書けない理由は、要素ごとに docs/content-schema.md#書けないhtmlの要素 に記載する
+ */
+const EMBED_ISSUE = 'elements are not allowed; only images can be embedded, written as ![alt](url)';
+/** キーは小文字。ブラウザーはHTMLの要素名の大文字・小文字を区別せず、SVGの中の feimage も feImage に直すため、小文字にして照合する */
+const FORBIDDEN_ELEMENTS: ReadonlyMap<string, string> = new Map([
+  ...['img', 'picture', 'source', 'video', 'audio', 'track', 'iframe', 'embed', 'object', 'input', 'image', 'use', 'feimage'].map(
+    (name) => [name, EMBED_ISSUE] as const,
+  ),
+  ...['script', 'link', 'style', 'base', 'meta', 'plaintext', 'animate', 'set'].map(
+    (name) => [name, 'elements are not allowed in lessons'] as const,
+  ),
+]);
+
+/** 名前に : を含む属性のうち、書ける名前空間。それ以外は Astro の指示子（set:html など）として書けない */
+const ALLOWED_NAMESPACE = /^(xlink|xml|xmlns):/i;
+
+/**
+ * javascript: のURLか（docs/content-schema.md#書けない属性）。ブラウザーのURLの解釈に合わせ、
+ * 先頭の空白と制御文字（U+0000〜U+0020）と、途中のタブ・改行を除き、大文字・小文字を区別せずに判定する
+ */
+function isJavascriptUrl(url: string): boolean {
+  let start = 0;
+  while (start < url.length && url.charCodeAt(start) <= 0x20) start++;
+  return /^javascript:/i.test(url.slice(start).replace(/[\t\n\r]/g, ''));
+}
+
 interface Page {
   node: Nodes;
   type: PageType;
@@ -220,22 +248,33 @@ class BodyValidator {
   }
 
   /**
-   * HTMLの要素の属性が、式を含まない形（引用符の文字列・属性名のみ）か検証する。
-   * 式はビルド時に評価されるため、属性の値の式と {...props} を書けないものとする（属性名は検証しない）
+   * HTMLの要素の属性を検証する（docs/content-schema.md#書けない属性）。式はビルド時に評価されるため、属性の値の式と {...props} を書けない。
+   * 属性名はイベントハンドラーと Astro の指示子、値は javascript: のURLの条件のみ検証する
    */
   checkHtmlAttributes(element: JsxElement) {
     const name = elementLabel(element);
     for (const attribute of element.attributes) {
       if (attribute.type === 'mdxJsxExpressionAttribute') {
         this.add(`${name} does not accept the {...} attribute`, element);
-      } else if (typeof attribute.value === 'object' && attribute.value !== null) {
-        this.add(`The ${attribute.name} attribute of ${name} must be ${TYPE_NAMES.string}`, element);
+        continue;
+      }
+      // 属性名の誤りを、値の誤りより優先する（属性ごとに1件）
+      const { name: attributeName, value } = attribute;
+      if (/^on/i.test(attributeName)) {
+        this.add(`The ${attributeName} attribute of ${name} is not allowed (event handler attributes run code)`, element);
+      } else if (attributeName.includes(':') && !ALLOWED_NAMESPACE.test(attributeName)) {
+        this.add(`The ${attributeName} attribute of ${name} is not allowed (Astro directives are not allowed in lessons)`, element);
+      } else if (typeof value === 'object' && value !== null) {
+        this.add(`The ${attributeName} attribute of ${name} must be ${TYPE_NAMES.string}`, element);
+      } else if (typeof value === 'string' && isJavascriptUrl(value)) {
+        // URLを受け取る属性を列挙すると漏れるため、属性名によらず判定する
+        this.add(`The ${attributeName} attribute of ${name} must not be a javascript: URL`, element);
       }
     }
   }
 
   /**
-   * 本文（コンポーネントを置けない場所）の中のコンポーネント、画像、式の書き方を検証する。img 以外のHTMLの要素の中も探す。
+   * 本文（コンポーネントを置けない場所）の中のコンポーネント、画像、リンク、式、HTMLの要素と属性の書き方を検証する。HTMLの要素の中も探す（書けないHTMLの要素の中は探さない）。
    * 本文の式はコメントのみとする。式はビルド時に評価され、式の中のJSXを検証しても、関数の呼び出しなどJSX以外の部分が実行されるため
    */
   checkBody(nodes: readonly Nodes[], owner: string) {
@@ -253,15 +292,21 @@ class BodyValidator {
         for (const message of imageRefIssues(node.url, node.alt)) this.add(message, node);
         continue;
       }
-      // 画像はインライン形式のみとする。参照形式の画像は図の参照の検証と変換（remark-figures）を経ずに Astro に取り込まれ、
-      // img 要素は Astro が取り込まないため（docs/content-schema.md#図）
+      // 画像はインライン形式のみとする。参照形式の画像は図の参照の検証と変換（remark-figures）を経ずに Astro に取り込まれるため（docs/content-schema.md#図）
       if (node.type === 'imageReference') {
         this.add('Reference-style images are not allowed; write the image as ![alt](url)', node);
         continue;
       }
-      if (isJsxElement(node) && node.name === 'img') {
-        this.add('img elements are not allowed; write the image as ![alt](url)', node);
-        continue;
+      if ((node.type === 'link' || node.type === 'definition') && isJavascriptUrl(node.url)) {
+        this.add('Links must not be javascript: URLs', node);
+      }
+      if (isJsxElement(node) && isNamed(node) && !isComponent(node)) {
+        const forbidden = FORBIDDEN_ELEMENTS.get(node.name.toLowerCase());
+        if (forbidden !== undefined) {
+          // 中身（属性を含む）は検証しない
+          this.add(`${node.name} ${forbidden}`, node);
+          continue;
+        }
       }
       if (isJsxElement(node) && isComponent(node)) {
         // 置けない場所の要素は、中身を検証しない
