@@ -308,6 +308,17 @@ const failures: FailureCase[] = [
       `${explain.replace('本文です。', '{<img src="../x.png" />}')}\n\n${choice}`,
       /Expressions other than comments are not allowed in Explain/,
     ],
+    ['video 要素', `${explain.replace('本文です。', '<video src="./figures/x.mp4" />')}\n\n${choice}`, /video elements are not allowed/],
+    [
+      'javascript: のURLの属性',
+      `${explain.replace('本文です。', '<a href="javascript:f()">x</a>')}\n\n${choice}`,
+      /must not be a javascript: URL/,
+    ],
+    [
+      '表にない属性',
+      `${explain.replace('本文です。', '<div style="x">y</div>')}\n\n${choice}`,
+      /The style attribute of div is not allowed in lessons/,
+    ],
   ].map(([name, body, reason]) => ({
     name: `本文：${name as string}`,
     files: curriculumWith({ 'a/u1/l1.mdx': mdx(body as string) }),
