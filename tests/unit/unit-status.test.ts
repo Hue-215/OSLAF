@@ -62,6 +62,14 @@ describe('computeUnitProgress', () => {
     expect(progress.get('math/calc')?.nextLessonId).toBe('math/calc/l3');
   });
 
+  it('科目内で最初の未完了のユニットが未着手で、その後に学習中のユニットがある場合は、両方に次のレッスンがある', () => {
+    const progress = progressOf(['math/vec/l1']);
+
+    expect(progress.get('math/trig')?.nextLessonId).toBe('math/trig/l1');
+    expect(progress.get('math/vec')?.nextLessonId).toBe('math/vec/l2');
+    expect(progress.get('math/calc')?.nextLessonId).toBeUndefined();
+  });
+
   it('先頭のレッスンを飛ばして2番目のレッスンを完了すると、学習中になり、次のレッスンは先頭のレッスンのままになる', () => {
     const progress = progressOf(['math/trig/l2']);
 

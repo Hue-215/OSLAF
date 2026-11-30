@@ -133,91 +133,88 @@ const sourceColumn = layout.columns.find((column) => column.subjectId === source
       </div>
     </div>
   </main>
+  {/* バンドルしないスクリプトとする。パッケージの .astro のバンドルするスクリプトは、node_modules がシンボリックリンクの場合に開発サーバーで読み込めないため */}
+  <script is:inline define:vars={{ cookieName: MAP_UNIT_COOKIE, cookieMaxAge: COOKIE_MAX_AGE }}>
+    // 強調の切り替え、ユニットの選択、遷移元の科目の列へのスクロール（docs/unit-list.md#マップ）
+    const scroller = document.querySelector('[data-testid="map-scroll"]');
+    // no-store でも、ブラウザによってはページキャッシュから復元される。古い状態の表示が残らないよう読み込み直す
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted) window.location.reload();
+    });
+
+    const edgeLayer = scroller.querySelector('[data-edges]');
+    const nodes = [...scroller.querySelectorAll('button[data-unit]')];
+    const edges = [...edgeLayer.querySelectorAll('path[data-from]')];
+    const prereqs = new Map(nodes.map((node) => [node.dataset.unit, (node.dataset.prereqs ?? '').split(' ').filter(Boolean)]));
+    const picked = nodes.find((node) => node.getAttribute('aria-current') === 'true')?.dataset.unit;
+    /** ポインターを乗せた枠と、フォーカスした枠のユニット */
+    const pointer = { hovered: undefined, focused: undefined };
+
+    /** 対象と、前提をたどったすべてのユニットを強調する。対象は、ポインター、フォーカス、最後に選んだユニットの順に優先する */
+    function updateHighlight() {
+      const target = pointer.hovered ?? pointer.focused ?? picked;
+      const set = new Set();
+      const walk = (id) => {
+        if (set.has(id)) return;
+        set.add(id);
+        for (const prereq of prereqs.get(id) ?? []) walk(prereq);
+      };
+      if (target) walk(target);
+      for (const node of nodes) node.toggleAttribute('data-highlight', set.has(node.dataset.unit) && node.dataset.unit !== picked);
+      const on = [];
+      const off = [];
+      for (const edge of edges) {
+        const highlighted = set.has(edge.dataset.from) && set.has(edge.dataset.to);
+        edge.toggleAttribute('data-highlight', highlighted);
+        (highlighted ? on : off).push(edge);
+      }
+      // 強調した矢印を前面に描く
+      edgeLayer.append(...off, ...on);
+    }
+
+    const nodeOf = (target) => (target instanceof Element ? target.closest('button[data-unit]') : null);
+
+    scroller.addEventListener('pointerover', (event) => {
+      const node = nodeOf(event.target);
+      if (!node || pointer.hovered === node.dataset.unit) return;
+      pointer.hovered = node.dataset.unit;
+      updateHighlight();
+    });
+    scroller.addEventListener('pointerout', (event) => {
+      const node = nodeOf(event.target);
+      if (!node || node.contains(event.relatedTarget)) return;
+      pointer.hovered = undefined;
+      updateHighlight();
+    });
+    scroller.addEventListener('focusin', (event) => {
+      const node = nodeOf(event.target);
+      if (!node) return;
+      pointer.focused = node.dataset.unit;
+      updateHighlight();
+    });
+    scroller.addEventListener('focusout', (event) => {
+      if (!nodeOf(event.target)) return;
+      pointer.focused = undefined;
+      updateHighlight();
+    });
+
+    scroller.addEventListener('click', (event) => {
+      const node = nodeOf(event.target);
+      if (!node) return;
+      try {
+        // biome-ignore lint/suspicious/noDocumentCookie: Cookie Store API は一部のブラウザが未対応のため（2026年12月時点）、document.cookie で書く
+        document.cookie = `${cookieName}=${encodeURIComponent(node.dataset.unit)}; Path=/; Max-Age=${cookieMaxAge}; SameSite=Lax`;
+      } catch {
+        // 保存できない場合も、ユニット一覧へは移る
+      }
+      window.location.assign(node.dataset.href);
+    });
+
+    // 遷移元の科目の列が、図の領域の中央に来るようにスクロールする（端では可能な範囲で）
+    const sourceX = Number(scroller.dataset.sourceX);
+    const nodeWidth = Number(scroller.dataset.nodeWidth);
+    const map = scroller.firstElementChild;
+    scroller.scrollLeft = Math.max(0, map.offsetLeft + sourceX - (scroller.clientWidth - nodeWidth) / 2);
+  </script>
 </Layout>
 
-<!--
-  バンドルしないスクリプトとする。パッケージの .astro のバンドルするスクリプトは、node_modules がシンボリックリンクの場合に
-  開発サーバーで読み込めないため
--->
-<script is:inline define:vars={{ cookieName: MAP_UNIT_COOKIE, cookieMaxAge: COOKIE_MAX_AGE }}>
-  // 強調の切り替え、ユニットの選択、遷移元の科目の列へのスクロール（docs/unit-list.md#マップ）
-  const scroller = document.querySelector('[data-testid="map-scroll"]');
-  // no-store でも、ブラウザによってはページキャッシュから復元される。古い状態の表示が残らないよう読み込み直す
-  window.addEventListener('pageshow', (event) => {
-    if (event.persisted) window.location.reload();
-  });
-
-  const edgeLayer = scroller.querySelector('[data-edges]');
-  const nodes = [...scroller.querySelectorAll('button[data-unit]')];
-  const edges = [...edgeLayer.querySelectorAll('path[data-from]')];
-  const prereqs = new Map(nodes.map((node) => [node.dataset.unit, (node.dataset.prereqs ?? '').split(' ').filter(Boolean)]));
-  const picked = nodes.find((node) => node.getAttribute('aria-current') === 'true')?.dataset.unit;
-  /** ポインターを乗せた枠と、フォーカスした枠のユニット */
-  const pointer = { hovered: undefined, focused: undefined };
-
-  /** 対象と、前提をたどったすべてのユニットを強調する。対象は、ポインター、フォーカス、最後に選んだユニットの順に優先する */
-  function updateHighlight() {
-    const target = pointer.hovered ?? pointer.focused ?? picked;
-    const set = new Set();
-    const walk = (id) => {
-      if (set.has(id)) return;
-      set.add(id);
-      for (const prereq of prereqs.get(id) ?? []) walk(prereq);
-    };
-    if (target) walk(target);
-    for (const node of nodes) node.toggleAttribute('data-highlight', set.has(node.dataset.unit) && node.dataset.unit !== picked);
-    const on = [];
-    const off = [];
-    for (const edge of edges) {
-      const highlighted = set.has(edge.dataset.from) && set.has(edge.dataset.to);
-      edge.toggleAttribute('data-highlight', highlighted);
-      (highlighted ? on : off).push(edge);
-    }
-    // 強調した矢印を前面に描く
-    edgeLayer.append(...off, ...on);
-  }
-
-  const nodeOf = (target) => (target instanceof Element ? target.closest('button[data-unit]') : null);
-
-  scroller.addEventListener('pointerover', (event) => {
-    const node = nodeOf(event.target);
-    if (!node || pointer.hovered === node.dataset.unit) return;
-    pointer.hovered = node.dataset.unit;
-    updateHighlight();
-  });
-  scroller.addEventListener('pointerout', (event) => {
-    const node = nodeOf(event.target);
-    if (!node || node.contains(event.relatedTarget)) return;
-    pointer.hovered = undefined;
-    updateHighlight();
-  });
-  scroller.addEventListener('focusin', (event) => {
-    const node = nodeOf(event.target);
-    if (!node) return;
-    pointer.focused = node.dataset.unit;
-    updateHighlight();
-  });
-  scroller.addEventListener('focusout', (event) => {
-    if (!nodeOf(event.target)) return;
-    pointer.focused = undefined;
-    updateHighlight();
-  });
-
-  scroller.addEventListener('click', (event) => {
-    const node = nodeOf(event.target);
-    if (!node) return;
-    try {
-      // biome-ignore lint/suspicious/noDocumentCookie: Cookie Store API は対応ブラウザが限られる（Safari は 18.4 以降）ため、document.cookie で書く
-      document.cookie = `${cookieName}=${encodeURIComponent(node.dataset.unit)}; Path=/; Max-Age=${cookieMaxAge}; SameSite=Lax`;
-    } catch {
-      // 保存できない場合も、ユニット一覧へは移る
-    }
-    window.location.assign(node.dataset.href);
-  });
-
-  // 遷移元の科目の列が、図の領域の中央に来るようにスクロールする（端では可能な範囲で）
-  const sourceX = Number(scroller.dataset.sourceX);
-  const nodeWidth = Number(scroller.dataset.nodeWidth);
-  const map = scroller.firstElementChild;
-  scroller.scrollLeft = Math.max(0, map.offsetLeft + sourceX - (scroller.clientWidth - nodeWidth) / 2);
-</script>

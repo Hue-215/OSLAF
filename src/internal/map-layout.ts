@@ -12,38 +12,48 @@ export const HEAD_HEIGHT = 40;
 const LANE_STEP = 6;
 /** 矢じりの分だけ、枠の上辺の手前で止める */
 const ARROW_GAP = 2;
+/** 図の下端の余白（最後の行の枠のフォーカスの表示が、図の領域で切れないようにする） */
+const BOTTOM_MARGIN = 8;
 
-/** 配置に使う構成（Curriculum の subjects のうち必要な項目） */
+/**
+ * 配置に使う構成（Curriculum の subjects のうち必要な項目）。
+ * 構成の検証（curriculum.ts）が保証するとおり、subjects は空でなく、prereqs は subjects 内のユニットのみを参照し、循環しないこと
+ */
 export interface LayoutSubject {
   id: string;
   units: readonly { fullId: string; prereqs: readonly string[] }[];
 }
 
+export interface MapColumn {
+  readonly subjectId: string;
+  /** 列の左端 */
+  readonly x: number;
+}
+
 export interface MapNode {
-  fullId: string;
-  col: number;
-  row: number;
+  readonly fullId: string;
+  readonly col: number;
+  readonly row: number;
   /** 枠の左上の座標（図の左上が原点） */
-  x: number;
-  y: number;
+  readonly x: number;
+  readonly y: number;
 }
 
 export interface MapEdge {
   /** 前提のユニットの完全ID */
-  from: string;
+  readonly from: string;
   /** 対象のユニットの完全ID */
-  to: string;
+  readonly to: string;
   /** SVGのパス */
-  d: string;
+  readonly d: string;
 }
 
 export interface MapLayout {
-  width: number;
-  height: number;
-  /** 科目の列。x は列の左端 */
-  columns: { subjectId: string; x: number }[];
-  nodes: MapNode[];
-  edges: MapEdge[];
+  readonly width: number;
+  readonly height: number;
+  readonly columns: readonly MapColumn[];
+  readonly nodes: readonly MapNode[];
+  readonly edges: readonly MapEdge[];
 }
 
 const columnX = (col: number) => col * (NODE_WIDTH + GAP_X);
@@ -113,7 +123,7 @@ export function layoutMap(subjects: readonly LayoutSubject[]): MapLayout {
   }
 
   // 同じ通路を通る矢印は、少しずつずらして重ならないようにする。通路の左の列から右に出る矢印を左側に、右の列から左に出る矢印を右側に置き、
-  // それぞれ下まで続く矢印ほど前提の列の側に置いて、交差を避ける
+  // それぞれ下まで続く矢印ほど前提の列の側に置いて、交差を避ける。行の間の通路でも、同じ順序でずらす
   const bent = edges.filter((edge): edge is BentEdge => 'lane' in edge);
   const ordered = [...bent].sort((x, y) => {
     if (x.dir !== y.dir) return y.dir - x.dir;
@@ -142,7 +152,7 @@ export function layoutMap(subjects: readonly LayoutSubject[]): MapLayout {
   // 列が1つの場合は、右の通路を図の幅に含める
   const lanesRight = bent.map((edge) => columnX(edge.lane + 1));
   const width = Math.max(columnX(subjects.length) - GAP_X, ...lanesRight);
-  const height = HEAD_HEIGHT + GAP_Y / 2 + rowCount * NODE_HEIGHT + (rowCount - 1) * GAP_Y + 8;
+  const height = HEAD_HEIGHT + GAP_Y / 2 + rowCount * NODE_HEIGHT + (rowCount - 1) * GAP_Y + BOTTOM_MARGIN;
 
   return {
     width,

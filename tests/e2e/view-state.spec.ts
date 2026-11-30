@@ -13,6 +13,7 @@ import {
   styleOf,
   tokenColor,
   unitRegion,
+  waitSettled,
 } from '../helpers/unit-list.ts';
 import { exampleDirs } from './global-setup.ts';
 
@@ -35,13 +36,34 @@ const pickedRegions = (page: Page) => page.locator('main [data-map-unit]');
 const currentColumn = (page: Page) => mapColumns(page).and(page.locator('[aria-current="true"]'));
 const lessonRow = (page: Page, title: string) => page.getByRole('link', { name: new RegExp(title) });
 
-/** ページの下端までスクロールし、そのスクロール量を返す */
+/** フォントの読み込みを待ってからページの下端までスクロールし、そのスクロール量を返す */
 async function scrollToBottom(page: Page): Promise<number> {
+  await waitSettled(page);
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   const y = await scrollY(page);
   expect(y).toBeGreaterThan(0);
   return y;
 }
+
+/**
+ * フォントの読み込みを待ってからページの途中（最大のスクロール量の半分）までスクロールし、そのスクロール量を返す。
+ * 下端では、保存した値より大きく戻す不具合でも値が一致するため、復元の確認には途中の位置を使う
+ */
+async function scrollToMiddle(page: Page): Promise<number> {
+  await waitSettled(page);
+  const { y, max } = await page.evaluate(() => {
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    window.scrollTo(0, Math.round(max / 2));
+    return { y: window.scrollY, max };
+  });
+  expect(y).toBeGreaterThan(0);
+  expect(y).toBeLessThan(max);
+  return y;
+}
+
+/** レッスンを選んだときに保存したスクロール量（出題画面で読む） */
+const savedScrollY = (page: Page) =>
+  page.evaluate(() => (JSON.parse(sessionStorage.getItem('oslaf:scroll') ?? 'null') as { y: number } | null)?.y);
 
 test.describe('前回の科目', () => {
   test('ユニット一覧を表示すると前回の科目が保存され、起動時にその科目のユニット一覧が表示される', async ({ page }) => {
@@ -183,9 +205,11 @@ test.describe('スクロール位置', () => {
       page,
     }) => {
       await open(page, '/math/');
-      const y = await scrollToBottom(page);
-      await lessonRow(page, '微積分のレッスン4').click();
+      const y = await scrollToMiddle(page);
+      await lessonRow(page, 'ベクトルのレッスン2').click();
       await waitReady(page);
+      // 行の選択でスクロールせず、選んだときの位置を保存した
+      expect(await savedScrollY(page)).toBe(y);
 
       await leave(page);
 
@@ -212,25 +236,43 @@ test.describe('スクロール位置', () => {
     expect(await scrollY(page)).not.toBe(y);
   });
 
-  test('修飾キーを伴うクリックで別のタブに開いた場合は、スクロール位置を保存しない', async ({ page, context }) => {
+  for (const modifier of ['ControlOrMeta', 'Shift'] as const) {
+    test(`修飾キー（${modifier}）を伴うクリックで別のタブやウィンドウに開いた場合は、スクロール位置を保存しない`, async ({
+      page,
+      context,
+    }) => {
+      await open(page, '/math/');
+      await scrollToBottom(page);
+
+      const [popup] = await Promise.all([
+        context.waitForEvent('page'),
+        lessonRow(page, '微積分のレッスン4').click({ modifiers: [modifier] }),
+      ]);
+      await popup.close();
+
+      expect(await page.evaluate(() => sessionStorage.getItem('oslaf:scroll'))).toBeNull();
+      await page.reload();
+      await expect(unitRegion(page, '微積分')).toBeVisible();
+      await expectNotScrolled(page);
+    });
+  }
+
+  test('別の科目のユニット一覧を表示した場合は、保存したスクロール位置を復元せずに削除する', async ({ page }) => {
     await open(page, '/math/');
-    await scrollToBottom(page);
+    await scrollToMiddle(page);
+    await lessonRow(page, 'ベクトルのレッスン2').click();
+    await waitReady(page);
 
-    const [popup] = await Promise.all([
-      context.waitForEvent('page'),
-      lessonRow(page, '微積分のレッスン4').click({ modifiers: ['ControlOrMeta'] }),
-    ]);
-    await popup.close();
+    await open(page, '/phys/');
 
-    expect(await page.evaluate(() => sessionStorage.getItem('oslaf:scroll'))).toBeNull();
-    await page.reload();
-    await expect(unitRegion(page, '微積分')).toBeVisible();
+    await expect(unitRegion(page, '力学')).toBeVisible();
     await expectNotScrolled(page);
+    expect(await page.evaluate(() => sessionStorage.getItem('oslaf:scroll'))).toBeNull();
   });
 });
 
 test('Cookieが無効でsessionStorageが使えない場合も、初期値で表示される', async ({ page }) => {
-  // ブラウザのスクリプトからの読み書きを例外にし、サーバーの Set-Cookie を除く
+  // ブラウザのスクリプトからの Cookie と sessionStorage の読み書きを例外にする
   await page.addInitScript(() => {
     const blocked = () => {
       throw new DOMException('blocked', 'SecurityError');
@@ -238,6 +280,7 @@ test('Cookieが無効でsessionStorageが使えない場合も、初期値で表
     Object.defineProperty(Document.prototype, 'cookie', { get: blocked, set: blocked, configurable: true });
     Object.defineProperty(window, 'sessionStorage', { get: blocked, configurable: true });
   });
+  // サーバーの応答から Set-Cookie を除く
   await page.route(`${server.url}/**`, async (route) => {
     if (route.request().resourceType() !== 'document') return route.fallback();
     // route.fetch はブラウザのコンテキストとCookieを共有し、Set-Cookie を保存するため、Node.js の fetch で問い合わせる

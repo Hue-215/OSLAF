@@ -73,7 +73,7 @@ const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 /** 予約名（docs/distribution.md#予約名）。. で始まる名前も含む */
 const RESERVED_DIRS = new Set(['node_modules', 'src', 'public', 'dist', 'data']);
 const RESERVED_IDS = new Set(['src', 'public', 'dist', 'data']);
-/** 科目IDのみの予約名。マップのURL（/map/）とユニット一覧のURL（/<科目ID>/）が重なるため */
+/** 科目IDの予約名。共通の予約名に map を加える（マップのURL（/map/）とユニット一覧のURL（/<科目ID>/）が重なるため） */
 const RESERVED_SUBJECT_IDS = new Set([...RESERVED_IDS, 'map']);
 const isReservedDir = (name: string) => RESERVED_DIRS.has(name) || name.startsWith('.');
 

@@ -5,16 +5,22 @@ export type UnitState = 'none' | 'doing' | 'done';
 
 export interface UnitProgress {
   /** 完了したレッスンの数。教材にないレッスンは含めない */
-  done: number;
-  total: number;
-  state: UnitState;
-  /** 次のレッスンの完全ID。次のレッスンがないユニットでは undefined */
-  nextLessonId: string | undefined;
+  readonly done: number;
+  readonly total: number;
+  readonly state: UnitState;
+  /**
+   * 次のレッスンの完全ID。完了したユニットと、学習中でも科目内で最初の未完了でもないユニットでは undefined
+   * （docs/unit-list.md#ユニット一覧）
+   */
+  readonly nextLessonId: string | undefined;
   /** 未完了の前提（直接の前提のうち、完了していないユニットの完全ID。前提の列挙の順） */
-  unmetPrereqs: string[];
+  readonly unmetPrereqs: readonly string[];
 }
 
-/** 状態の計算に使う構成（Curriculum の subjects のうち必要な項目） */
+/**
+ * 状態の計算に使う構成（Curriculum の subjects のうち必要な項目）。
+ * 構成の検証（curriculum.ts）が保証するとおり、各ユニットの lessons は空でないこと
+ */
 export interface StatusSubject {
   units: readonly {
     fullId: string;
@@ -24,13 +30,19 @@ export interface StatusSubject {
 }
 
 /** ユニットの完全IDごとの進捗。completed は完了したレッスンの完全ID */
-export function computeUnitProgress(subjects: readonly StatusSubject[], completed: ReadonlySet<string>): Map<string, UnitProgress> {
+export function computeUnitProgress(subjects: readonly StatusSubject[], completed: ReadonlySet<string>): ReadonlyMap<string, UnitProgress> {
+  // 未完了の前提は前提のユニットの状態から決まるため、先に全ユニットの完了の有無を求める
+  const lessonDone = new Map(
+    subjects.flatMap((subject) => subject.units.map((unit) => [unit.fullId, unit.lessons.map((lesson) => completed.has(lesson.fullId))])),
+  );
+  const isDone = (unitId: string) => lessonDone.get(unitId)?.every(Boolean) ?? false;
+
   const result = new Map<string, UnitProgress>();
   for (const subject of subjects) {
     let firstUndone = true;
     for (const unit of subject.units) {
-      const lessonDone = unit.lessons.map((lesson) => completed.has(lesson.fullId));
-      const done = lessonDone.filter(Boolean).length;
+      const flags = lessonDone.get(unit.fullId)!;
+      const done = flags.filter(Boolean).length;
       const total = unit.lessons.length;
       const state: UnitState = done === 0 ? 'none' : done === total ? 'done' : 'doing';
       // 学習中のユニットと、科目内で最初の未完了のユニットに、最初の未完了のレッスンを示す
@@ -40,14 +52,9 @@ export function computeUnitProgress(subjects: readonly StatusSubject[], complete
         done,
         total,
         state,
-        nextLessonId: hasNext ? unit.lessons[lessonDone.indexOf(false)].fullId : undefined,
-        unmetPrereqs: [],
+        nextLessonId: hasNext ? unit.lessons[flags.indexOf(false)].fullId : undefined,
+        unmetPrereqs: unit.prereqs.filter((id) => !isDone(id)),
       });
-    }
-  }
-  for (const subject of subjects) {
-    for (const unit of subject.units) {
-      result.get(unit.fullId)!.unmetPrereqs = unit.prereqs.filter((id) => result.get(id)?.state !== 'done');
     }
   }
   return result;

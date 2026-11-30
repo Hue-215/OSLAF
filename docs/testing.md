@@ -75,7 +75,7 @@ E2Eは、次の属性・ロール・文言で画面の要素を取得する。�
 | マップ | ユニット一覧に戻るボタン | アクセシブルな名前が「ユニット一覧に戻る」の`link` |
 | マップ | 図の領域 | `data-testid="map-scroll"` |
 | マップ | 科目の列の見出し | `data-testid="map-column"`。遷移元の科目は`aria-current="true"` |
-| マップ | ユニットの枠 | `button[data-unit]`（ユニットの完全ID）。最後に選んだユニットは`aria-current="true"`、強調中は`data-highlight` |
+| マップ | ユニットの枠 | `button[data-unit]`（ユニットの完全ID）。最後に選んだユニットは`aria-current="true"`、強調中は`data-highlight`（最後に選んだユニットは塗った表示のままとし、付けない） |
 | マップ | 矢印 | `path[data-from][data-to]`（ユニットの完全ID）。強調中は`data-highlight` |
 | 出題画面 | ハイドレーションの完了 | `[data-lesson][data-ready]`。操作の前に待つ |
 | 出題画面 | ユニット一覧に戻るボタン | アクセシブルな名前が「ユニット一覧に戻る」の`link` |

@@ -7,6 +7,7 @@ import { blockExternal, startServer, type TestServer } from '../helpers/server.t
 import {
   contrastRatio,
   expectCentered,
+  expectNotScrolled,
   listLink,
   mapColumns,
   mapEdge,
@@ -15,7 +16,6 @@ import {
   mapNode,
   mapNodes,
   mapScroll,
-  scrollY,
   seedSampleProgress,
   styleOf,
   tokenColor,
@@ -223,6 +223,10 @@ test('枠にポインターを乗せるかフォーカスすると前提をた�
 
   await page.mouse.move(0, 0);
   await expect.poll(() => highlighted(page)).toEqual(expectedHighlight('math/calc'));
+
+  // フォーカスを外すと、最後に選んだユニットの強調に戻る
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await expect.poll(() => highlighted(page)).toEqual(expectedHighlight('mat/bmd', 'mat/bmd'));
 });
 
 test.describe('横スクロール', () => {
@@ -283,7 +287,7 @@ test('マップでユニットを選ぶと、その科目のユニット一覧�
   await mapNode(page, 'math/trig').click();
   await expect(page).toHaveURL(`${server.url}/math/`);
   await expect(unitRegion(page, '三角関数')).toHaveAttribute('data-map-unit');
-  expect(await scrollY(page)).toBe(0);
+  await expectNotScrolled(page);
 });
 
 test.describe('コントラスト', () => {

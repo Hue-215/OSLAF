@@ -21,7 +21,7 @@ export const mapEdge = (page: Page, from: string, to: string): Locator => page.l
 export const mapColumns = (page: Page): Locator => page.getByTestId('map-column');
 export const mapScroll = (page: Page): Locator => page.getByTestId('map-scroll');
 
-/** ユニット一覧を一度開いてサーバーにテーブルを作らせてから、サンプルの進捗の行を追加する */
+/** マップを一度開いてサーバーにテーブルを作らせてから、サンプルの進捗の行を追加する */
 export async function seedSampleProgress(page: Page, server: TestServer) {
   await ensureTable(page, server);
   for (const lessonId of sampleCompletedLessonIds()) server.insert({ user_id: 'local', lesson_id: lessonId, completed_at: 1 });
@@ -59,7 +59,10 @@ export async function styleOf(locator: Locator, property: string): Promise<strin
 /** rgb(...) の2色のコントラスト比 */
 export function contrastRatio(a: string, b: string): number {
   const luminance = (color: string) => {
-    const [r, g, bl] = (color.match(/[\d.]+/g) ?? []).slice(0, 3).map((v) => {
+    // 不透明な rgb() のみを扱う。半透明や rgb 以外の形式では、比が正しく求まらないため失敗にする
+    const match = color.match(/^rgba?\((\d+(?:\.\d+)?),\s*(\d+(?:\.\d+)?),\s*(\d+(?:\.\d+)?)(?:,\s*([\d.]+))?\)$/);
+    if (!match || (match[4] !== undefined && Number(match[4]) < 1)) throw new Error(`Unsupported or translucent color: ${color}`);
+    const [r, g, bl] = match.slice(1, 4).map((v) => {
       const c = Number(v) / 255;
       return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
     });
