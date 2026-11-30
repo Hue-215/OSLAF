@@ -135,8 +135,8 @@ export function imageRefIssues(url: string, alt: string | null | undefined): str
 
 const isJsxElement = (node: Nodes): node is JsxElement => node.type === 'mdxJsxFlowElement' || node.type === 'mdxJsxTextElement';
 const isNamed = (element: JsxElement): element is NamedElement => element.name !== null;
-/** 名前が英大文字で始まる要素、メンバー式（a.b）の要素、フラグメント（<>）をコンポーネントとし、それ以外をHTMLの要素とする */
-const isComponent = (element: JsxElement) => element.name === null || /^[A-Z]/.test(element.name) || element.name.includes('.');
+/** 名前が英小文字で始まらない要素（_foo、$foo を含む。MDX もコンポーネントとして扱う）、メンバー式（a.b）の要素、フラグメント（<>）をコンポーネントとし、それ以外をHTMLの要素とする */
+const isComponent = (element: JsxElement) => element.name === null || !/^[a-z]/.test(element.name) || element.name.includes('.');
 const elementLabel = (element: JsxElement) => element.name ?? 'A fragment';
 const isExpression = (node: Nodes) => node.type === 'mdxFlowExpression' || node.type === 'mdxTextExpression';
 /** 式がコメントのみか（式の構文木の本文が空。中身が空・空白のみの式 {} を含む） */
@@ -145,27 +145,44 @@ const isBlank = (node: Nodes) => node.type === 'text' && node.value.trim() === '
 
 const ESM_ISSUE = 'import and export are not allowed (components are provided by the framework)';
 
+/** 書けるすべての要素に書ける属性 */
+const GLOBAL_ATTRIBUTES = ['title', 'lang', 'dir'];
 /**
- * 本文に書けないHTMLの要素と、その誤りの理由。要素名で判定し、属性は見ない。
- * 書けない理由は、要素ごとに docs/content-schema.md#書けないhtmlの要素 に記載する
+ * 本文に書けるHTMLの要素と、要素ごとに書ける属性（docs/content-schema.md#書けるhtmlの要素と属性）。それ以外の要素と属性は誤りとする。
+ * キーと属性名は小文字で、照合する名前は asciiLowerCase で小文字にする
  */
-const EMBED_ISSUE = 'elements are not allowed; only images can be embedded, written as ![alt](url)';
-/** キーは小文字。ブラウザーはHTMLの要素名の大文字・小文字を区別せず、SVGの中の feimage も feImage に直すため、小文字にして照合する */
-const FORBIDDEN_ELEMENTS: ReadonlyMap<string, string> = new Map([
-  ...['img', 'picture', 'source', 'video', 'audio', 'track', 'iframe', 'embed', 'object', 'input', 'image', 'use', 'feimage'].map(
-    (name) => [name, EMBED_ISSUE] as const,
-  ),
-  ...['script', 'link', 'style', 'base', 'meta', 'plaintext', 'animate', 'set'].map(
-    (name) => [name, 'elements are not allowed in lessons'] as const,
-  ),
-]);
+const ALLOWED_ELEMENTS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
+  Object.entries({
+    // 文字の装飾
+    ...Object.fromEntries(
+      'br wbr span strong em b i u s small mark sup sub code kbd samp var abbr dfn q cite ins del bdi bdo'
+        .split(' ')
+        .map((name) => [name, []]),
+    ),
+    // ルビ、ブロック、リスト、表
+    ...Object.fromEntries(
+      'ruby rt rp div p blockquote pre hr h1 h2 h3 h4 h5 h6 figure figcaption summary ul dl dt dd table caption thead tbody tfoot tr'
+        .split(' ')
+        .map((name) => [name, []]),
+    ),
+    a: ['href'],
+    ol: ['start', 'reversed', 'type'],
+    li: ['value'],
+    th: ['colspan', 'rowspan', 'scope'],
+    td: ['colspan', 'rowspan'],
+    col: ['span'],
+    colgroup: ['span'],
+    details: ['open'],
+  }).map(([name, attributes]) => [name, new Set([...GLOBAL_ATTRIBUTES, ...attributes])]),
+);
 
-/** 名前に : を含む属性のうち、書ける名前空間。それ以外は Astro の指示子（set:html など）として書けない */
-const ALLOWED_NAMESPACE = /^(xlink|xml|xmlns):/i;
+/** ASCIIの英大文字のみを小文字にする。ブラウザーはHTMLの要素名・属性名をこの規則で照合し、ASCII以外の文字（U+212A など）は変換しないため */
+const asciiLowerCase = (name: string) => name.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
 
 /**
- * javascript: のURLか（docs/content-schema.md#書けない属性）。ブラウザーのURLの解釈に合わせ、
- * 先頭の空白と制御文字（U+0000〜U+0020）と、途中のタブ・改行を除き、大文字・小文字を区別せずに判定する
+ * javascript: のURLか（docs/content-schema.md#書けるhtmlの要素と属性）。ブラウザーのURLの解釈に合わせ、
+ * 先頭の空白と制御文字（U+0000〜U+0020）と、途中のタブ・改行を除き、大文字・小文字を区別せずに判定する。
+ * 末尾は前方一致の判定に影響しないため除かない
  */
 function isJavascriptUrl(url: string): boolean {
   let start = 0;
@@ -248,33 +265,32 @@ class BodyValidator {
   }
 
   /**
-   * HTMLの要素の属性を検証する（docs/content-schema.md#書けない属性）。式はビルド時に評価されるため、属性の値の式と {...props} を書けない。
-   * 属性名はイベントハンドラーと Astro の指示子、値は javascript: のURLの条件のみ検証する
+   * 書けるHTMLの要素の属性を検証する（docs/content-schema.md#書けるhtmlの要素と属性）。
+   * 属性は表のもののみ書ける。式はビルド時に評価されるため、属性の値の式と {...props} も書けない。
+   * 書ける属性のうち URL を受け取る href は、javascript: のURLを書けない
    */
-  checkHtmlAttributes(element: JsxElement) {
-    const name = elementLabel(element);
+  checkHtmlAttributes(element: NamedElement, allowed: ReadonlySet<string>) {
+    const { name } = element;
     for (const attribute of element.attributes) {
       if (attribute.type === 'mdxJsxExpressionAttribute') {
         this.add(`${name} does not accept the {...} attribute`, element);
         continue;
       }
-      // 属性名の誤りを、値の誤りより優先する（属性ごとに1件）
+      // 表にない属性の誤りを、値の誤りより優先する（属性ごとに1件）
       const { name: attributeName, value } = attribute;
-      if (/^on/i.test(attributeName)) {
-        this.add(`The ${attributeName} attribute of ${name} is not allowed (event handler attributes run code)`, element);
-      } else if (attributeName.includes(':') && !ALLOWED_NAMESPACE.test(attributeName)) {
-        this.add(`The ${attributeName} attribute of ${name} is not allowed (Astro directives are not allowed in lessons)`, element);
+      const normalized = asciiLowerCase(attributeName);
+      if (!allowed.has(normalized)) {
+        this.add(`The ${attributeName} attribute of ${name} is not allowed in lessons`, element);
       } else if (typeof value === 'object' && value !== null) {
         this.add(`The ${attributeName} attribute of ${name} must be ${TYPE_NAMES.string}`, element);
-      } else if (typeof value === 'string' && isJavascriptUrl(value)) {
-        // URLを受け取る属性を列挙すると漏れるため、属性名によらず判定する
+      } else if (normalized === 'href' && typeof value === 'string' && isJavascriptUrl(value)) {
         this.add(`The ${attributeName} attribute of ${name} must not be a javascript: URL`, element);
       }
     }
   }
 
   /**
-   * 本文（コンポーネントを置けない場所）の中のコンポーネント、画像、リンク、式、HTMLの要素と属性の書き方を検証する。HTMLの要素の中も探す（書けないHTMLの要素の中は探さない）。
+   * 本文（コンポーネントを置けない場所）の中のコンポーネント、画像、リンク、式、HTMLの要素と属性の書き方を検証する。書けるHTMLの要素の中も探す。
    * 本文の式はコメントのみとする。式はビルド時に評価され、式の中のJSXを検証しても、関数の呼び出しなどJSX以外の部分が実行されるため
    */
   checkBody(nodes: readonly Nodes[], owner: string) {
@@ -300,21 +316,23 @@ class BodyValidator {
       if ((node.type === 'link' || node.type === 'definition') && isJavascriptUrl(node.url)) {
         this.add('Links must not be javascript: URLs', node);
       }
-      if (isJsxElement(node) && isNamed(node) && !isComponent(node)) {
-        const forbidden = FORBIDDEN_ELEMENTS.get(node.name.toLowerCase());
-        if (forbidden !== undefined) {
-          // 中身（属性を含む）は検証しない
-          this.add(`${node.name} ${forbidden}`, node);
-          continue;
-        }
-      }
       if (isJsxElement(node) && isComponent(node)) {
         // 置けない場所の要素は、中身を検証しない
         this.notAllowed(node, `in ${owner}`);
         continue;
       }
-      // 属性に誤りがあっても、中身は検証する（属性と中身の誤りは連鎖しないため）
-      if (isJsxElement(node)) this.checkHtmlAttributes(node);
+      if (isJsxElement(node) && isNamed(node)) {
+        const normalized = asciiLowerCase(node.name);
+        const allowed = ALLOWED_ELEMENTS.get(normalized);
+        if (allowed === undefined) {
+          // 表にない要素は、1つの誤りから誤りを連鎖させないよう、中身（属性を含む）を検証しない
+          const hint = normalized === 'img' ? 'write images as ![alt](url)' : undefined;
+          this.add(hint ? `${node.name} elements are not allowed; ${hint}` : `${node.name} elements are not allowed in lessons`, node);
+          continue;
+        }
+        // 属性に誤りがあっても、中身は検証する（属性と中身の誤りは連鎖しないため）
+        this.checkHtmlAttributes(node, allowed);
+      }
       if ('children' in node) this.checkBody(node.children as Nodes[], owner);
     }
   }

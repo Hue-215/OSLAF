@@ -314,7 +314,11 @@ const failures: FailureCase[] = [
       `${explain.replace('本文です。', '<a href="javascript:f()">x</a>')}\n\n${choice}`,
       /must not be a javascript: URL/,
     ],
-    ['Astro の指示子', `${explain.replace('本文です。', '<div set:html="x"></div>')}\n\n${choice}`, /Astro directives are not allowed/],
+    [
+      '表にない属性',
+      `${explain.replace('本文です。', '<div style="x">y</div>')}\n\n${choice}`,
+      /The style attribute of div is not allowed in lessons/,
+    ],
   ].map(([name, body, reason]) => ({
     name: `本文：${name as string}`,
     files: curriculumWith({ 'a/u1/l1.mdx': mdx(body as string) }),

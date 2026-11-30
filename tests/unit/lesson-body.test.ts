@@ -14,7 +14,6 @@ const pair = '  <Pair><Left>a</Left><Right>b</Right></Pair>';
 const lesson = (...pages: string[]) => pages.join('\n\n');
 
 const issuesOf = (body: string) => analyzeLessonBody(body).issues;
-const embedIssue = (name: string) => `${name} elements are not allowed; only images can be embedded, written as ![alt](url)`;
 
 /** 誤りが1件のみで、理由が pattern に合い、末尾に行番号が付く */
 function expectOneIssue(body: string, pattern: RegExp) {
@@ -477,7 +476,7 @@ describe('問題の子要素とHTMLの要素の中の図の参照', () => {
 
 describe('参照形式の画像と img 要素', () => {
   const referenceIssue = 'Reference-style images are not allowed; write the image as ![alt](url)';
-  const imgIssue = 'img elements are not allowed; only images can be embedded, written as ![alt](url)';
+  const imgIssue = 'img elements are not allowed; write images as ![alt](url)';
   const img = '<img src="./figures/a.png" alt="図" />';
 
   it('参照形式の画像は、参照の行の行番号を付けて誤りになる', () => {
@@ -543,235 +542,232 @@ describe('参照形式の画像と img 要素', () => {
   });
 });
 
-describe('書けないHTMLの要素', () => {
-  const lessonsIssue = (name: string) => `${name} elements are not allowed in lessons`;
+describe('書けるHTMLの要素と属性', () => {
+  const elementIssue = (name: string) => `${name} elements are not allowed in lessons`;
+  const attributeIssue = (attribute: string, name: string) => `The ${attribute} attribute of ${name} is not allowed in lessons`;
+  const inExplain = (body: string) => issuesOf(lesson(explain(body), choice));
   const video = '<video src="./figures/a.mp4" />';
 
+  // 表は docs/content-schema.md#書けるhtmlの要素と属性 から写す（実装の定数を使わない）
   it.each([
-    ['picture', '<picture><source srcset="./figures/a.png" /></picture>'],
-    ['source', '<source src="./figures/a.mp4" />'],
+    ['文字の装飾', '<br /><wbr /><span>a</span><strong>a</strong><em>a</em><b>a</b><i>a</i><u>a</u><s>a</s><small>a</small>'],
+    ['文字の装飾', '<mark>a</mark><sup>a</sup><sub>a</sub><code>a</code><kbd>a</kbd><samp>a</samp><var>a</var><abbr>a</abbr>'],
+    ['文字の装飾', '<dfn>a</dfn><q>a</q><cite>a</cite><ins>a</ins><del>a</del><bdi>a</bdi><bdo>a</bdo>'],
+    ['ルビ', '<ruby>漢<rp>(</rp><rt>かん</rt><rp>)</rp></ruby>'],
+    ['ブロック', '<div>\n<p>a</p>\n<blockquote>a</blockquote>\n<pre>a</pre>\n<hr />\n</div>'],
+    ['見出し', '<div>\n<h1>a</h1>\n<h2>a</h2>\n<h3>a</h3>\n<h4>a</h4>\n<h5>a</h5>\n<h6>a</h6>\n</div>'],
+    ['図と折りたたみ', '<figure>\n<figcaption>a</figcaption>\n</figure>\n\n<details>\n<summary>a</summary>\n</details>'],
+    ['リスト', '<ul>\n<li>a</li>\n</ul>\n\n<ol>\n<li>a</li>\n</ol>\n\n<dl>\n<dt>a</dt>\n<dd>a</dd>\n</dl>'],
+    [
+      '表',
+      '<table>\n<caption>a</caption>\n<colgroup>\n<col />\n</colgroup>\n<thead>\n<tr>\n<th>a</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>a</td>\n</tr>\n</tbody>\n<tfoot>\n<tr>\n<td>a</td>\n</tr>\n</tfoot>\n</table>',
+    ],
+    ['リンク', '<a href="https://example.com">a</a>'],
+  ])('書ける要素（%s）は誤りにならない', (_name, body) => {
+    expect(inExplain(body)).toEqual([]);
+  });
+
+  it.each([
+    ['書けるすべての要素の属性（span）', '<span title="a" lang="ja" dir="ltr">a</span>'],
+    ['書けるすべての要素の属性（div）', '<div title="a" lang="ja" dir="rtl">a</div>'],
+    ['書けるすべての要素の属性（td）', '<table><tbody><tr><td title="a" lang="ja" dir="auto">a</td></tr></tbody></table>'],
+    ['a の href', '<a href="./x.html">a</a>'],
+    ['ol の start・reversed・type', '<ol start="3" reversed type="a"><li value="5">a</li></ol>'],
+    [
+      'th・td の colspan・rowspan、th の scope',
+      '<table><tbody><tr><th colspan="2" rowspan="1" scope="col">a</th><td colspan="1" rowspan="2">a</td></tr></tbody></table>',
+    ],
+    ['col・colgroup の span', '<table><colgroup span="2"><col span="1" /></colgroup></table>'],
+    ['details の open', '<details open><summary>a</summary></details>'],
+    ['大文字を含む属性名', '<table><tbody><tr><td colSpan="2" TITLE="a">a</td></tr></tbody></table>'],
+    ['href 以外の javascript: の値', '<abbr title="JavaScript: 言語">JS</abbr>'],
+  ])('書ける属性（%s）は誤りにならない', (_name, body) => {
+    expect(inExplain(body)).toEqual([]);
+  });
+
+  it('ASCIIの英大文字を含む要素名（bR）は、小文字にして照合する', () => {
+    expect(inExplain('a<bR />b')).toEqual([]);
+  });
+
+  it.each([
+    ['BR', '<BR />'],
+    ['Img', '<Img />'],
+    ['_foo', '<_foo />'],
+    ['$foo', '<$foo />'],
+    ['Foo-bar', '<Foo-bar />'],
+    // U+212A（ケルビン記号）。ASCII以外の文字は変換しないため、英小文字で始まらない
+    ['Kbd', '<Kbd>a</Kbd>'],
+  ])('英小文字で始まらない名前（%s）は、コンポーネントとして置けない場所の要素の誤りになる', (name, body) => {
+    expect(inExplain(body)).toEqual([`${name} is not allowed in Explain (line 2)`]);
+  });
+
+  it.each([
     ['video', video],
-    ['audio', '<audio src="./figures/a.mp3" />'],
-    ['track', '<track src="./figures/a.vtt" />'],
-    ['iframe', '<iframe src="./figures/a.html" />'],
-    ['embed', '<embed src="./figures/a.pdf" />'],
-    ['object', '<object data="./figures/a.pdf" />'],
-    ['input', '<input type="image" src="./figures/a.png" />'],
-    ['input', '<input type="checkbox" />'],
-    ['image', '<svg><image href="./figures/a.png" /></svg>'],
-    ['use', '<svg><use href="./figures/a.svg#a" /></svg>'],
-    ['use', '<svg><use href="#a" /></svg>'],
-    ['feImage', '<svg><filter><feImage href="./figures/a.png" /></filter></svg>'],
-  ])('%s 要素は、行番号を付けて1件の誤りになる', (name, element) => {
-    expect(issuesOf(lesson(explain(element), choice))).toEqual([`${embedIssue(name)} (line 2)`]);
-  });
-
-  it.each([
+    ['iframe', '<iframe src="https://example.com" />'],
     ['script', '<script src="https://example.com/a.js"></script>'],
-    ['link', '<link rel="stylesheet" href="./x.css" />'],
     ['style', '<style></style>'],
+    ['form', '<form action="https://example.com"></form>'],
+    ['input', '<input type="checkbox" />'],
+    ['textarea', '<textarea></textarea>'],
+    ['svg', '<svg></svg>'],
+    ['math', '<math></math>'],
     ['base', '<base href="https://example.com/" />'],
-    ['meta', '<meta http-equiv="refresh" content="0; url=https://example.com/" />'],
+    ['meta', '<meta http-equiv="refresh" content="0" />'],
     ['plaintext', '<plaintext>x</plaintext>'],
-    ['animate', '<svg><animate attributeName="x" to="1" /></svg>'],
-    ['set', '<svg><a><set attributeName="href" to="https://example.com/" /></a></svg>'],
-  ])('%s 要素は、行番号を付けて1件の誤りになる', (name, element) => {
-    expect(issuesOf(lesson(explain(element), choice))).toEqual([`${lessonsIssue(name)} (line 2)`]);
+    ['picture', '<picture></picture>'],
+    ['custom-element', '<custom-element></custom-element>'],
+    ['sCript', '<sCript></sCript>'],
+    ['scriptµ', '<scriptµ>x</scriptµ>'],
+    ['svg:image', '<svg:image href="../x.png" />'],
+  ])('表にない要素（%s）は、書いたとおりの名前と行番号で1件の誤りになる', (name, element) => {
+    expect(inExplain(element)).toEqual([`${elementIssue(name)} (line 2)`]);
   });
 
   it.each([
-    ['属性がない', '<video />', /^video elements are not allowed/],
-    ['外部の動画', '<video src="https://example.com/a.mp4" />', /^video elements are not allowed/],
-    ['外部のページ', '<iframe src="https://example.com" />', /^iframe elements are not allowed/],
-    ['段落の中', `本文${video}本文`, /^video elements are not allowed/],
-    ['div の中', `<div>\n${video}\n</div>`, /^video elements are not allowed/],
-    ['表のセルの中', `| a |\n| - |\n| ${video} |`, /^video elements are not allowed/],
-  ])('video・iframe 要素（%s）は誤りになる（1件のみ）', (_name, body, reason) => {
-    expectOneIssue(lesson(explain(body), choice), reason);
-  });
-
-  it('Prompt の中の video 要素は誤りになる（1件のみ）', () => {
-    expectOneIssue(choiceOf([`  <Prompt>${video}問題</Prompt>`, ...options, explanation]), /^video elements are not allowed/);
+    ['img', '<img src="./figures/a.png" alt="図" />'],
+    ['iMG', '<iMG src="./figures/a.png" alt="図" />'],
+  ])('%s 要素は、画像の記法を示す1件の誤りになる', (_name, element) => {
+    const name = element.slice(1, 4);
+    expect(inExplain(element)).toEqual([`${name} elements are not allowed; write images as ![alt](url) (line 2)`]);
   });
 
   it.each([
-    ['picture の中の source と img', 'picture', '<picture>\n<source srcset="../x.png" />\n<img src="../x.png" />\n</picture>'],
-    ['属性に式がある', 'video', '<video src={x} />'],
-    ['中身に誤った図の参照がある', 'object', '<object data="./figures/a.pdf">\n![](../a.tex)\n</object>'],
-  ])('書けないHTMLの要素の中身（%s）は検証しない', (_name, name, element) => {
-    expect(issuesOf(lesson(explain(element), choice))).toEqual([`${embedIssue(name)} (line 2)`]);
+    ['段落の中', `本文${video}本文`],
+    ['div の中', `<div>\n${video}\n</div>`],
+    ['表のセルの中', `| a |\n| - |\n| ${video} |`],
+  ])('表にない要素（%s）は誤りになる（1件のみ）', (_name, body) => {
+    expectOneIssue(lesson(explain(body), choice), /^video elements are not allowed in lessons/);
   });
 
-  it('style 要素の中身（式になる CSS）は検証しない', () => {
-    expect(issuesOf(lesson(explain('<style>{".a { color: red; }"}</style>'), choice))).toEqual([`${lessonsIssue('style')} (line 2)`]);
+  it('Prompt の中の表にない要素は誤りになる（1件のみ）', () => {
+    expectOneIssue(choiceOf([`  <Prompt>${video}問題</Prompt>`, ...options, explanation]), /^video elements are not allowed in lessons/);
   });
 
-  it('属性に式のあるHTMLの要素の中の video 要素は、属性の誤りと video 要素の誤りの2件になる', () => {
-    expect(issuesOf(lesson(explain('<div title={x}><video /></div>'), choice))).toEqual([
-      'The title attribute of div must be a quoted string (line 2)',
-      `${embedIssue('video')} (line 2)`,
-    ]);
+  it.each([
+    ['表にない要素', '<picture>\n<source srcset="../x.png" />\n<img src="../x.png" />\n</picture>', 'picture'],
+    ['属性の式', '<video src={x} />', 'video'],
+    ['図の参照', '<object data="./figures/a.pdf">\n![](../a.tex)\n</object>', 'object'],
+    ['コンポーネント', '<form><Foo /></form>', 'form'],
+    ['本文の式', '<style>{".a { color: red; }"}</style>', 'style'],
+    ['javascript: の href', '<svg><a href="javascript:f()">x</a></svg>', 'svg'],
+  ])('表にない要素の中の誤り（%s）は表示しない', (_name, element, name) => {
+    expect(inExplain(element)).toEqual([`${elementIssue(name)} (line 2)`]);
   });
 
-  it('置けない場所の要素の中の video 要素は、検証しない', () => {
+  it.each([
+    ['置けない場所の要素の属性', lesson(explain('<Foo id="a" />'), choice), 'Foo is not allowed in Explain (line 2)'],
+    [
+      '置けない場所の要素の中の要素の属性',
+      lesson(explain('<Foo><span id="a">x</span></Foo>'), choice),
+      'Foo is not allowed in Explain (line 2)',
+    ],
+    [
+      '式の中の要素の属性',
+      lesson(explain('{<span id="a" />}'), choice),
+      'Expressions other than comments are not allowed in Explain (line 2)',
+    ],
+    ['最上位の要素の属性', lesson('<div id="a">\n本文\n</div>', choice), 'div is not allowed at the top level (line 1)'],
+    [
+      '問題の子要素の間の要素の属性',
+      choiceOf([prompt, '  <span class="a">x</span>', ...options, explanation]),
+      'span is not allowed in Choice (line 3)',
+    ],
+  ])('%s は検証しない（置けない場所の要素または式の誤りの1件のみ）', (_name, body, issue) => {
+    expect(issuesOf(body)).toEqual([issue]);
+  });
+
+  it('置けない場所の要素の中の表にない要素は、検証しない', () => {
     expect(issuesOf(lesson(`<Foo>\n${video}\n</Foo>`, choice))).toEqual(['Foo is not allowed at the top level (line 1)']);
   });
 
   it.each([
     ['最上位', lesson(video, choice), 'video is not allowed at the top level (line 1)'],
     ['問題の子要素の間', choiceOf([prompt, `  ${video}`, ...options, explanation]), 'video is not allowed in Choice (line 3)'],
-  ])('%s の video 要素は、置けない場所の要素の誤りのみになる', (_name, body, issue) => {
+  ])('%s の表にない要素は、置けない場所の要素の誤りのみになる', (_name, body, issue) => {
     expect(issuesOf(body)).toEqual([issue]);
   });
 
-  it('式の中の video 要素は検証しない（式の誤りの1件のみ）', () => {
-    expect(issuesOf(lesson(explain('{<video src="../x.mp4" />}'), choice))).toEqual([
-      'Expressions other than comments are not allowed in Explain (line 2)',
+  it('式の中の表にない要素は検証しない（式の誤りの1件のみ）', () => {
+    expect(inExplain('{<video src="../x.mp4" />}')).toEqual(['Expressions other than comments are not allowed in Explain (line 2)']);
+  });
+
+  it.each([
+    ['id', '<span id="a">x</span>', 'id', 'span'],
+    ['class', '<span class="a">x</span>', 'class', 'span'],
+    ['style', '<div style="position: fixed">x</div>', 'style', 'div'],
+    ['onclick', '<div onclick="f()">x</div>', 'onclick', 'div'],
+    ['onClick', '<div onClick="f()">x</div>', 'onClick', 'div'],
+    ['STYLE', '<div STYLE="color: red">x</div>', 'STYLE', 'div'],
+    ['Id', '<span Id="a">x</span>', 'Id', 'span'],
+    ['hidden', '<span hidden>x</span>', 'hidden', 'span'],
+    ['set:html', '<div set:html="<script></script>"></div>', 'set:html', 'div'],
+    ['background', '<table background="./figures/a.png"></table>', 'background', 'table'],
+    ['a の xlink:href', '<a xlink:href="#a">x</a>', 'xlink:href', 'a'],
+    ['a 以外の href', '<span href="./x.html">x</span>', 'href', 'span'],
+    ['th・td 以外の colspan', '<div colspan="2">x</div>', 'colspan', 'div'],
+    ['details 以外の open', '<div open>x</div>', 'open', 'div'],
+  ])('表にない属性（%s）は、書いたとおりの名前と行番号で1件の誤りになる', (_label, body, attribute, name) => {
+    expect(inExplain(body)).toEqual([`${attributeIssue(attribute, name)} (line 2)`]);
+  });
+
+  it('表にない属性は、属性ごとに1件の誤りになる', () => {
+    expect(inExplain('<div id="a" class="b">x</div>')).toEqual([
+      `${attributeIssue('id', 'div')} (line 2)`,
+      `${attributeIssue('class', 'div')} (line 2)`,
     ]);
   });
 
   it.each([
-    ['a 要素', '<a href="./figures/a.pdf">a</a>'],
-    ['名前空間の付いた名前', '<svg><svg:image href="../x.png" /></svg>'],
-    ['style 属性の url()', '<span style="background: url(../x.png)">x</span>'],
-  ])('%s は誤りにならない', (_name, body) => {
-    expect(issuesOf(lesson(explain(body), choice))).toEqual([]);
+    ['onclick={x}', '<div onclick={x}>x</div>', attributeIssue('onclick', 'div')],
+    ['style="javascript:x"', '<div style="javascript:f()">x</div>', attributeIssue('style', 'div')],
+  ])('表にない属性の誤りは値の誤りより優先し、%s は1件の誤りになる', (_name, body, issue) => {
+    expect(inExplain(body)).toEqual([`${issue} (line 2)`]);
   });
 
-  it.each([
-    ['Video', '<Video />'],
-    ['IMG', '<IMG />'],
-    ['Img', '<Img />'],
-  ])('英大文字で始まる %s は、置けない場所の要素の誤りになる', (name, element) => {
-    expect(issuesOf(lesson(explain(element), choice))).toEqual([`${name} is not allowed in Explain (line 2)`]);
-  });
-
-  it.each([
-    ['iMg', '<iMg src="../x.png" />', embedIssue('iMg')],
-    ['vIdeo', '<vIdeo />', embedIssue('vIdeo')],
-    ['feimage', '<svg><feimage href="../x.png" /></svg>', embedIssue('feimage')],
-    ['sCript', '<sCript></sCript>', lessonsIssue('sCript')],
-  ])('英小文字で始まる %s は、大文字・小文字を区別せずに照合し、書いたとおりの名前で誤りになる', (_name, element, issue) => {
-    expect(issuesOf(lesson(explain(element), choice))).toEqual([`${issue} (line 2)`]);
+  it('属性に誤りのある要素の中身も検証する', () => {
+    expect(inExplain(`<div id="a">${video}</div>`)).toEqual([
+      `${attributeIssue('id', 'div')} (line 2)`,
+      `${elementIssue('video')} (line 2)`,
+    ]);
   });
 });
 
-describe('書けない属性', () => {
-  const handlerIssue = (attribute: string, name: string) =>
-    `The ${attribute} attribute of ${name} is not allowed (event handler attributes run code)`;
-  const directiveIssue = (attribute: string, name: string) =>
-    `The ${attribute} attribute of ${name} is not allowed (Astro directives are not allowed in lessons)`;
+describe('javascript: のURL', () => {
   const javascriptIssue = (attribute: string, name: string) => `The ${attribute} attribute of ${name} must not be a javascript: URL`;
   const linkIssue = 'Links must not be javascript: URLs';
   const inExplain = (body: string) => issuesOf(lesson(explain(body), choice));
 
   it.each([
-    ['onclick', '<div onclick="f()">x</div>', 'onclick', 'div'],
-    ['onClick', '<button onClick="f()">x</button>', 'onClick', 'button'],
-    ['ONLOAD', '<span ONLOAD="f()">x</span>', 'ONLOAD', 'span'],
-    ['onclick（値なし）', '<div onclick>x</div>', 'onclick', 'div'],
-    ['one', '<span one="a">x</span>', 'one', 'span'],
-    ['on:click（指示子の形）', '<div on:click="f()">x</div>', 'on:click', 'div'],
-  ])('名前が on で始まる属性（%s）は、行番号を付けて1件の誤りになる', (_label, body, attribute, name) => {
-    expect(inExplain(body)).toEqual([`${handlerIssue(attribute, name)} (line 2)`]);
-  });
-
-  it('イベントハンドラーの属性は、属性ごとに1件の誤りになる', () => {
-    expect(inExplain('<div onclick="a" onmouseover="b">x</div>')).toEqual([
-      `${handlerIssue('onclick', 'div')} (line 2)`,
-      `${handlerIssue('onmouseover', 'div')} (line 2)`,
-    ]);
-  });
-
-  it.each([
-    ['set:html', '<div set:html="<script></script>"></div>'],
-    ['client:load', '<div client:load>x</div>'],
-    ['SET:HTML', '<div SET:HTML="<script></script>"></div>'],
-    ['is:raw', '<div is:raw>x</div>'],
-  ])('Astro の指示子（%s）は、1件の誤りになる', (attribute, body) => {
-    expect(inExplain(body)).toEqual([`${directiveIssue(attribute, 'div')} (line 2)`]);
-  });
-
-  it.each([
-    ['xlink:href', '<svg><a xlink:href="#a">x</a></svg>'],
-    ['xml:lang', '<span xml:lang="ja">x</span>'],
-    ['xmlns:xlink', '<svg xmlns:xlink="http://www.w3.org/1999/xlink"></svg>'],
-    ['XLINK:href（大文字）', '<svg><a XLINK:href="#a">x</a></svg>'],
-    ['XML:lang（大文字）', '<span XML:lang="ja">x</span>'],
-  ])('許可する名前空間の属性（%s）は誤りにならない', (_name, body) => {
-    expect(inExplain(body)).toEqual([]);
-  });
-
-  it.each([
-    ['href', '<a href="javascript:f()">x</a>', 'href', 'a'],
-    ['大文字', '<a href="JAVASCRIPT:f()">x</a>', 'href', 'a'],
-    ['大文字と小文字の混在', '<a href="JavaScript:f()">x</a>', 'href', 'a'],
-    ['前後の空白', '<a href="  javascript:f()  ">x</a>', 'href', 'a'],
-    ['先頭の制御文字', '<a href="&#1;javascript:f()">x</a>', 'href', 'a'],
-    ['途中のタブ', '<a href="java&#9;script:f()">x</a>', 'href', 'a'],
-    ['途中の改行', '<a href="java\nscript:f()">x</a>', 'href', 'a'],
-    ['途中のCR', '<a href="java&#13;script:f()">x</a>', 'href', 'a'],
-    ['文字参照', '<a href="java&#115;cript&#58;f()">x</a>', 'href', 'a'],
-    ['formaction', '<button formaction="javascript:f()">x</button>', 'formaction', 'button'],
-    ['xlink:href', '<svg><a xlink:href="javascript:f()">x</a></svg>', 'xlink:href', 'a'],
-    ['title', '<span title="javascript:f()">x</span>', 'title', 'span'],
-  ])('値が javascript: のURLの属性（%s）は、1件の誤りになる', (_label, body, attribute, name) => {
-    expect(inExplain(body)).toEqual([`${javascriptIssue(attribute, name)} (line 2)`]);
+    ['小文字', '<a href="javascript:f()">x</a>', 'href'],
+    ['大文字', '<a href="JAVASCRIPT:f()">x</a>', 'href'],
+    ['大文字と小文字の混在', '<a href="JavaScript:f()">x</a>', 'href'],
+    ['前後の空白', '<a href="  javascript:f()  ">x</a>', 'href'],
+    ['先頭の制御文字', '<a href="&#1;javascript:f()">x</a>', 'href'],
+    ['途中のタブ', '<a href="java&#9;script:f()">x</a>', 'href'],
+    ['途中の改行', '<a href="java\nscript:f()">x</a>', 'href'],
+    ['途中のCR', '<a href="java&#13;script:f()">x</a>', 'href'],
+    ['文字参照', '<a href="java&#115;cript&#58;f()">x</a>', 'href'],
+    ['大文字を含む属性名', '<a HREF="javascript:f()">x</a>', 'HREF'],
+  ])('a の href の javascript: のURL（%s）は、1件の誤りになる', (_label, body, attribute) => {
+    expect(inExplain(body)).toEqual([`${javascriptIssue(attribute, 'a')} (line 2)`]);
   });
 
   it.each([
     ['パスの途中の javascript:', '<a href="https://example.com/javascript:x">x</a>'],
     ['javascript で始まるファイル名', '<a href="./javascript.html">x</a>'],
-    ['コロンのない javascript', '<span title="javascript">x</span>'],
     ['data: のURL', '<a href="data:text/plain,a">x</a>'],
   ])('%s は誤りにならない', (_name, body) => {
     expect(inExplain(body)).toEqual([]);
   });
 
   it.each([
-    ['onclick="javascript:f()"', '<div onclick="javascript:f()">x</div>', handlerIssue('onclick', 'div')],
-    ['onClick={x}', '<div onClick={x}>x</div>', handlerIssue('onClick', 'div')],
-    ['set:html={x}', '<div set:html={x}></div>', directiveIssue('set:html', 'div')],
-    ['set:html="javascript:f()"', '<div set:html="javascript:f()"></div>', directiveIssue('set:html', 'div')],
-  ])('属性名の誤りは値の誤りより優先し、%s は1件の誤りになる', (_name, body, issue) => {
-    expect(inExplain(body)).toEqual([`${issue} (line 2)`]);
-  });
-
-  it('属性に誤りのある要素の中身も検証する', () => {
-    expect(inExplain('<div onclick="f()"><video /></div>')).toEqual([
-      `${handlerIssue('onclick', 'div')} (line 2)`,
-      `${embedIssue('video')} (line 2)`,
-    ]);
-  });
-
-  it.each([
-    ['書けないHTMLの要素', lesson(explain('<iframe onload="f()" src="javascript:f()" />'), choice), `${embedIssue('iframe')} (line 2)`],
-    [
-      '書けないHTMLの要素の中の要素',
-      lesson(explain('<object><a href="javascript:f()">x</a></object>'), choice),
-      `${embedIssue('object')} (line 2)`,
-    ],
-    ['置けない場所の要素', lesson(explain('<Foo onclick="f()" />'), choice), 'Foo is not allowed in Explain (line 2)'],
-    [
-      '置けない場所の要素の中の要素',
-      lesson(explain('<Foo><a onclick="f()">x</a></Foo>'), choice),
-      'Foo is not allowed in Explain (line 2)',
-    ],
-    [
-      '式の中の要素',
-      lesson(explain('{<a onclick="f()" />}'), choice),
-      'Expressions other than comments are not allowed in Explain (line 2)',
-    ],
-  ])('%s の属性は検証しない', (_name, body, issue) => {
-    expect(issuesOf(body)).toEqual([issue]);
-  });
-
-  it.each([
     ['インラインのリンク', '[リンク](javascript:f())'],
     ['インラインのリンク（大文字）', '[リンク](JAVASCRIPT:f())'],
-    ['参照形式のリンクと定義', '[リンク][d]\n\n[d]: javascript:f()'],
     ['インラインのリンク（文字参照）', '[リンク](javascript&#58;f())'],
     ['インラインのリンク（途中のタブ）', '[リンク](java&#9;script:f())'],
+    ['参照形式のリンクと定義', '[リンク][d]\n\n[d]: javascript:f()'],
+    ['脚注の定義の中のリンク', '本文[^1]\n\n[^1]: [a](javascript:f())'],
+    ['div の中のリンク', '<div>\n[a](javascript:f())\n</div>'],
   ])('%s の javascript: のURLは、1件の誤りになる', (_name, body) => {
     expectOneIssue(lesson(explain(body), choice), new RegExp(`^${linkIssue}`));
   });
@@ -795,8 +791,21 @@ describe('書けない属性', () => {
     ]);
   });
 
+  it('画像の javascript: のURLは、図の参照の誤りの1件になる', () => {
+    expectOneIssue(lesson(explain('![図](javascript:f())'), choice), /\.\/figures\//);
+  });
+
   it('https: のリンクは誤りにならない', () => {
     expect(inExplain('[リンク](https://example.com)')).toEqual([]);
+  });
+});
+
+describe('Markdownの記法から生成される要素', () => {
+  it.each([
+    ['タスクリスト', '- [ ] a\n- [x] b'],
+    ['脚注', '本文[^1]\n\n[^1]: 脚注'],
+  ])('%s は誤りにならない', (_name, body) => {
+    expect(issuesOf(lesson(explain(body), choice))).toEqual([]);
   });
 });
 
@@ -884,7 +893,7 @@ describe('本文の式とHTMLの要素の属性', () => {
     ['フェンスのコードブロック', '```\n{x}\n```'],
     ['インラインの数式', '$x^{2}$'],
     ['ディスプレイ数式', '$$\n\\frac{a}{b}\n$$'],
-    ['HTMLの要素の文字列と属性名のみの属性', '<span title="a" hidden>x</span>'],
+    ['HTMLの要素の文字列と属性名のみの属性', '<details title="a" open>x</details>'],
     ['表のセルの中のコメント', '| a |\n| - |\n| {/* c */} |'],
     ['脚注の定義の中のコメント', '本文[^1]\n\n[^1]: {/* c */}'],
   ])('%s は誤りにならない', (_name, body) => {
@@ -921,7 +930,7 @@ describe('本文の式とHTMLの要素の属性', () => {
 
   it('img 要素の属性の式は、img 要素の誤りのみになる', () => {
     expect(issuesOf(lesson(explain('<img src={x} alt="図" />'), choice))).toEqual([
-      'img elements are not allowed; only images can be embedded, written as ![alt](url) (line 2)',
+      'img elements are not allowed; write images as ![alt](url) (line 2)',
     ]);
   });
 });
