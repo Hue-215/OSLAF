@@ -26,7 +26,7 @@ const entries = new Map((await getCollection('lessons')).map((entry) => [entry.i
 const completed = await getCompletedLessonIds(getDatabase(), LOCAL_USER_ID);
 const progress = computeUnitProgress(curriculum.subjects, completed);
 const unitLabels = new Map(
-  curriculum.subjects.flatMap((s) => s.units.map((unit) => [unit.fullId, `${unit.name}（${s.name}）`] as const)),
+  curriculum.subjects.flatMap((other) => other.units.map((unit) => [unit.fullId, `${unit.name}（${other.name}）`] as const)),
 );
 
 const units = subject.units.map((unit) => {
@@ -41,8 +41,8 @@ const units = subject.units.map((unit) => {
       next: unitProgress.nextLessonId === lesson.fullId,
     };
   });
-  const unmet = unitProgress.unmetPrereqs.map((id) => unitLabels.get(id)).join('、');
-  return { ...unit, ...unitProgress, lessons, picked: unit.fullId === mapUnit, unmetLabels: unmet };
+  const unmetLabels = unitProgress.unmetPrereqs.map((id) => unitLabels.get(id)).join('、');
+  return { ...unit, ...unitProgress, lessons, picked: unit.fullId === mapUnit, unmetLabels };
 });
 ---
 
@@ -63,7 +63,7 @@ const units = subject.units.map((unit) => {
     {
       units.map((unit) => (
         <section
-          class:list={['unit', { picked: unit.picked }]}
+          class="unit"
           aria-labelledby={`unit-${unit.id}`}
           data-map-unit={unit.picked ? '' : undefined}
         >
@@ -98,7 +98,7 @@ const units = subject.units.map((unit) => {
           <ul class="lessons">
             {unit.lessons.map((lesson) => (
               <li>
-                <a class:list={['lesson-row', { 'is-next': lesson.next }]} href={lesson.href} data-next={lesson.next ? '' : undefined}>
+                <a class="lesson-row" href={lesson.href} data-next={lesson.next ? '' : undefined}>
                   <span
                     class:list={['material-symbols-outlined', 'lesson-check', { hidden: !lesson.completed }]}
                     aria-hidden="true"

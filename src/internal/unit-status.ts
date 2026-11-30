@@ -29,6 +29,12 @@ export interface StatusSubject {
   }[];
 }
 
+function unitState(done: number, total: number): UnitState {
+  if (done === 0) return 'none';
+  if (done === total) return 'done';
+  return 'doing';
+}
+
 /** ユニットの完全IDごとの進捗。completed は完了したレッスンの完全ID */
 export function computeUnitProgress(subjects: readonly StatusSubject[], completed: ReadonlySet<string>): ReadonlyMap<string, UnitProgress> {
   // 未完了の前提は前提のユニットの状態から決まるため、先に全ユニットの完了の有無を求める
@@ -44,7 +50,7 @@ export function computeUnitProgress(subjects: readonly StatusSubject[], complete
       const flags = lessonDone.get(unit.fullId)!;
       const done = flags.filter(Boolean).length;
       const total = unit.lessons.length;
-      const state: UnitState = done === 0 ? 'none' : done === total ? 'done' : 'doing';
+      const state = unitState(done, total);
       // 学習中のユニットと、科目内で最初の未完了のユニットに、最初の未完了のレッスンを示す
       const hasNext = state === 'doing' || (state !== 'done' && firstUndone);
       if (state !== 'done') firstUndone = false;

@@ -5,6 +5,7 @@ import { expectNoHorizontalScroll, icon, waitReady } from '../helpers/lesson.ts'
 import { blockExternal, startServer, type TestServer } from '../helpers/server.ts';
 import {
   contrastRatio,
+  lessonRow,
   lessonRows,
   listLink,
   mapLink,
@@ -31,7 +32,6 @@ const open = (page: Page, subject: string) => page.goto(`${server.url}/${subject
 const progressText = (unit: Locator) => unit.getByTestId('unit-progress');
 const prereqs = (unit: Locator) => unit.getByTestId('unit-prereqs');
 const nextRows = (page: Page) => page.locator('main a[data-next]');
-const lessonRow = (page: Page, title: string) => page.getByRole('link', { name: new RegExp(title) });
 
 test('サンプルの進捗で、各ユニットの完了数・check_circle・進捗バーが未着手・学習中・完了のとおりになる', async ({ page }) => {
   await seedSampleProgress(page, server);

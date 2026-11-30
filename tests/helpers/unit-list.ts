@@ -9,6 +9,8 @@ export const unitRegion = (page: Page, name: string): Locator => page.getByRole(
 export const mapLink = (page: Page): Locator => page.getByRole('link', { name: 'マップに戻る' });
 /** マップ・出題画面のユニット一覧に戻るボタン */
 export const listLink = (page: Page): Locator => page.getByRole('link', { name: 'ユニット一覧に戻る' });
+/** ユニット一覧のレッスンの行のうち、名前が title を含むもの */
+export const lessonRow = (page: Page, title: string): Locator => page.getByRole('link', { name: new RegExp(title) });
 /** ユニット一覧のレッスンの行 */
 export const lessonRows = (page: Page): Locator => page.locator('main').getByRole('link');
 /** マップのユニットの枠 */
@@ -23,8 +25,7 @@ export const mapScroll = (page: Page): Locator => page.getByTestId('map-scroll')
 
 /** マップを一度開いてサーバーにテーブルを作らせてから、サンプルの進捗の行を追加する */
 export async function seedSampleProgress(page: Page, server: TestServer) {
-  await ensureTable(page, server);
-  for (const lessonId of sampleCompletedLessonIds()) server.insert({ user_id: 'local', lesson_id: lessonId, completed_at: 1 });
+  await seedCompleted(page, server, sampleCompletedLessonIds());
 }
 
 /** 指定したレッスンの完了の行を追加する */
@@ -76,7 +77,7 @@ export function contrastRatio(a: string, b: string): number {
  * 要素の縦の中心と、固定表示のヘッダーを除いた表示領域の中央（ヘッダーの下端と画面の下端の中間）との差（px）。
  * docs/unit-list.md#url
  */
-export async function centerOffset(locator: Locator): Promise<number> {
+async function centerOffset(locator: Locator): Promise<number> {
   return locator.evaluate((element) => {
     const header = document.querySelector('header')!.getBoundingClientRect();
     const rect = element.getBoundingClientRect();

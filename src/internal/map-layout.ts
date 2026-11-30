@@ -71,6 +71,14 @@ interface BentEdge {
   rowIndex: number;
 }
 
+/** 矢印が前提の枠から出る方向。右は1、左は-1 */
+function exitDirection(a: MapNode, b: MapNode, lastCol: number): 1 | -1 {
+  if (b.col > a.col) return 1;
+  if (b.col < a.col) return -1;
+  // 同じ列なら右とし、最後の列のみ左（列が1つの場合は右）
+  return a.col === lastCol && lastCol > 0 ? -1 : 1;
+}
+
 export function layoutMap(subjects: readonly LayoutSubject[]): MapLayout {
   const units = new Map<string, { col: number; index: number; prereqs: readonly string[]; subject: LayoutSubject }>();
   subjects.forEach((subject, col) => {
@@ -109,15 +117,14 @@ export function layoutMap(subjects: readonly LayoutSubject[]): MapLayout {
     for (const prereq of unit.prereqs) {
       const a = nodeOf.get(prereq)!;
       const b = nodeOf.get(fullId)!;
-      let blocked = false;
-      for (let row = a.row + 1; row < b.row; row++) if (occupied.has(`${a.col}:${row}`)) blocked = true;
-      if (a.col === b.col && !blocked) {
+      const between = Array.from({ length: Math.max(0, b.row - a.row - 1) }, (_, i) => a.row + 1 + i);
+      if (a.col === b.col && !between.some((row) => occupied.has(`${a.col}:${row}`))) {
         const x = b.x + NODE_WIDTH / 2;
         edges.push({ from: prereq, to: fullId, d: `M${x} ${a.y + NODE_HEIGHT} V${b.y - ARROW_GAP}` });
         continue;
       }
       // 対象が右の列なら右、左の列なら左。同じ列なら右とし、最後の列のみ左（列が1つの場合は右）
-      const dir = b.col > a.col ? 1 : b.col < a.col ? -1 : a.col === lastCol && lastCol > 0 ? -1 : 1;
+      const dir = exitDirection(a, b, lastCol);
       edges.push({ from: prereq, to: fullId, a, b, dir, lane: dir > 0 ? a.col : a.col - 1, laneIndex: 0, rowIndex: 0 });
     }
   }

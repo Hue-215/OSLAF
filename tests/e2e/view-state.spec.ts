@@ -5,6 +5,7 @@ import { blockExternal, startServer, type TestServer } from '../helpers/server.t
 import {
   expectCentered,
   expectNotScrolled,
+  lessonRow,
   listLink,
   mapColumns,
   mapLink,
@@ -34,7 +35,6 @@ const cookie = async (context: BrowserContext, name: string) => (await context.c
 const setCookie = (context: BrowserContext, name: string, value: string) => context.addCookies([{ name, value, url: server.url }]);
 const pickedRegions = (page: Page) => page.locator('main [data-map-unit]');
 const currentColumn = (page: Page) => mapColumns(page).and(page.locator('[aria-current="true"]'));
-const lessonRow = (page: Page, title: string) => page.getByRole('link', { name: new RegExp(title) });
 
 /** フォントの読み込みを待ってからページの下端までスクロールし、そのスクロール量を返す */
 async function scrollToBottom(page: Page): Promise<number> {

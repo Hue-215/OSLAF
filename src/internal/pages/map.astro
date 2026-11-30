@@ -69,7 +69,7 @@ const sourceColumn = layout.columns.find((column) => column.subjectId === source
     </div>
   </header>
   <main class="map-main">
-    <div class="map-scroll" data-testid="map-scroll" data-source-x={sourceColumn.x} data-node-width={NODE_WIDTH}>
+    <div class="map-scroll" data-testid="map-scroll">
       <div class="map" style={`width: ${layout.width}px; height: ${layout.height}px`}>
         <svg class="map-edges" width={layout.width} height={layout.height} aria-hidden="true">
           <defs>
@@ -89,8 +89,9 @@ const sourceColumn = layout.columns.find((column) => column.subjectId === source
           </g>
         </svg>
         {
-          layout.columns.map((column) => {
-            const subject = curriculum.subjects.find((s) => s.id === column.subjectId)!;
+          // layout.columns は curriculum.subjects と同じ順に並ぶ
+          layout.columns.map((column, col) => {
+            const subject = curriculum.subjects[col];
             return (
               <div
                 class="map-column"
@@ -134,7 +135,7 @@ const sourceColumn = layout.columns.find((column) => column.subjectId === source
     </div>
   </main>
   {/* バンドルしないスクリプトとする。パッケージの .astro のバンドルするスクリプトは、node_modules がシンボリックリンクの場合に開発サーバーで読み込めないため */}
-  <script is:inline define:vars={{ cookieName: MAP_UNIT_COOKIE, cookieMaxAge: COOKIE_MAX_AGE }}>
+  <script is:inline define:vars={{ cookieName: MAP_UNIT_COOKIE, cookieMaxAge: COOKIE_MAX_AGE, sourceX: sourceColumn.x, nodeWidth: NODE_WIDTH }}>
     // 強調の切り替え、ユニットの選択、遷移元の科目の列へのスクロール（docs/unit-list.md#マップ）
     const scroller = document.querySelector('[data-testid="map-scroll"]');
     // no-store でも、ブラウザによってはページキャッシュから復元される。古い状態の表示が残らないよう読み込み直す
@@ -211,8 +212,6 @@ const sourceColumn = layout.columns.find((column) => column.subjectId === source
     });
 
     // 遷移元の科目の列が、図の領域の中央に来るようにスクロールする（端では可能な範囲で）
-    const sourceX = Number(scroller.dataset.sourceX);
-    const nodeWidth = Number(scroller.dataset.nodeWidth);
     const map = scroller.firstElementChild;
     scroller.scrollLeft = Math.max(0, map.offsetLeft + sourceX - (scroller.clientWidth - nodeWidth) / 2);
   </script>
