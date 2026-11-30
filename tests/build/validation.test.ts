@@ -37,6 +37,27 @@ const choice = [
   '  <Explanation>Aが正しいです。</Explanation>',
   '</Choice>',
 ].join('\n');
+/** initial の値の誤りのケース用の並び替え・組み合わせ（項目は3つ） */
+const orderWith = (initial: string) =>
+  [
+    `<Order initial={${initial}}>`,
+    '  <Prompt>正しい順に並べてください。</Prompt>',
+    '  <Item>A</Item>',
+    '  <Item>B</Item>',
+    '  <Item>C</Item>',
+    '  <Explanation>A、B、Cの順です。</Explanation>',
+    '</Order>',
+  ].join('\n');
+const matchWith = (initial: string) =>
+  [
+    `<Match initial={${initial}}>`,
+    '  <Prompt>組み合わせてください。</Prompt>',
+    '  <Pair><Left>A</Left><Right>a</Right></Pair>',
+    '  <Pair><Left>B</Left><Right>b</Right></Pair>',
+    '  <Pair><Left>C</Left><Right>c</Right></Pair>',
+    '  <Explanation>大文字と小文字の組です。</Explanation>',
+    '</Match>',
+  ].join('\n');
 /** frontmatter と本文からなるレッスンのMDX */
 const mdx = (body: string) => `---\ntitle: レッスン\n---\n\n${body}\n`;
 
@@ -302,6 +323,11 @@ const failures: FailureCase[] = [
       choice.replace('<Option>B</Option>', '<Option correct>B</Option>'),
       /single-answer Choice must have exactly one correct Option \(found 2\)/,
     ],
+    ['Order の initial が正解の順序と同じ', orderWith('[0, 1, 2]'), /initial attribute of Order must differ from the correct order/],
+    ['Order の initial の位置の重複', orderWith('[2, 0, 0]'), /initial attribute of Order must contain each Item position/],
+    ['Order の initial の位置の欠落', orderWith('[2, 0]'), /initial attribute of Order must contain each Item position/],
+    ['Match の initial の位置の重複', matchWith('[2, 0, 0]'), /initial attribute of Match must contain each Pair position/],
+    ['Match の initial の位置の欠落', matchWith('[2, 0]'), /initial attribute of Match must contain each Pair position/],
     ['Explain の title がない', `${explain.replace(' title="説明"', '')}\n\n${choice}`, /Explain requires the title attribute/],
     [
       '本文の式の中の img 要素',

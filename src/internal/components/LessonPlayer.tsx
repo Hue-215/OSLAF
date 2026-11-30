@@ -2,9 +2,31 @@
 // ページの本文はAstroのコンポーネントが出力した静的なHTMLを子要素として受け取り、
 // ページの切り替え、回答、判定、ヘッダー・フッター・フィードバック・完了画面の表示を制御する
 import { actions } from 'astro:actions';
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+  type PointerEvent as ReactPointerEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { createPortal } from 'react-dom';
 import type { PageType } from '../lesson-body.ts';
+import {
+  initialMatchState,
+  isMatchComplete,
+  isMatchCorrect,
+  isOrderCorrect,
+  isPermutation,
+  type MatchSide,
+  type MatchState,
+  matchLetter,
+  moveItem,
+  selectMatchItem,
+} from '../questions/answer.ts';
 
 interface Props {
   subjectName: string;
@@ -23,14 +45,46 @@ interface OptionElements {
   correct: boolean;
 }
 
+/** 並び替えの項目（Item.astro） */
+interface OrderItemElements {
+  element: HTMLElement;
+  number: HTMLElement;
+  handle: HTMLElement;
+  markSlot: HTMLElement;
+  noteSlot: HTMLElement;
+}
+
+/** 組み合わせの項目（Left.astro・Right.astro） */
+interface MatchItemElements {
+  element: HTMLElement;
+  badge: HTMLElement;
+  /** 本文（正解の相手の注記に複製する） */
+  content: HTMLElement;
+  /** 正誤のアイコンの位置（左列のみ。右列は null） */
+  markSlot: HTMLElement | null;
+  /** 正解の相手の注記の位置（左列のみ。右列は null） */
+  noteSlot: HTMLElement | null;
+}
+
 interface PageElements {
   element: HTMLElement;
   type: PageType;
   multiple: boolean;
   options: OptionElements[];
+  orderList: HTMLElement | null;
+  /** 並び替えの項目。正解の位置の順 */
+  orderItems: OrderItemElements[];
+  /** 並び替えの初期表示の順序（ビルド時に出力した順） */
+  initialOrder: number[];
+  /** 組み合わせの左列・右列の項目。Pair の位置の順 */
+  matchLeft: MatchItemElements[];
+  matchRight: MatchItemElements[];
   explanation: HTMLElement | null;
   feedbackSlot: HTMLElement | null;
 }
+
+/** 問題ページの回答の状態 */
+type Answer = { type: 'choice'; selected: number[] } | { type: 'order'; order: number[] } | { type: 'match'; match: MatchState };
 
 /** 問題ページの判定の状態 */
 interface Judgement {
@@ -49,22 +103,134 @@ type SaveState = 'saving' | 'saved' | 'failed';
 
 const initialJudgement: Judgement = { attempts: 0, status: 'answering', correct: false };
 
+const pairOf = (element: HTMLElement) => Number(element.dataset.pair);
+
+/**
+ * フレームワークのコンポーネントが出力した要素。ない場合は、マークアップの変更の誤りとして、どの要素かを示して例外にする
+ * （後で null の参照として失敗すると、原因の要素が分からないため）
+ */
+function required(parent: HTMLElement, selector: string): HTMLElement {
+  const found = parent.querySelector<HTMLElement>(selector);
+  if (!found) throw new Error(`[oslaf] ${selector} is missing in ${parent.className}`);
+  return found;
+}
+
+/** 組み合わせの列の項目を、Pair の位置の順に集める */
+function collectMatchItems(page: HTMLElement, side: MatchSide): MatchItemElements[] {
+  const items: MatchItemElements[] = [];
+  for (const element of page.querySelectorAll<HTMLElement>(`[data-match-item][data-side="${side}"]`)) {
+    items[pairOf(element)] = {
+      element,
+      badge: required(element, '[data-match-badge]'),
+      content: required(element, '[data-match-content]'),
+      markSlot: element.querySelector<HTMLElement>('[data-match-mark-slot]'),
+      noteSlot: element.querySelector<HTMLElement>('[data-match-note-slot]'),
+    };
+  }
+  return items;
+}
+
 function collectPages(root: HTMLElement): PageElements[] {
-  return [...root.querySelectorAll<HTMLElement>('[data-page]')].map((element) => ({
-    element,
-    type: (element.dataset.type ?? 'explain') as PageType,
-    multiple: element.hasAttribute('data-multiple'),
-    options: [...element.querySelectorAll<HTMLElement>('[data-option]')].map((option) => ({
-      control: option.querySelector<HTMLElement>('[data-option-control]')!,
-      mark: option.querySelector<HTMLElement>('[data-option-mark]')!,
-      correct: option.hasAttribute('data-correct'),
-    })),
-    explanation: element.querySelector<HTMLElement>('[data-explanation]'),
-    feedbackSlot: element.querySelector<HTMLElement>('[data-feedback-slot]'),
-  }));
+  return [...root.querySelectorAll<HTMLElement>('[data-page]')].map((element) => {
+    const orderElements = [...element.querySelectorAll<HTMLElement>('[data-order-item]')];
+    const orderItems: OrderItemElements[] = [];
+    for (const item of orderElements) {
+      orderItems[Number(item.dataset.position)] = {
+        element: item,
+        number: required(item, '[data-order-number]'),
+        handle: required(item, '[data-order-handle]'),
+        markSlot: required(item, '[data-order-mark-slot]'),
+        noteSlot: required(item, '[data-order-note-slot]'),
+      };
+    }
+    return {
+      element,
+      type: (element.dataset.type ?? 'explain') as PageType,
+      multiple: element.hasAttribute('data-multiple'),
+      options: [...element.querySelectorAll<HTMLElement>('[data-option]')].map((option) => ({
+        control: required(option, '[data-option-control]'),
+        mark: required(option, '[data-option-mark]'),
+        correct: option.hasAttribute('data-correct'),
+      })),
+      orderList: element.querySelector<HTMLElement>('[data-order-list]'),
+      orderItems,
+      initialOrder: orderElements.map((item) => Number(item.dataset.position)),
+      matchLeft: collectMatchItems(element, 'left'),
+      matchRight: collectMatchItems(element, 'right'),
+      explanation: element.querySelector<HTMLElement>('[data-explanation]'),
+      feedbackSlot: element.querySelector<HTMLElement>('[data-feedback-slot]'),
+    };
+  });
+}
+
+/**
+ * ページの要素が、本文の解析の結果（ページの種類）と、並び替え・組み合わせの項目の構造に合っているか。
+ * 本文の検証を通ったレッスンでは合う。合わない場合は、検証や組み替え（remark-questions）の不備として理由を返す
+ */
+function pageIssues(pages: PageElements[], pageTypes: PageType[]): string[] {
+  if (pages.length !== pageTypes.length)
+    return [`The number of pages (${pages.length}) differs from the body analysis (${pageTypes.length})`];
+  return pages.flatMap((page, i) => {
+    const where = `Page ${i + 1}`;
+    if (page.type !== pageTypes[i]) return [`${where} is ${page.type} in the page but ${pageTypes[i]} in the body analysis`];
+    if (page.type === 'order') {
+      const count = page.orderItems.length;
+      if (!page.orderList || count < 2 || !isPermutation(page.initialOrder, count)) {
+        return [`${where} has invalid Order items (positions: ${page.initialOrder.join(', ')})`];
+      }
+    }
+    if (page.type === 'match') {
+      const count = page.matchLeft.length;
+      // data-pair の重複・欠落で、配列に抜けがないか（抜けは length に数えられるが、Object.keys に現れない）
+      const complete = (items: MatchItemElements[]) => items.length === count && Object.keys(items).length === count;
+      if (count < 2 || !complete(page.matchLeft) || !complete(page.matchRight)) return [`${where} has invalid Match items`];
+    }
+    return [];
+  });
+}
+
+function initialAnswer(page: PageElements | undefined): Answer {
+  if (page?.type === 'order') return { type: 'order', order: page.initialOrder };
+  if (page?.type === 'match') return { type: 'match', match: initialMatchState(page.matchLeft.length) };
+  return { type: 'choice', selected: [] };
 }
 
 const sameSet = (a: number[], b: number[]) => a.length === b.length && a.every((value) => b.includes(value));
+
+/** 回答が完了しているか（docs/lesson-screen.md#画面構成） */
+function isComplete(answer: Answer): boolean {
+  if (answer.type === 'choice') return answer.selected.length > 0;
+  if (answer.type === 'match') return isMatchComplete(answer.match);
+  // 並び替えは、初期表示の順序のまま回答できる
+  return true;
+}
+
+function isCorrect(page: PageElements, answer: Answer): boolean {
+  if (answer.type === 'order') return isOrderCorrect(answer.order);
+  if (answer.type === 'match') return isMatchCorrect(answer.match);
+  return sameSet(
+    answer.selected,
+    page.options.flatMap((o, i) => (o.correct ? [i] : [])),
+  );
+}
+
+/**
+ * 正解の相手の注記に表示する、右列の項目の本文の複製。
+ * 図は要素のIDが重複するため複製せず、代替テキストに置き換える（docs/lesson-screen.md#フィードバック）
+ */
+function PartnerContent({ content }: { content: HTMLElement }) {
+  const fill = useCallback(
+    (target: HTMLDivElement | null) => {
+      if (!target) return;
+      const clone = content.cloneNode(true) as HTMLElement;
+      for (const figure of clone.querySelectorAll('.oslaf-figure')) figure.replaceWith(figure.getAttribute('aria-label') ?? '');
+      for (const element of clone.querySelectorAll('[id]')) element.removeAttribute('id');
+      target.replaceChildren(...clone.childNodes);
+    },
+    [content],
+  );
+  return <div className="prose" ref={fill} />;
+}
 
 const Icon = ({ name, className }: { name: string; className?: string }) => (
   <span className={`material-symbols-outlined${className ? ` ${className}` : ''}`} aria-hidden="true">
@@ -74,14 +240,7 @@ const Icon = ({ name, className }: { name: string; className?: string }) => (
 
 /** 正解と解説を表示する状態での、選択肢の正誤のアイコン */
 function OptionMark({ correct, selected }: { correct: boolean; selected: boolean }) {
-  if (correct) {
-    return (
-      <>
-        <Icon name="check" className="mark mark-correct" />
-        <span className="visually-hidden">正解</span>
-      </>
-    );
-  }
+  if (correct) return <ResultMark correct />;
   if (selected) {
     return (
       <>
@@ -93,14 +252,28 @@ function OptionMark({ correct, selected }: { correct: boolean; selected: boolean
   return null;
 }
 
+/** 正解と解説を表示する状態での、並び替えの項目・組み合わせの組の正誤のアイコン */
+function ResultMark({ correct }: { correct: boolean }) {
+  return (
+    <>
+      <Icon name={correct ? 'check' : 'close'} className={`mark ${correct ? 'mark-correct' : 'mark-incorrect'}`} />
+      <span className="visually-hidden">{correct ? '正解' : '不正解'}</span>
+    </>
+  );
+}
+
 export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backHref, pageTypes, children }: Props) {
   const contentRef = useRef<HTMLDivElement>(null);
   const feedbackRef = useRef<HTMLDivElement>(null);
   const completeRef = useRef<HTMLHeadingElement>(null);
+  /** ↑↓キーで移動した並び替えの項目（正解の位置）。DOM上の移動で外れたフォーカスを、移動後にハンドルへ戻す */
+  const pendingFocusRef = useRef<number | null>(null);
+  /** ドラッグ中に window に登録したリスナーの解除 */
+  const dragCleanupRef = useRef<(() => void) | null>(null);
   const [pages, setPages] = useState<PageElements[]>([]);
   const [ready, setReady] = useState(false);
   const [index, setIndex] = useState(0);
-  const [selections, setSelections] = useState<Record<number, number[]>>({});
+  const [answers, setAnswers] = useState<Record<number, Answer>>({});
   const [judgements, setJudgements] = useState<Record<number, Judgement>>({});
   const [complete, setComplete] = useState(false);
   const [save, setSave] = useState<SaveState>('saving');
@@ -108,20 +281,21 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
   useLayoutEffect(() => {
     if (contentRef.current) {
       const collected = collectPages(contentRef.current);
-      // 本文の検証を通ったレッスンでは一致する。異なる場合は、検証の不備として記録する
-      if (collected.length !== pageTypes.length) {
-        console.error(`[oslaf] The number of pages (${collected.length}) differs from the body analysis (${pageTypes.length})`);
-      }
+      for (const issue of pageIssues(collected, pageTypes)) console.error(`[oslaf] ${issue}`);
       setPages(collected);
     }
     setReady(true);
-  }, [pageTypes.length]);
+  }, [pageTypes]);
+
+  useEffect(() => () => dragCleanupRef.current?.(), []);
 
   const pageCount = pages.length || pageTypes.length;
   const page = pages[index];
   const type = page?.type ?? pageTypes[index] ?? 'explain';
-  const selected = selections[index] ?? [];
+  const answer = answers[index] ?? initialAnswer(page);
   const judgement = judgements[index] ?? initialJudgement;
+  const answering = judgement.status === 'answering';
+  const revealed = judgement.status === 'revealed';
   const isLast = index === pageCount - 1;
   /** 進捗の表示に使う現在のページ番号。完了画面では最後のページとする */
   const progress = complete ? pageCount : index + 1;
@@ -135,6 +309,60 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
       if (p.explanation) p.explanation.hidden = !(i === index && judgements[i]?.status === 'revealed');
     });
   }, [pages, index, complete, judgements]);
+
+  // 並び替え・組み合わせの回答の状態を、ビルド時に出力した要素（順序、番号、ハンドル、選択中・組・正誤の表示）に反映する
+  useLayoutEffect(() => {
+    pages.forEach((p, i) => {
+      const current = answers[i] ?? initialAnswer(p);
+      const status = judgements[i]?.status ?? 'answering';
+      const answering = status === 'answering';
+      const revealed = status === 'revealed';
+      if (current.type === 'order' && p.orderList) {
+        const { order } = current;
+        const elements = order.map((position) => p.orderItems[position].element);
+        // 読み上げ順と表示順を一致させるため、CSSの order でなくDOM上で並べ替える
+        if (elements.some((element, k) => p.orderList!.children[k] !== element)) p.orderList.append(...elements);
+        order.forEach((position, k) => {
+          const item = p.orderItems[position];
+          item.number.textContent = String(k + 1);
+          item.handle.setAttribute('aria-label', `${k + 1}番目 / ${order.length}。↑↓キーで移動`);
+          item.handle.hidden = !answering;
+          item.element.classList.toggle('is-correct', revealed && position === k);
+          item.element.classList.toggle('is-incorrect', revealed && position !== k);
+        });
+        const focus = pendingFocusRef.current;
+        if (focus !== null && i === index) {
+          pendingFocusRef.current = null;
+          p.orderItems[focus].handle.focus();
+        }
+      }
+      if (current.type === 'match') {
+        const { pairs, selected } = current.match;
+        const sync = (item: MatchItemElements, side: MatchSide, pair: number) => {
+          const isSelected = selected?.side === side && selected.pair === pair;
+          item.element.setAttribute('aria-pressed', String(isSelected));
+          item.element.classList.toggle('is-selected', isSelected);
+          // 判定後は操作を無視する。文字色を変えずに正誤の表示を読めるよう、disabled の見た目にしない
+          if (answering) item.element.removeAttribute('aria-disabled');
+          else item.element.setAttribute('aria-disabled', 'true');
+        };
+        p.matchLeft.forEach((item, pair) => {
+          sync(item, 'left', pair);
+          item.element.classList.toggle('is-correct', revealed && pairs[pair] === pair);
+          item.element.classList.toggle('is-incorrect', revealed && pairs[pair] !== pair);
+        });
+        p.matchRight.forEach((item, pair) => {
+          sync(item, 'right', pair);
+          const left = pairs.indexOf(pair);
+          item.badge.textContent = left >= 0 ? matchLetter(left) : '';
+          item.badge.classList.toggle('badge-empty', left < 0);
+          // 空のバッジは読み上げない
+          if (left >= 0) item.badge.removeAttribute('aria-hidden');
+          else item.badge.setAttribute('aria-hidden', 'true');
+        });
+      }
+    });
+  }, [pages, index, answers, judgements]);
 
   // 判定後、フィードバックの位置までスクロールする
   const judgedAt = judgement.attempts;
@@ -171,22 +399,136 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
     }
   }, [lessonId]);
 
+  /** ページ i の回答の状態を更新する。update が同じ状態を返せば、更新しない */
+  const updateAnswer = useCallback(
+    (i: number, update: (current: Answer) => Answer) => {
+      setAnswers((current) => {
+        const before = current[i] ?? initialAnswer(pages[i]);
+        const after = update(before);
+        return after === before ? current : { ...current, [i]: after };
+      });
+    },
+    [pages],
+  );
+
   const toggle = (option: number) => {
     if (!page) return;
-    setSelections((current) => {
-      const list = current[index] ?? [];
+    updateAnswer(index, (current) => {
+      if (current.type !== 'choice') return current;
+      const list = current.selected;
       let next: number[];
       if (!page.multiple) next = [option];
       else if (list.includes(option)) next = list.filter((o) => o !== option);
       else next = [...list, option];
-      return { ...current, [index]: next };
+      return { type: 'choice', selected: next };
     });
+  };
+
+  /** 並び替えの項目（正解の位置）を、表示位置 to へ移す */
+  const moveOrderItem = (i: number, position: number, to: number) => {
+    updateAnswer(i, (current) => {
+      if (current.type !== 'order') return current;
+      const from = current.order.indexOf(position);
+      if (from === to || to < 0 || to >= current.order.length) return current;
+      return { type: 'order', order: moveItem(current.order, from, to) };
+    });
+  };
+
+  /** イベントの target から最も近い、selector に合う祖先（target 自身を含む）。現在のページの外の要素は null */
+  const targetIn = (target: EventTarget, selector: string): HTMLElement | null => {
+    const element = target instanceof Element ? target.closest<HTMLElement>(selector) : null;
+    return element && page?.element.contains(element) ? element : null;
+  };
+
+  const selectMatch = (element: HTMLElement) => {
+    if (!answering) return;
+    const side = element.dataset.side as MatchSide;
+    updateAnswer(index, (current) =>
+      current.type === 'match' ? { type: 'match', match: selectMatchItem(current.match, side, pairOf(element)) } : current,
+    );
+  };
+
+  // 本文はAstroが出力した静的なHTMLのため、操作は本文を包む要素でまとめて受ける
+  const onContentClick = (event: MouseEvent) => {
+    const item = targetIn(event.target, '[data-match-item]');
+    if (item) selectMatch(item);
+  };
+
+  const onContentKeyDown = (event: KeyboardEvent) => {
+    const item = targetIn(event.target, '[data-match-item]');
+    if (item && (event.key === 'Enter' || event.key === ' ')) {
+      // Space でページがスクロールしないようにする
+      event.preventDefault();
+      selectMatch(item);
+      return;
+    }
+    const handle = targetIn(event.target, '[data-order-handle]');
+    if (handle && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+      event.preventDefault();
+      if (!answering || answer.type !== 'order') return;
+      const position = Number(handle.closest<HTMLElement>('[data-order-item]')!.dataset.position);
+      const from = answer.order.indexOf(position);
+      const to = from + (event.key === 'ArrowUp' ? -1 : 1);
+      if (to < 0 || to >= answer.order.length) return;
+      pendingFocusRef.current = position;
+      moveOrderItem(index, position, to);
+    }
+  };
+
+  // ドラッグ（docs/lesson-screen.md#並び替え）。項目をDOM上で移動するとポインターのキャプチャが解除されるため、
+  // setPointerCapture を使わず、ドラッグ中のイベントは window で受ける
+  const onContentPointerDown = (event: ReactPointerEvent) => {
+    const handle = targetIn(event.target, '[data-order-handle]');
+    if (!handle || !answering || event.button !== 0 || !page?.orderList) return;
+    // テキストの選択を始めない
+    event.preventDefault();
+    dragCleanupRef.current?.();
+    const item = handle.closest<HTMLElement>('[data-order-item]')!;
+    const position = Number(item.dataset.position);
+    const { pointerId } = event;
+    const list = page.orderList;
+    const pageIndex = index;
+    item.classList.add('is-dragging');
+
+    const onMove = (move: PointerEvent) => {
+      if (move.pointerId !== pointerId) return;
+      // ボタンが離れていれば、pointerup を取り逃したもの（ウィンドウの外で離したなど）としてドラッグを終える
+      if (move.pointerType === 'mouse' && (move.buttons & 1) === 0) {
+        cleanup();
+        return;
+      }
+      // ほかの項目のうち、中心がポインターより上にある項目の数が移動先の位置になる
+      const others = [...list.querySelectorAll<HTMLElement>('[data-order-item]')].filter((other) => other !== item);
+      const to = others.filter((other) => {
+        const rect = other.getBoundingClientRect();
+        return rect.top + rect.height / 2 < move.clientY;
+      }).length;
+      moveOrderItem(pageIndex, position, to);
+    };
+    const onEnd = (end: PointerEvent) => {
+      if (end.pointerId === pointerId) cleanup();
+    };
+    const cleanup = () => {
+      item.classList.remove('is-dragging');
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onEnd);
+      window.removeEventListener('pointercancel', onEnd);
+      window.removeEventListener('blur', cleanup);
+      dragCleanupRef.current = null;
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onEnd);
+    window.addEventListener('pointercancel', onEnd);
+    // ドラッグ中にウィンドウのフォーカスが外れると、pointerup が届かないことがあるため終える
+    window.addEventListener('blur', cleanup);
+    dragCleanupRef.current = cleanup;
   };
 
   const judge = () => {
     if (!page) return;
-    const answer = page.options.flatMap((o, i) => (o.correct ? [i] : []));
-    const correct = sameSet(selected, answer);
+    // ドラッグ中に主ボタンで判定された場合は、判定の後に順序が変わらないようドラッグを終える
+    dragCleanupRef.current?.();
+    const correct = isCorrect(page, answer);
     const attempts = judgement.attempts + 1;
     setJudgements((current) => ({
       ...current,
@@ -209,8 +551,8 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
     button = { label: '閉じる', disabled: save === 'saving', onClick: () => window.location.assign(backHref) };
   } else if (type === 'explain') {
     button = { label: '次へ', disabled: false, onClick: goNext };
-  } else if (judgement.status === 'answering') {
-    button = { label: '回答する', disabled: selected.length === 0, onClick: judge };
+  } else if (answering) {
+    button = { label: '回答する', disabled: !isComplete(answer), onClick: judge };
   } else if (judgement.status === 'retry') {
     button = {
       label: 'もう一度',
@@ -221,48 +563,83 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
     button = { label: isLast ? '結果を見る' : '次へ', disabled: false, onClick: goNext };
   }
 
-  const revealed = judgement.status === 'revealed';
-  const portals =
-    !complete && page && page.type === 'choice'
-      ? [
-          ...page.options.map((option, i) =>
-            createPortal(
-              <input
-                type={page.multiple ? 'checkbox' : 'radio'}
-                name={`question-${index}`}
-                checked={selected.includes(i)}
-                disabled={judgement.status !== 'answering'}
-                onChange={() => toggle(i)}
-              />,
-              option.control,
-              `control-${index}-${i}`,
-            ),
+  const portals: ReactNode[] = [];
+  if (!complete && page && page.type !== 'explain') {
+    if (answer.type === 'choice') {
+      const { selected } = answer;
+      page.options.forEach((option, i) => {
+        portals.push(
+          createPortal(
+            <input
+              type={page.multiple ? 'checkbox' : 'radio'}
+              name={`question-${index}`}
+              checked={selected.includes(i)}
+              disabled={!answering}
+              onChange={() => toggle(i)}
+            />,
+            option.control,
+            `control-${index}-${i}`,
           ),
-          ...page.options.map((option, i) =>
-            createPortal(
-              revealed ? <OptionMark correct={option.correct} selected={selected.includes(i)} /> : null,
-              option.mark,
-              `mark-${index}-${i}`,
-            ),
+          createPortal(
+            revealed ? <OptionMark correct={option.correct} selected={selected.includes(i)} /> : null,
+            option.mark,
+            `mark-${index}-${i}`,
           ),
-          page.feedbackSlot && judgement.status !== 'answering'
-            ? createPortal(
-                <div
-                  ref={feedbackRef}
-                  className={`feedback ${judgement.correct ? 'feedback-correct' : 'feedback-incorrect'}`}
-                  data-testid="feedback"
-                >
-                  <Icon name={judgement.correct ? 'check' : 'close'} className="feedback-icon" />
-                  <span className="feedback-result" data-testid="feedback-result">
-                    {judgement.correct ? '正解' : '不正解'}
-                  </span>
-                </div>,
-                page.feedbackSlot,
-                `feedback-${index}`,
-              )
-            : null,
-        ]
-      : null;
+        );
+      });
+    } else if (answer.type === 'order' && revealed) {
+      answer.order.forEach((position, k) => {
+        const item = page.orderItems[position];
+        portals.push(createPortal(<ResultMark correct={position === k} />, item.markSlot, `order-mark-${index}-${position}`));
+        if (position !== k) {
+          portals.push(
+            createPortal(
+              <span className="order-note" data-order-note>
+                正解：{position + 1}番目
+              </span>,
+              item.noteSlot,
+              `order-note-${index}-${position}`,
+            ),
+          );
+        }
+      });
+    } else if (answer.type === 'match' && revealed) {
+      page.matchLeft.forEach((item, pair) => {
+        const correct = answer.match.pairs[pair] === pair;
+        if (item.markSlot) portals.push(createPortal(<ResultMark correct={correct} />, item.markSlot, `match-mark-${index}-${pair}`));
+        if (!correct && item.noteSlot) {
+          portals.push(
+            createPortal(
+              <div className="match-note" data-match-note>
+                正解：
+                <PartnerContent content={page.matchRight[pair].content} />
+              </div>,
+              item.noteSlot,
+              `match-note-${index}-${pair}`,
+            ),
+          );
+        }
+      });
+    }
+    if (page.feedbackSlot && !answering) {
+      portals.push(
+        createPortal(
+          <div
+            ref={feedbackRef}
+            className={`feedback ${judgement.correct ? 'feedback-correct' : 'feedback-incorrect'}`}
+            data-testid="feedback"
+          >
+            <Icon name={judgement.correct ? 'check' : 'close'} className="feedback-icon" />
+            <span className="feedback-result" data-testid="feedback-result">
+              {judgement.correct ? '正解' : '不正解'}
+            </span>
+          </div>,
+          page.feedbackSlot,
+          `feedback-${index}`,
+        ),
+      );
+    }
+  }
 
   return (
     <div className="lesson" data-lesson data-ready={ready ? '' : undefined}>
@@ -288,7 +665,15 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
         </div>
       </header>
       <main className="lesson-main">
-        <div className="lesson-pages" ref={contentRef} hidden={complete}>
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: 本文の中の操作の要素（組み合わせの項目、ドラッグハンドル）のイベントを、本文を包む要素でまとめて受ける */}
+        <div
+          className="lesson-pages"
+          ref={contentRef}
+          hidden={complete}
+          onClick={onContentClick}
+          onKeyDown={onContentKeyDown}
+          onPointerDown={onContentPointerDown}
+        >
           {children}
         </div>
         {complete && (

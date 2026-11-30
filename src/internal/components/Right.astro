@@ -1,0 +1,16 @@
+---
+// 組み合わせの右列の項目。pair（Pair の位置）は remark-questions が付ける。
+// 記号のバッジは、組になった左列の項目の記号を island が表示する
+interface Props {
+  pair: string;
+}
+const { pair } = Astro.props;
+---
+
+{/* biome-ignore lint/a11y/useSemanticElements: 本文に段落やディスプレイ数式を書けるよう、button の内容モデル（記述コンテンツのみ）に縛られない role="button" の要素とする */}
+<div class="match-item" role="button" tabindex="0" aria-pressed="false" data-match-item data-side="right" data-pair={pair}>
+  <div class="match-body">
+    <div class="prose" data-match-content><slot /></div>
+  </div>
+  <span class="badge badge-empty" data-match-badge aria-hidden="true"></span>
+</div>

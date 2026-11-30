@@ -12,6 +12,7 @@ import remarkMath from 'remark-math';
 import { resolveCurriculum } from './internal/curriculum.ts';
 import remarkFigures from './internal/figures/remark-figures.ts';
 import { hasLessonSourceIssues, lessonKey, validBody } from './internal/lesson-source.ts';
+import remarkQuestions from './internal/questions/remark-questions.ts';
 
 export interface OslafOptions {
   /** 指定すると科目単体のプロジェクトとなり、プロジェクトのルートをこの科目IDの科目として読む */
@@ -49,7 +50,12 @@ export default function oslaf(options: OslafOptions = {}): AstroIntegration {
             // 利用者の設定でページの構文木が変わると、ページでは式になる箇所を検証で見逃す
             processor: unified({
               gfm: true,
-              remarkPlugins: [remarkMath, [remarkFigures, { cacheDir }]],
+              remarkPlugins: [
+                remarkMath,
+                [remarkFigures, { cacheDir }],
+                // 並び替え・組み合わせの初期表示の構造を、レッスンのMDXに限って組み立てる
+                [remarkQuestions, { isLesson: (path: string) => lessonFiles.has(lessonKey(path)) }],
+              ],
               rehypePlugins: [rehypeKatex, [rehypeMermaid, { strategy: 'img-svg', dark: true }]],
             }),
             syntaxHighlight: { type: 'shiki', excludeLangs: ['math', 'mermaid'] },

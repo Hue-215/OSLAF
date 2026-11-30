@@ -1,0 +1,10 @@
+---
+// 組み合わせの列。remark-questions が生成する内部のコンポーネント
+interface Props {
+  side: 'left' | 'right';
+}
+const { side } = Astro.props;
+---
+
+{/* biome-ignore lint/a11y/useSemanticElements: 列は入力欄の集まりでなく項目の列のため、fieldset でなく group とする */}
+<div class={`match-column match-column-${side}`} role="group" aria-label={side === 'left' ? '左列' : '右列'}><slot /></div>

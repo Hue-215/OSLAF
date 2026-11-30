@@ -6,4 +6,4 @@ units:
   - id: calc
     name: 微積分
     prereqs: [trig]
-    lessons: [derivative]
+    lessons: [derivative, rules]

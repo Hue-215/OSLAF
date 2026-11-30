@@ -6,6 +6,7 @@ import remarkMath from 'remark-math';
 import remarkMdx from 'remark-mdx';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
+import { isOrderCorrect, isPermutation } from './questions/answer.ts';
 
 /** ページの種類。content.ts のスキーマと出題画面も、この定義を使う */
 export const PAGE_TYPES = ['explain', 'choice', 'order', 'match'] as const;
@@ -59,7 +60,7 @@ const TYPE_NAMES: Record<AttributeType, string> = {
 };
 
 // remark-mdx が mdast の型に加える、MDXのJSXの要素
-type JsxElement = Extract<RootContent, { type: 'mdxJsxFlowElement' }> | Extract<PhrasingContent, { type: 'mdxJsxTextElement' }>;
+export type JsxElement = Extract<RootContent, { type: 'mdxJsxFlowElement' }> | Extract<PhrasingContent, { type: 'mdxJsxTextElement' }>;
 /** 名前のある要素（フラグメント以外） */
 type NamedElement = JsxElement & { name: string };
 type AttributeValueExpression = Extract<
@@ -142,6 +143,26 @@ const isExpression = (node: Nodes) => node.type === 'mdxFlowExpression' || node.
 /** 式がコメントのみか（式の構文木の本文が空。中身が空・空白のみの式 {} を含む） */
 const isComment = (node: Nodes) => isExpression(node) && node.data?.estree?.body.length === 0;
 const isBlank = (node: Nodes) => node.type === 'text' && node.value.trim() === '';
+
+/**
+ * 問題・Pair の子要素の要素を、書いた順に返す。段落の中の要素（1行に並べて書いた要素）も子要素とする。
+ * 本文の検証と、並び替え・組み合わせの組み替え（questions/remark-questions.ts）が同じ規則で子要素を集めるために使う
+ */
+export function childElements(parent: { children: readonly Nodes[] }): JsxElement[] {
+  return parent.children.flatMap((child) => {
+    if (isJsxElement(child)) return [child];
+    if (child.type === 'paragraph') return (child.children as Nodes[]).filter(isJsxElement);
+    return [];
+  });
+}
+
+/** 要素の initial 属性の値。属性が1つだけで、0以上の整数のリテラルの配列の場合のみ返す */
+export function initialAttribute(element: JsxElement): number[] | undefined {
+  const attributes = element.attributes.filter((attribute) => attribute.type === 'mdxJsxAttribute' && attribute.name === 'initial');
+  if (attributes.length !== 1) return undefined;
+  const { value } = attributes[0];
+  return typeof value === 'object' && value !== null ? indicesLiteral(singleExpression(value.data?.estree)) : undefined;
+}
 
 const ESM_ISSUE = 'import and export are not allowed (components are provided by the framework)';
 
@@ -350,24 +371,18 @@ class BodyValidator {
    */
   collectChildren(parent: JsxElement): JsxElement[] {
     const name = elementLabel(parent);
-    const elements: JsxElement[] = [];
     const betweenText = (node: Nodes) => this.add(`Only whitespace and comments are allowed between the children of ${name}`, node);
     for (const child of parent.children as Nodes[]) {
-      if (isJsxElement(child)) {
-        elements.push(child);
-      } else if (child.type === 'paragraph') {
-        let hasText = false;
-        for (const inline of (child as Paragraph).children as Nodes[]) {
-          if (isJsxElement(inline)) elements.push(inline);
-          else if (!isBlank(inline) && !isComment(inline)) hasText = true;
-        }
-        if (hasText) betweenText(child);
+      if (isJsxElement(child)) continue;
+      if (child.type === 'paragraph') {
+        const inlines = (child as Paragraph).children as Nodes[];
+        if (inlines.some((inline) => !isJsxElement(inline) && !isBlank(inline) && !isComment(inline))) betweenText(child);
       } else if (!isBlank(child) && !isComment(child)) {
         // 1行に書いた要素（Pair など）の子は段落を挟まないため、空白の text も子要素の間に現れる
         betweenText(child);
       }
     }
-    return elements;
+    return childElements(parent as { children: Nodes[] });
   }
 
   /** 子要素のうち、allowed の名前のものを返す。それ以外は置けない場所の誤りとする */
@@ -410,6 +425,10 @@ class BodyValidator {
       this.add(`The children of ${name} must be in the order Prompt, ${item}, Explanation`, element);
     }
 
+    // initial の値は、属性に誤りがなく、項目が2つ以上の場合のみ判定する（属性・個数の誤りから連鎖させない）
+    const initial = attributes.indices.get('initial');
+    if (initial && items.length >= 2) this.checkInitial(element, definition, initial, items.length);
+
     // 属性の誤りから、正解の個数の誤りを連鎖させない
     if (definition.type === 'choice' && !invalidCorrect && !attributes.invalid.has('multiple')) {
       if (attributes.booleans.get('multiple')) {
@@ -417,6 +436,22 @@ class BodyValidator {
       } else if (correctCount !== 1) {
         this.add(`A single-answer Choice must have exactly one correct Option (found ${correctCount})`, element);
       }
+    }
+  }
+
+  /**
+   * initial の値を検証する。項目の位置をすべて1回ずつ含むこと。並び替えでは、正解の順序と異なること
+   * （組み合わせは右列が Pair の順でも許す。学習者には右列の並びが正解の順かどうか分からず、答えの手がかりにならないため）
+   */
+  checkInitial(element: JsxElement, { type, item }: QuestionDefinition, initial: number[], count: number) {
+    const name = elementLabel(element);
+    if (!isPermutation(initial, count)) {
+      this.add(
+        `The initial attribute of ${name} must contain each ${item} position from 0 to ${count - 1} exactly once (found [${initial.join(', ')}])`,
+        element,
+      );
+    } else if (type === 'order' && isOrderCorrect(initial)) {
+      this.add(`The initial attribute of ${name} must differ from the correct order`, element);
     }
   }
 

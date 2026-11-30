@@ -1,0 +1,10 @@
+---
+// 組み合わせの問題（docs/content-schema.md#コンポーネント）。
+// Pair は remark-questions が左列・右列に分けて MatchBoard で包む。
+// 組の操作・正誤の表示・フィードバックは、出題画面の island が data-* の要素を制御して描画する
+---
+
+<section class="page match" data-page data-type="match">
+  <slot />
+  <div class="feedback-slot" data-feedback-slot role="status"></div>
+</section>
