@@ -7,9 +7,16 @@
  */
 export type Order = readonly number[];
 
-/** 位置 from の項目を位置 to へ移した新しい配列 */
+/** values が 0〜count-1 をすべて1回ずつ含むか。本文の検証と出題画面の両方で使うため、依存のないこのモジュールに置く */
+export const isPermutation = (values: readonly number[], count: number) =>
+  values.length === count &&
+  new Set(values).size === count &&
+  values.every((value) => Number.isInteger(value) && value >= 0 && value < count);
+
+/** 位置 from の項目を位置 to へ移した新しい配列。from・to が範囲外なら、同じ順序の配列を返す */
 export function moveItem(order: Order, from: number, to: number): number[] {
   const next = [...order];
+  if (from < 0 || from >= order.length || to < 0 || to >= order.length) return next;
   const [moved] = next.splice(from, 1);
   next.splice(to, 0, moved);
   return next;
@@ -25,8 +32,8 @@ export type MatchSide = 'left' | 'right';
  * pairs は、左列の各項目の相手の右列の項目（組になっていない場合は null）
  */
 export interface MatchState {
-  pairs: (number | null)[];
-  selected: { side: MatchSide; pair: number } | null;
+  readonly pairs: readonly (number | null)[];
+  readonly selected: { readonly side: MatchSide; readonly pair: number } | null;
 }
 
 /** 組み合わせの左列の項目の記号（Pair の位置の順に A、B、C…）。ビルド時の出力と出題画面で同じ規則を使う */
@@ -36,7 +43,7 @@ export const matchLetter = (pair: number) => String.fromCharCode(65 + pair);
 export const initialMatchState = (count: number): MatchState => ({ pairs: Array<number | null>(count).fill(null), selected: null });
 
 /** 項目の組を解除した pairs を返す */
-function unpair(pairs: (number | null)[], side: MatchSide, pair: number): (number | null)[] {
+function unpair(pairs: readonly (number | null)[], side: MatchSide, pair: number): (number | null)[] {
   return side === 'left'
     ? pairs.map((partner, left) => (left === pair ? null : partner))
     : pairs.map((partner) => (partner === pair ? null : partner));

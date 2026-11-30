@@ -20,6 +20,7 @@ import {
   isMatchComplete,
   isMatchCorrect,
   isOrderCorrect,
+  isPermutation,
   type MatchSide,
   type MatchState,
   matchLetter,
@@ -59,8 +60,9 @@ interface MatchItemElements {
   badge: HTMLElement;
   /** 本文（正解の相手の注記に複製する） */
   content: HTMLElement;
-  /** 正誤のアイコンと注記の位置（左列のみ） */
+  /** 正誤のアイコンの位置（左列のみ。右列は null） */
   markSlot: HTMLElement | null;
+  /** 正解の相手の注記の位置（左列のみ。右列は null） */
   noteSlot: HTMLElement | null;
 }
 
@@ -103,14 +105,24 @@ const initialJudgement: Judgement = { attempts: 0, status: 'answering', correct:
 
 const pairOf = (element: HTMLElement) => Number(element.dataset.pair);
 
+/**
+ * フレームワークのコンポーネントが出力した要素。ない場合は、マークアップの変更の誤りとして、どの要素かを示して例外にする
+ * （後で null の参照として失敗すると、原因の要素が分からないため）
+ */
+function required(parent: HTMLElement, selector: string): HTMLElement {
+  const found = parent.querySelector<HTMLElement>(selector);
+  if (!found) throw new Error(`[oslaf] ${selector} is missing in ${parent.className}`);
+  return found;
+}
+
 /** 組み合わせの列の項目を、Pair の位置の順に集める */
 function collectMatchItems(page: HTMLElement, side: MatchSide): MatchItemElements[] {
   const items: MatchItemElements[] = [];
   for (const element of page.querySelectorAll<HTMLElement>(`[data-match-item][data-side="${side}"]`)) {
     items[pairOf(element)] = {
       element,
-      badge: element.querySelector<HTMLElement>('[data-match-badge]')!,
-      content: element.querySelector<HTMLElement>('[data-match-content]')!,
+      badge: required(element, '[data-match-badge]'),
+      content: required(element, '[data-match-content]'),
       markSlot: element.querySelector<HTMLElement>('[data-match-mark-slot]'),
       noteSlot: element.querySelector<HTMLElement>('[data-match-note-slot]'),
     };
@@ -125,10 +137,10 @@ function collectPages(root: HTMLElement): PageElements[] {
     for (const item of orderElements) {
       orderItems[Number(item.dataset.position)] = {
         element: item,
-        number: item.querySelector<HTMLElement>('[data-order-number]')!,
-        handle: item.querySelector<HTMLElement>('[data-order-handle]')!,
-        markSlot: item.querySelector<HTMLElement>('[data-order-mark-slot]')!,
-        noteSlot: item.querySelector<HTMLElement>('[data-order-note-slot]')!,
+        number: required(item, '[data-order-number]'),
+        handle: required(item, '[data-order-handle]'),
+        markSlot: required(item, '[data-order-mark-slot]'),
+        noteSlot: required(item, '[data-order-note-slot]'),
       };
     }
     return {
@@ -136,8 +148,8 @@ function collectPages(root: HTMLElement): PageElements[] {
       type: (element.dataset.type ?? 'explain') as PageType,
       multiple: element.hasAttribute('data-multiple'),
       options: [...element.querySelectorAll<HTMLElement>('[data-option]')].map((option) => ({
-        control: option.querySelector<HTMLElement>('[data-option-control]')!,
-        mark: option.querySelector<HTMLElement>('[data-option-mark]')!,
+        control: required(option, '[data-option-control]'),
+        mark: required(option, '[data-option-mark]'),
         correct: option.hasAttribute('data-correct'),
       })),
       orderList: element.querySelector<HTMLElement>('[data-order-list]'),
@@ -148,6 +160,31 @@ function collectPages(root: HTMLElement): PageElements[] {
       explanation: element.querySelector<HTMLElement>('[data-explanation]'),
       feedbackSlot: element.querySelector<HTMLElement>('[data-feedback-slot]'),
     };
+  });
+}
+
+/**
+ * ページの要素が、本文の解析の結果（ページの種類）と、並び替え・組み合わせの項目の構造に合っているか。
+ * 本文の検証を通ったレッスンでは合う。合わない場合は、検証や組み替え（remark-questions）の不備として理由を返す
+ */
+function pageIssues(pages: PageElements[], pageTypes: PageType[]): string[] {
+  if (pages.length !== pageTypes.length)
+    return [`The number of pages (${pages.length}) differs from the body analysis (${pageTypes.length})`];
+  return pages.flatMap((page, i) => {
+    const where = `Page ${i + 1}`;
+    if (page.type !== pageTypes[i]) return [`${where} is ${page.type} in the page but ${pageTypes[i]} in the body analysis`];
+    if (page.type === 'order') {
+      const count = page.orderItems.length;
+      if (!page.orderList || count < 2 || !isPermutation(page.initialOrder, count)) {
+        return [`${where} has invalid Order items (positions: ${page.initialOrder.join(', ')})`];
+      }
+    }
+    if (page.type === 'match') {
+      const count = page.matchLeft.length;
+      const complete = (items: MatchItemElements[]) => items.length === count && Object.keys(items).length === count;
+      if (count < 2 || !complete(page.matchLeft) || !complete(page.matchRight)) return [`${where} has invalid Match items`];
+    }
+    return [];
   });
 }
 
@@ -191,7 +228,7 @@ function PartnerContent({ content }: { content: HTMLElement }) {
     },
     [content],
   );
-  return <div ref={fill} />;
+  return <div className="prose" ref={fill} />;
 }
 
 const Icon = ({ name, className }: { name: string; className?: string }) => (
@@ -243,14 +280,11 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
   useLayoutEffect(() => {
     if (contentRef.current) {
       const collected = collectPages(contentRef.current);
-      // 本文の検証を通ったレッスンでは一致する。異なる場合は、検証の不備として記録する
-      if (collected.length !== pageTypes.length) {
-        console.error(`[oslaf] The number of pages (${collected.length}) differs from the body analysis (${pageTypes.length})`);
-      }
+      for (const issue of pageIssues(collected, pageTypes)) console.error(`[oslaf] ${issue}`);
       setPages(collected);
     }
     setReady(true);
-  }, [pageTypes.length]);
+  }, [pageTypes]);
 
   useEffect(() => () => dragCleanupRef.current?.(), []);
 
@@ -297,7 +331,7 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
         const focus = pendingFocusRef.current;
         if (focus !== null && i === index) {
           pendingFocusRef.current = null;
-          p.orderItems[focus]?.handle.focus();
+          p.orderItems[focus].handle.focus();
         }
       }
       if (current.type === 'match') {
@@ -398,7 +432,7 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
     });
   };
 
-  /** 本文の要素のうち、現在のページの中の selector に合う要素 */
+  /** イベントの target から最も近い、selector に合う祖先（target 自身を含む）。現在のページの外の要素は null */
   const targetIn = (target: EventTarget, selector: string): HTMLElement | null => {
     const element = target instanceof Element ? target.closest<HTMLElement>(selector) : null;
     return element && page?.element.contains(element) ? element : null;
@@ -456,6 +490,11 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
 
     const onMove = (move: PointerEvent) => {
       if (move.pointerId !== pointerId) return;
+      // ボタンが離れていれば、pointerup を取り逃したもの（ウィンドウの外で離したなど）としてドラッグを終える
+      if (move.pointerType === 'mouse' && (move.buttons & 1) === 0) {
+        cleanup();
+        return;
+      }
       // ほかの項目のうち、中心がポインターより上にある項目の数が移動先の位置になる
       const others = [...list.querySelectorAll<HTMLElement>('[data-order-item]')].filter((other) => other !== item);
       const to = others.filter((other) => {
@@ -472,11 +511,14 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onEnd);
       window.removeEventListener('pointercancel', onEnd);
+      window.removeEventListener('blur', cleanup);
       dragCleanupRef.current = null;
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onEnd);
     window.addEventListener('pointercancel', onEnd);
+    // ドラッグ中にウィンドウのフォーカスが外れると、pointerup が届かないことがあるため終える
+    window.addEventListener('blur', cleanup);
     dragCleanupRef.current = cleanup;
   };
 

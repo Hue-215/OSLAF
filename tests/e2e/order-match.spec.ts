@@ -137,7 +137,11 @@ test.describe('並び替え', () => {
       await page.keyboard.press(key);
 
       await expectOrder(page, order.initial);
-      expect(await page.evaluate(() => window.scrollY), key).toBe(middle);
+      // キーボードのスクロールはスムーズスクロールで遅れて始まることがあるため、一定時間スクロールしないことを確認する
+      for (let i = 0; i < 5; i++) {
+        await page.waitForTimeout(100);
+        expect(await page.evaluate(() => window.scrollY), key).toBe(middle);
+      }
     }
   });
 
@@ -155,6 +159,25 @@ test.describe('並び替え', () => {
     await page.mouse.up();
 
     await expectOrder(page, [0, 3, 2, 1]);
+    // ドラッグを終えた後は、ボタンを押さずにマウスを動かしても順序が変わらない
+    await page.mouse.move(handle!.x + handle!.width / 2, handle!.y, { steps: 10 });
+    await expectOrder(page, [0, 3, 2, 1]);
+  });
+
+  test('ハンドルのドラッグで、上の位置へも並べ替えられる', async ({ page }) => {
+    await openOrder(page);
+
+    const handle = await orderHandle(orderItems(page).nth(3)).boundingBox();
+    const first = await orderItems(page).nth(0).boundingBox();
+    const second = await orderItems(page).nth(1).boundingBox();
+    // 2番目の項目の中心より上で、1番目の項目の中心より下の位置まで動かす
+    const targetY = (first!.y + first!.height / 2 + second!.y + second!.height / 2) / 2;
+    await page.mouse.move(handle!.x + handle!.width / 2, handle!.y + handle!.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(handle!.x + handle!.width / 2, targetY, { steps: 10 });
+    await page.mouse.up();
+
+    await expectOrder(page, [2, 1, 0, 3]);
   });
 
   test('正解の順で「回答する」を押すと正解と判定され、フィードバックが表示領域に入る', async ({ page }) => {
@@ -205,6 +228,9 @@ test.describe('並び替え', () => {
     const items = orderItems(page);
     await expect(icon(items.nth(0), 'check')).toHaveCount(1);
     await expect(icon(items.nth(0), 'close')).toHaveCount(0);
+    // 正誤のアイコンに添える読み上げ用の文言
+    await expect(items.nth(0).getByText('正解', { exact: true })).toHaveCount(1);
+    await expect(items.nth(1).getByText('不正解', { exact: true })).toHaveCount(1);
     for (const i of [1, 2, 3]) {
       await expect(icon(items.nth(i), 'close')).toHaveCount(1);
       await expect(icon(items.nth(i), 'check')).toHaveCount(0);
@@ -370,6 +396,33 @@ test.describe('組み合わせ', () => {
     for (const note of notes) await expect(note).toContainText('正解：');
     expect(await texSources(notes[0])).toEqual([match.right[1]]);
     expect(await texSources(notes[1])).toEqual([match.right[2]]);
+    // 正誤のアイコンに添える読み上げ用の文言
+    await expect(left(page, 0).getByText('正解', { exact: true })).toHaveCount(1);
+    await expect(left(page, 1).getByText('不正解', { exact: true })).toHaveCount(1);
+    // 正解の相手の本文の図は、要素のIDが重複しないよう複製せず、代替テキストに置き換える
+    await expect(right(page, 2).locator('.oslaf-figure')).toHaveCount(1);
+    await expect(notes[1].locator('.oslaf-figure, svg[id], [id]')).toHaveCount(0);
+    await expect(notes[1]).toContainText(match.figureAlt);
+  });
+
+  test('完了画面の正解数に、並び替え・組み合わせの1回目の判定が数えられる', async ({ page }) => {
+    // 並び替えは1回目で正解する（openMatch）
+    await openMatch(page);
+    // 組み合わせは1回目で不正解、2回目で正解する
+    await pairUp(page, [
+      [0, 1],
+      [1, 0],
+      [2, 2],
+      [3, 3],
+    ]);
+    await press(page, '回答する');
+    await press(page, 'もう一度');
+    await pairUp(page, correctPairs);
+    await press(page, '回答する');
+    await expect(feedbackResult(page)).toHaveText('正解');
+    await press(page, '結果を見る');
+
+    await expect(page.getByTestId('score')).toHaveText(/^\s*1\s*\/\s*2\s*$/);
   });
 
   test('幅400pxで、左列と右列が横に並んだまま収まる', async ({ page }) => {

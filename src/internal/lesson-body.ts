@@ -6,6 +6,7 @@ import remarkMath from 'remark-math';
 import remarkMdx from 'remark-mdx';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
+import { isPermutation } from './questions/answer.ts';
 
 /** ページの種類。content.ts のスキーマと出題画面も、この定義を使う */
 export const PAGE_TYPES = ['explain', 'choice', 'order', 'match'] as const;
@@ -165,10 +166,6 @@ export function initialAttribute(element: JsxElement): number[] | undefined {
 
 /** 正解の順序（0, 1, …）と同じか */
 const isOrderSorted = (values: readonly number[]) => values.every((value, index) => value === index);
-
-/** values が 0〜count-1 をすべて1回ずつ含むか */
-export const isPermutation = (values: readonly number[], count: number) =>
-  values.length === count && new Set(values).size === count && values.every((value) => value < count);
 
 const ESM_ISSUE = 'import and export are not allowed (components are provided by the framework)';
 
@@ -377,7 +374,7 @@ class BodyValidator {
 
   /**
    * initial の値を検証する。項目の位置をすべて1回ずつ含むこと。並び替えでは、正解の順序と異なること
-   * （組み合わせの右列は、Pair の順に表示しても左列との対応が分からないため、同じ順序を許す）
+   * （組み合わせは右列が Pair の順でも許す。学習者には右列の並びが正解の順かどうか分からず、答えの手がかりにならないため）
    */
   checkInitial(element: JsxElement, { type, item }: QuestionDefinition, initial: number[], count: number) {
     const name = elementLabel(element);

@@ -77,7 +77,8 @@ export async function texSources(locator: Locator): Promise<string[]> {
 /**
  * examples/subject のレッスン calc/rules。ページ1は説明、ページ2は並び替え、ページ3は組み合わせ。
  * order.items は正解の順の項目、order.initial は初期表示の順（items の位置）。
- * match の left・right は Pair の順の TeX のソース、match.initial は右列の表示順（Pair の位置）
+ * match の left・right は Pair の順の TeX のソース、match.initial は右列の表示順（Pair の位置）。
+ * 右列の Pair 2 は、数式の後に図を含む
  */
 export const rules = {
   path: '/math/calc/rules/',
@@ -95,5 +96,7 @@ export const rules = {
     left: ['x^2', '\\sin x', 'e^x', '\\log x'],
     right: ['2x', '\\cos x', 'e^x', '\\dfrac{1}{x}'],
     initial: [3, 0, 2, 1],
+    /** 右列の Pair 2（e^x）に含める図の代替テキスト */
+    figureAlt: '指数関数y=e^xのグラフ',
   },
 };

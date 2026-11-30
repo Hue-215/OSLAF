@@ -154,13 +154,13 @@ describe('remarkQuestions', () => {
     ]);
   });
 
-  it('initial が位置の順列でない Order・Match は組み替えない（検証の誤りを、組み替えの例外で隠さない）', async () => {
-    const result = await transform(`${order.replace('[2, 0, 1]', '[0, 0, 1]')}\n\n${match.replace('[1, 0]', '[1]')}`);
-
-    expect(result.map((shape) => shape.children?.map((child) => child.name))).toEqual([
-      ['Prompt', 'Item', 'Item', 'Item', 'Explanation'],
-      ['Prompt', 'Pair', 'Pair', 'Explanation'],
-    ]);
+  it.each([
+    ['initial が位置の順列でない Order', order.replace('[2, 0, 1]', '[0, 0, 1]'), /^\/project\/a\/u1\/l1\.mdx: Cannot arrange Order/],
+    ['initial が位置の順列でない Match', match.replace('[1, 0]', '[1]'), /^\/project\/a\/u1\/l1\.mdx: Cannot arrange Match/],
+    ['Right のない Pair を含む Match', match.replace('<Right>d</Right>', ''), /^\/project\/a\/u1\/l1\.mdx: Cannot arrange Match/],
+  ])('%s は、組み替えられない内部の誤りとして、ファイルのパスを付けて例外にする', async (_name, body, pattern) => {
+    // 検証を通った内容のみが描画されるため、通常は発生しない。発生した場合に、壊れた問題を描画しないようにする
+    await expect(transform(body)).rejects.toThrow(pattern);
   });
 
   it('レッスン以外のファイルの Order・Match は組み替えない', async () => {

@@ -1,6 +1,7 @@
 ---
 // 並び替えの項目。position（正解の位置、0始まり）と number（初期表示の番号）は remark-questions が付ける。
-// ハイドレーションの前後でレイアウトが動かないよう、番号とドラッグハンドルはビルド時に出力し、island が更新する
+// ハイドレーションの前後でレイアウトが動かないよう、番号とドラッグハンドルはビルド時に出力し、island が更新する。
+// ハンドルの名前は全数を受け取らないため、ビルド時は全数を含めず、island が全数を加える（docs/lesson-screen.md#並び替え）
 interface Props {
   position: string;
   number: string;

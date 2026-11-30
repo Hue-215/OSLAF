@@ -145,7 +145,7 @@ $$
 | --- | --- | --- |
 | 選択 | `Option` | 表示順に並べ、正解に`correct`属性を付ける。単一選択では`correct`を1つ、複数選択では1つ以上とする。数の目安は[問題タイプ](question-types.md#問題タイプ)に従う |
 | 並び替え | `Item` | 正解の順序で並べる。`initial`に、初期表示の順序を`Item`の位置（0始まり）で指定する。`initial`は正解の順序と異なる順序とする |
-| 組み合わせ | `Pair` | `Left`と`Right`を1つずつ含めて、正解の組を表す。左列は`Pair`の順に表示する。`initial`に、右列の表示順を`Pair`の位置（0始まり）で指定する |
+| 組み合わせ | `Pair` | `Left`と`Right`を1つずつ含めて、正解の組を表す。左列は`Pair`の順に表示する。`initial`に、右列の表示順を`Pair`の位置（0始まり）で指定する。`initial`は`Pair`の順と同じでもよい（学習者には右列の並びが正解の順かどうか分からないため） |
 
 並び替えと組み合わせの`initial`は、`Item`または`Pair`の位置をすべて1回ずつ含む。
 
@@ -280,7 +280,7 @@ Pythonは、環境変数`OSLAF_PYTHON`、省略時は`PATH`の`python3`を使う
   - 子要素の順序は、`Prompt`と`Explanation`がそれぞれ1つの場合のみ判定する
   - 単一選択・複数選択の`correct`の個数は、`Option`の個数の誤りと独立に判定する。`correct`・`multiple`の属性に誤りがある場合は、正解の個数を判定しない
   - 同じ属性が重複している場合は、どちらの値も使わない
-  - `initial`の値（位置の重複・欠落・範囲外、正解の順序と同じ）は、`initial`の属性に誤り（型の誤り・重複）がなく、項目（`Item`・`Pair`）が2つ以上の場合のみ判定する。正解の順序と同じかは、位置をすべて1回ずつ含む場合のみ判定する。誤りは`Order`・`Match`の要素の行で表示する
+  - `initial`の値（位置の重複・欠落・範囲外、並び替えでは正解の順序と同じ）は、`initial`の属性に誤り（型の誤り・重複）がなく、項目（`Item`・`Pair`）が2つ以上の場合のみ判定する。正解の順序と同じかは、位置をすべて1回ずつ含む場合のみ判定する。誤りは`Order`・`Match`の要素の行で表示する
 
 構成は、YAMLとファイル名だけから組み立てられるため、ファイルをまたぐ検証（構成と前提）はMDXの読み込みの前に行う。組み立てた構成は、Viteの仮想モジュールでloaderとページに渡す。`curriculum.yaml`と`subject.yaml`は、開発サーバーで変更すると再起動させる。
 
@@ -305,7 +305,7 @@ Pythonは、環境変数`OSLAF_PYTHON`、省略時は`PATH`の`python3`を使う
 
 ## 確認項目
 
-教材の読み込みを実装するIssueで、自動テストとして実装する。テストの基盤は[テスト](testing.md)に従う。検証の条件のうち、前提（存在しないユニットを指す条件を除く）と本文の条件は[Issue #13](https://github.com/Hue-215/OSLAF/issues/13)、それ以外は[Issue #6](https://github.com/Hue-215/OSLAF/issues/6)で扱う。本文の条件のうち、`initial`の値の条件（正解の順序と同じ、位置の重複と欠落）は[Issue #14](https://github.com/Hue-215/OSLAF/issues/14)・[#15](https://github.com/Hue-215/OSLAF/issues/15)で扱う。
+教材の読み込みを実装するIssueで、自動テストとして実装する。テストの基盤は[テスト](testing.md)に従う。検証の条件のうち、前提（存在しないユニットを指す条件を除く）と本文の条件は[Issue #13](https://github.com/Hue-215/OSLAF/issues/13)、それ以外は[Issue #6](https://github.com/Hue-215/OSLAF/issues/6)で扱う。本文の条件のうち、`initial`の値の条件（並び替えで正解の順序と同じ、位置の重複・欠落・範囲外）は[Issue #14](https://github.com/Hue-215/OSLAF/issues/14)・[#15](https://github.com/Hue-215/OSLAF/issues/15)で扱う。
 
 | 仕様 | 確認項目 |
 | --- | --- |

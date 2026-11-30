@@ -396,7 +396,7 @@ a {
 }
 
 /* 並び替え・組み合わせ（docs/lesson-screen.md#並び替え、#組み合わせ）。
-   フィードバックの位置は本文（Prompt、項目、Explanation）の後に出力するため、順序で解説の前に置く */
+   フィードバックの位置は本文（Prompt、項目、Explanation）の後に出力するため、CSS の order で解説の前に置く */
 .order,
 .match {
   grid-template-columns: minmax(0, 1fr);

@@ -44,7 +44,7 @@ OSLAF（Open-source learning application framework、仮称）の技術選定。
 | インタラクティブな図 | JSXGraph | 方針の例外として、ブラウザ上で描画 |
 | 模式図 | TikZ + dvisvgm | 荷重図、断面図、工具形状など。TeX Liveでビルド時にSVGへ変換し、図のデザインを統一 |
 | フレームワークの配布 | Astroのintegration | gitのタグで配布。カリキュラムのプロジェクトが、フレームワークと科目を依存として取り込む。構成は[配布とリポジトリの構成](distribution.md) |
-| 並び替えのドラッグ操作 | Pointer Events（自前の実装） | 依存を増やさず、順序の状態を出題画面のislandだけが持つため（SortableJSはDOMを直接並べ替え、状態との二重管理になる）。マウス・タッチ・ペンを同じ処理で扱う。アニメーションと、リストの端での自動スクロールはない（項目数は4〜6程度を想定）。[Issue #14](https://github.com/Hue-215/OSLAF/issues/14)で決定。動作は[出題画面と学習フロー](lesson-screen.md#並び替え) |
+| 並び替えのドラッグ操作 | Pointer Events（自前の実装） | 依存を増やさず、順序の状態を出題画面のislandだけが持つため（SortableJSは自身でDOMを並べ替えるため、islandの状態とDOMの順序を二重に管理することになる。自前の実装では、状態からDOMに反映する）。マウス・タッチ・ペンを同じ処理で扱う。アニメーションと、リストの端での自動スクロールはない（1画面に収まる少数の項目を想定）。[Issue #14](https://github.com/Hue-215/OSLAF/issues/14)で決定。動作は[出題画面と学習フロー](lesson-screen.md#並び替え) |
 | テスト | Vitest + Playwright Test | [テスト](testing.md) |
 | リンター・フォーマッター | Biome | ESLint + Prettierより依存が少なく（プラグインなしで`.astro`・`.tsx`を扱える）、設定が単純なため。型情報を使う規則はないが、型の検査は`tsc --noEmit`（strict）が担う。版ごとに規則・整形の結果が変わるため、版を固定する。`.astro`はテンプレートを含めて扱う（experimentalの機能）。対象と使い方は[テスト](testing.md#静的な検査) |
 | メッセージの言語 | 英語 | フレームワークが出力するメッセージ（ビルド時の検証の誤り、図の変換の失敗、例外、サーバーのログ）。日本語のフォントやロケールのない端末・CIのログでも読めるようにするため。科目名・パス・ツールのエラー出力など、教材やツールに由来する値はそのまま埋め込む。検証の誤りの見出しは`Content validation failed`。学習者が見る画面の文言は日本語 |
