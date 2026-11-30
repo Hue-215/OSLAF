@@ -155,6 +155,20 @@ const failures: FailureCase[] = [
     reason: 'reserved name',
   },
   {
+    // マップのURL（/map/）と、ユニット一覧のURLが重なるため（docs/distribution.md#予約名）
+    name: '科目IDが科目IDのみの予約名（map）',
+    files: curriculumWith({ 'curriculum.yaml': 'subjects: [a, b, map]\nsources:\n  map: ./c\n' }),
+    file: 'curriculum.yaml',
+    reason: /map.*reserved name/,
+  },
+  {
+    name: '科目単体で、integrationの設定の subject が予約名（map）',
+    files: minimalSubject(),
+    options: { integration: { subject: 'map' } },
+    file: 'astro.config.mjs',
+    reason: /map.*reserved name/,
+  },
+  {
     name: 'ユニットIDが予約名（dist）',
     files: withoutPrereqs({ ...subjectFiles('a', [{ id: 'dist', lessons: ['l1'] }]), 'a/u1/l1.mdx': null }),
     file: 'a/subject.yaml',
@@ -483,6 +497,10 @@ describe('正しいプロジェクトのビルドが成功する', () => {
   const successes: { name: string; files: Files; options?: ProjectOptions }[] = [
     { name: 'カリキュラムのプロジェクト（subject を省略し、curriculum.yaml がある）', files: minimalCurriculum() },
     { name: '科目単体のプロジェクト（subject を指定し、curriculum.yaml がない）', files: minimalSubject(), options: asSubject },
+    {
+      name: 'ユニットIDが map（科目IDのみの予約名）',
+      files: withoutPrereqs({ ...subjectFiles('a', [{ id: 'map', lessons: ['l1'] }]), 'a/u1/l1.mdx': null }),
+    },
     {
       name: '科目単体で、MDXを含まない data/ がある',
       files: { ...minimalSubject(), 'data/oslaf.db': '' },

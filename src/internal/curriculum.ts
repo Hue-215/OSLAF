@@ -73,6 +73,8 @@ const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 /** 予約名（docs/distribution.md#予約名）。. で始まる名前も含む */
 const RESERVED_DIRS = new Set(['node_modules', 'src', 'public', 'dist', 'data']);
 const RESERVED_IDS = new Set(['src', 'public', 'dist', 'data']);
+/** 科目IDの予約名。共通の予約名に map を加える（マップのURL（/map/）とユニット一覧のURL（/<科目ID>/）が重なるため） */
+const RESERVED_SUBJECT_IDS = new Set([...RESERVED_IDS, 'map']);
 const isReservedDir = (name: string) => RESERVED_DIRS.has(name) || name.startsWith('.');
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -140,8 +142,8 @@ class Resolver {
     }
   }
 
-  /** ID の形式・重複・予約名を検証し、使えるIDなら true を返す */
-  checkId(path: string, kind: string, id: unknown, seen: Set<string>, reserved: boolean): id is string {
+  /** ID の形式・重複・予約名（reserved）を検証し、使えるIDなら true を返す */
+  checkId(path: string, kind: string, id: unknown, seen: Set<string>, reserved: ReadonlySet<string> = new Set()): id is string {
     if (typeof id !== 'string') {
       this.add(path, `${kind} must be a string`);
       return false;
@@ -150,7 +152,7 @@ class Resolver {
       this.add(path, `${kind} "${id}" is invalid (use lowercase letters and digits joined by hyphens)`);
       return false;
     }
-    if (reserved && RESERVED_IDS.has(id)) {
+    if (reserved.has(id)) {
       this.add(path, `${kind} "${id}" is a reserved name`);
       return false;
     }
@@ -207,7 +209,7 @@ class Resolver {
         this.add(yamlPath, `${at} must be a mapping with id, name, and lessons`);
         return;
       }
-      const validId = this.checkId(yamlPath, 'Unit ID', raw.id, unitIds, true);
+      const validId = this.checkId(yamlPath, 'Unit ID', raw.id, unitIds, RESERVED_IDS);
       if (validId) this.knownUnits.add(`${id}/${raw.id}`);
       if (raw.name === undefined) this.add(yamlPath, `${at}.name is missing`);
       else if (typeof raw.name !== 'string') this.add(yamlPath, `${at}.name must be a string`);
@@ -223,7 +225,7 @@ class Resolver {
       const lessonIds = new Set<string>();
       const lessons: CurriculumLesson[] = [];
       for (const lessonId of raw.lessons) {
-        if (!this.checkId(yamlPath, 'Lesson ID', lessonId, lessonIds, false)) continue;
+        if (!this.checkId(yamlPath, 'Lesson ID', lessonId, lessonIds)) continue;
         const file = join(dir, unitId, `${lessonId}.mdx`);
         if (!existsSync(file)) {
           this.add(file, 'File not found');
@@ -316,7 +318,9 @@ class Resolver {
     }
     const sources: Record<string, unknown> = isRecord(data.sources) ? data.sources : {};
     const subjectIds = new Set<string>();
-    const ids = data.subjects.filter((id: unknown) => this.checkId(yamlPath, 'Subject ID', id, subjectIds, true)) as string[];
+    const ids = data.subjects.filter((id: unknown) =>
+      this.checkId(yamlPath, 'Subject ID', id, subjectIds, RESERVED_SUBJECT_IDS),
+    ) as string[];
     for (const key of Object.keys(sources)) {
       if (!data.subjects.includes(key)) this.add(yamlPath, `Subject ID "${key}" in sources is not in subjects`);
     }
@@ -502,7 +506,7 @@ export function resolveCurriculum(options: ResolveOptions): Curriculum {
   let subjects: CurriculumSubject[];
   if (options.subject !== undefined) {
     const configFile = join(root, 'astro.config.mjs');
-    if (!resolver.checkId(configFile, 'The subject ID in the integration options', options.subject, new Set(), true)) {
+    if (!resolver.checkId(configFile, 'The subject ID in the integration options', options.subject, new Set(), RESERVED_SUBJECT_IDS)) {
       throw new OslafValidationError(resolver.issues);
     }
     const subject = resolver.readSubject(options.subject, root);

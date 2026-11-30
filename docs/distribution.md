@@ -191,6 +191,8 @@ src/actions/index.ts           プレビュー用（再エクスポート）
 
 科目IDとユニットIDに`src`、`public`、`dist`、`data`を使うと、予約名であることを理由としてビルドを失敗させる（`node_modules`と`.`で始まる名前は、[ID](content-schema.md#id)の規則により使えない）。
 
+科目IDには、さらに`map`を使えない。マップのURL（`/map/`。[ユニット一覧とマップ](unit-list.md#url)）とユニット一覧のURL（`/<科目ID>/`）が重なるためである。`curriculum.yaml`の科目IDと、科目単体のプロジェクトのintegrationの設定の`subject`のどちらでも、予約名であることを理由としてビルドを失敗させる。ユニットIDはURLの1階層目に現れないため、`map`を使える。
+
 ## ビルド時の検証
 
 [教材の構成](content-schema.md#ビルド時の検証)の検証に、次の条件を加える。いずれも、ファイルと理由を表示してビルドを失敗させる。
@@ -273,6 +275,7 @@ Dockerfileの確認項目は、Dockerを必要とするため、通常のテス�
 | 科目のリポジトリ | `examples/subject`の`npm pack`の結果に、`astro.config.mjs`、`src`、`node_modules`が含まれない |
 | 予約名 | プロジェクトのルートの`node_modules`、`src`、`.`で始まるディレクトリにMDXや`subject.yaml`があっても、教材の検証の対象にならない |
 | 予約名 | 科目IDに`src`、ユニットIDに`dist`を使うと、予約名であることを理由としてビルドが失敗する |
+| 予約名 | `curriculum.yaml`の科目IDと、integrationの設定の`subject`に`map`を使うと、予約名であることを理由としてビルドが失敗する。ユニットIDの`map`ではビルドが成功する（[Issue #16](https://github.com/Hue-215/OSLAF/issues/16)で実装） |
 | ビルド時の検証 | 本書の検証の表の各条件について、該当する誤りを1つだけ含むサンプルで、ファイルと理由を表示してビルドが失敗する。取得元は、少なくとも`subjects/phys`（`./`で始まらないため、パッケージ名として扱い、`dependencies`にない誤りになる）、`../x`（ルートの外）、`./`（ルート自体）で確認する |
 | 公開API | フレームワークの`package.json`の`exports`が、`.`、`./content`、`./actions`、`./internal/*`のみである |
 | フレームワークのリポジトリ | フレームワークの`npm pack`の結果に、`examples`と`docs`が含まれない |

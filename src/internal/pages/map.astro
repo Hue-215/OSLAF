@@ -1,0 +1,219 @@
+---
+// マップ（docs/unit-list.md#マップ）。配置は map-layout.ts、強調の初期描画はサーバー側で行う
+import curriculum from 'virtual:oslaf/curriculum';
+import Layout from '../components/Layout.astro';
+import { getDatabase } from '../db.ts';
+import { HEAD_HEIGHT, layoutMap, NODE_HEIGHT, NODE_WIDTH } from '../map-layout.ts';
+import { getCompletedLessonIds, LOCAL_USER_ID } from '../progress.ts';
+import { computeUnitProgress } from '../unit-status.ts';
+import { COOKIE_MAX_AGE, LAST_SUBJECT_COOKIE, MAP_UNIT_COOKIE, resolveLastSubject, resolveMapUnit } from '../view-state.ts';
+
+export const prerender = false;
+
+// 戻る操作で、ページキャッシュの古い状態を表示しないようにする
+Astro.response.headers.set('Cache-Control', 'no-store');
+
+// 遷移元の科目は、前回の科目（ユニット一覧が表示のたびに保存する）とする
+const source = resolveLastSubject(curriculum, Astro.cookies.get(LAST_SUBJECT_COOKIE)?.value);
+const mapUnit = resolveMapUnit(curriculum, Astro.cookies.get(MAP_UNIT_COOKIE)?.value);
+
+const completed = await getCompletedLessonIds(getDatabase(), LOCAL_USER_ID);
+const progress = computeUnitProgress(curriculum.subjects, completed);
+const layout = layoutMap(curriculum.subjects);
+const units = new Map(curriculum.subjects.flatMap((subject) => subject.units.map((unit) => [unit.fullId, { unit, subject }] as const)));
+
+/** id と、前提をたどったすべてのユニット */
+function withAncestors(id: string): Set<string> {
+  const result = new Set<string>();
+  const walk = (current: string) => {
+    if (result.has(current)) return;
+    result.add(current);
+    for (const prereq of units.get(current)!.unit.prereqs) walk(prereq);
+  };
+  walk(id);
+  return result;
+}
+
+// ポインターもフォーカスもないときは、マップから最後に選んだユニットを強調の対象とする
+const highlight = mapUnit ? withAncestors(mapUnit) : new Set<string>();
+// 強調した矢印を前面に描くため、SVGの後ろに置く
+const edges = layout.edges
+  .map((edge) => ({ ...edge, highlighted: highlight.has(edge.from) && highlight.has(edge.to) }))
+  .sort((a, b) => Number(a.highlighted) - Number(b.highlighted));
+const nodes = layout.nodes.map((node) => {
+  const { unit, subject } = units.get(node.fullId)!;
+  return {
+    ...node,
+    name: unit.name,
+    href: `/${subject.id}/?from=map`,
+    prereqs: unit.prereqs.join(' '),
+    progress: progress.get(node.fullId)!,
+    picked: node.fullId === mapUnit,
+    highlighted: highlight.has(node.fullId) && node.fullId !== mapUnit,
+  };
+});
+const sourceColumn = layout.columns.find((column) => column.subjectId === source.id)!;
+---
+
+<Layout title="全科目｜マップ">
+  <header class="app-header">
+    <div class="header-row">
+      <a class="icon-button" href={`/${source.id}/?from=map`}>
+        <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+        <span class="visually-hidden">ユニット一覧に戻る</span>
+      </a>
+      <div class="header-titles">
+        <span class="header-title">マップ</span>
+        <span class="header-subtitle">全科目</span>
+      </div>
+    </div>
+  </header>
+  <main class="map-main">
+    <div class="map-scroll" data-testid="map-scroll">
+      <div class="map" style={`width: ${layout.width}px; height: ${layout.height}px`}>
+        <svg class="map-edges" width={layout.width} height={layout.height} aria-hidden="true">
+          <defs>
+            <marker id="oslaf-arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path class="arrow-head" d="M0 0 L10 5 L0 10 Z"></path>
+            </marker>
+            <marker id="oslaf-arrow-highlight" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+              <path class="arrow-head-highlight" d="M0 0 L10 5 L0 10 Z"></path>
+            </marker>
+          </defs>
+          <g data-edges>
+            {
+              edges.map((edge) => (
+                <path class="edge" d={edge.d} data-from={edge.from} data-to={edge.to} data-highlight={edge.highlighted ? '' : undefined} />
+              ))
+            }
+          </g>
+        </svg>
+        {
+          // layout.columns は curriculum.subjects と同じ順に並ぶ
+          layout.columns.map((column, col) => {
+            const subject = curriculum.subjects[col];
+            return (
+              <div
+                class="map-column"
+                data-testid="map-column"
+                aria-current={column.subjectId === source.id ? 'true' : undefined}
+                style={`left: ${column.x}px; width: ${NODE_WIDTH}px; height: ${HEAD_HEIGHT}px`}
+              >
+                {subject.name}
+              </div>
+            );
+          })
+        }
+        {
+          nodes.map((node) => (
+            <button
+              type="button"
+              class="map-node"
+              data-unit={node.fullId}
+              data-href={node.href}
+              data-prereqs={node.prereqs}
+              data-highlight={node.highlighted ? '' : undefined}
+              aria-current={node.picked ? 'true' : undefined}
+              style={`left: ${node.x}px; top: ${node.y}px; width: ${NODE_WIDTH}px; height: ${NODE_HEIGHT}px`}
+            >
+              <span class="map-node-name">{node.name}</span>
+              <span class="map-node-state">
+                {node.progress.state === 'doing' && `${node.progress.done} / ${node.progress.total}`}
+                {node.progress.state === 'done' && (
+                  <>
+                    <span class="material-symbols-outlined" aria-hidden="true">
+                      check_circle
+                    </span>
+                    <span class="visually-hidden">完了</span>
+                  </>
+                )}
+              </span>
+            </button>
+          ))
+        }
+      </div>
+    </div>
+  </main>
+  {/* バンドルしないスクリプトとする。パッケージの .astro のバンドルするスクリプトは、node_modules がシンボリックリンクの場合に開発サーバーで読み込めないため */}
+  <script is:inline define:vars={{ cookieName: MAP_UNIT_COOKIE, cookieMaxAge: COOKIE_MAX_AGE, sourceX: sourceColumn.x, nodeWidth: NODE_WIDTH }}>
+    // 強調の切り替え、ユニットの選択、遷移元の科目の列へのスクロール（docs/unit-list.md#マップ）
+    const scroller = document.querySelector('[data-testid="map-scroll"]');
+    // no-store でも、ブラウザによってはページキャッシュから復元される。古い状態の表示が残らないよう読み込み直す
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted) window.location.reload();
+    });
+
+    const edgeLayer = scroller.querySelector('[data-edges]');
+    const nodes = [...scroller.querySelectorAll('button[data-unit]')];
+    const edges = [...edgeLayer.querySelectorAll('path[data-from]')];
+    const prereqs = new Map(nodes.map((node) => [node.dataset.unit, (node.dataset.prereqs ?? '').split(' ').filter(Boolean)]));
+    const picked = nodes.find((node) => node.getAttribute('aria-current') === 'true')?.dataset.unit;
+    /** ポインターを乗せた枠と、フォーカスした枠のユニット */
+    const pointer = { hovered: undefined, focused: undefined };
+
+    /** 対象と、前提をたどったすべてのユニットを強調する。対象は、ポインター、フォーカス、最後に選んだユニットの順に優先する */
+    function updateHighlight() {
+      const target = pointer.hovered ?? pointer.focused ?? picked;
+      const set = new Set();
+      const walk = (id) => {
+        if (set.has(id)) return;
+        set.add(id);
+        for (const prereq of prereqs.get(id) ?? []) walk(prereq);
+      };
+      if (target) walk(target);
+      for (const node of nodes) node.toggleAttribute('data-highlight', set.has(node.dataset.unit) && node.dataset.unit !== picked);
+      const on = [];
+      const off = [];
+      for (const edge of edges) {
+        const highlighted = set.has(edge.dataset.from) && set.has(edge.dataset.to);
+        edge.toggleAttribute('data-highlight', highlighted);
+        (highlighted ? on : off).push(edge);
+      }
+      // 強調した矢印を前面に描く
+      edgeLayer.append(...off, ...on);
+    }
+
+    const nodeOf = (target) => (target instanceof Element ? target.closest('button[data-unit]') : null);
+
+    scroller.addEventListener('pointerover', (event) => {
+      const node = nodeOf(event.target);
+      if (!node || pointer.hovered === node.dataset.unit) return;
+      pointer.hovered = node.dataset.unit;
+      updateHighlight();
+    });
+    scroller.addEventListener('pointerout', (event) => {
+      const node = nodeOf(event.target);
+      if (!node || node.contains(event.relatedTarget)) return;
+      pointer.hovered = undefined;
+      updateHighlight();
+    });
+    scroller.addEventListener('focusin', (event) => {
+      const node = nodeOf(event.target);
+      if (!node) return;
+      pointer.focused = node.dataset.unit;
+      updateHighlight();
+    });
+    scroller.addEventListener('focusout', (event) => {
+      if (!nodeOf(event.target)) return;
+      pointer.focused = undefined;
+      updateHighlight();
+    });
+
+    scroller.addEventListener('click', (event) => {
+      const node = nodeOf(event.target);
+      if (!node) return;
+      try {
+        // biome-ignore lint/suspicious/noDocumentCookie: Cookie Store API は一部のブラウザが未対応のため（2026年12月時点）、document.cookie で書く
+        document.cookie = `${cookieName}=${encodeURIComponent(node.dataset.unit)}; Path=/; Max-Age=${cookieMaxAge}; SameSite=Lax`;
+      } catch {
+        // 保存できない場合も、ユニット一覧へは移る
+      }
+      window.location.assign(node.dataset.href);
+    });
+
+    // 遷移元の科目の列が、図の領域の中央に来るようにスクロールする（端では可能な範囲で）
+    const map = scroller.firstElementChild;
+    scroller.scrollLeft = Math.max(0, map.offsetLeft + sourceX - (scroller.clientWidth - nodeWidth) / 2);
+  </script>
+</Layout>
+
