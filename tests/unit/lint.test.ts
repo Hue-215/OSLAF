@@ -34,8 +34,15 @@ interface Diagnostic {
   location?: { path?: string };
 }
 
-/** dir で biome lint を実行し、診断のパスと規則の組を返す */
-function lintDiagnostics(dir: string): { path: string; category: string }[] {
+/** 診断のパスと規則の組 */
+interface Finding {
+  path: string;
+  category: string;
+}
+
+/** dir で biome lint を実行し、診断を返す */
+function lintDiagnostics(dir: string): Finding[] {
+  // 既定では診断を20件までしか出力しないため、上限を上げる
   const result = spawnSync(biome, ['lint', '--reporter=json', '--max-diagnostics=1000', '.'], { cwd: dir, encoding: 'utf8' });
   if (result.status !== 0 && result.status !== 1) {
     throw new Error(`biome lint exited with ${result.status} (signal: ${result.signal}): ${result.error ?? result.stderr}`);
@@ -72,7 +79,7 @@ describe('検査の対象', () => {
     'src/a.json': '{ "a": 1, "a": 2 }\n',
     'a.ts': DEBUGGER,
   };
-  let diagnostics: { path: string; category: string }[];
+  let diagnostics: Finding[];
 
   beforeAll(() => {
     const dir = makeProject({
@@ -93,7 +100,7 @@ describe('検査の対象', () => {
 
 describe('.astro のテンプレート', () => {
   const path = 'src/components/A.astro';
-  let diagnostics: { path: string; category: string }[];
+  let diagnostics: Finding[];
 
   beforeAll(() => {
     const dir = makeProject({ [path]: '---\nconst label = \'x\';\n---\n<p>{label}</p>\n<img src="a.png" />\n' });

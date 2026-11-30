@@ -45,11 +45,10 @@ describe('科目のパッケージ（examples/subject）', () => {
 
 // CI のジョブ（docs/testing.md#ci）
 describe('CI', () => {
-  /** 失敗の扱いに関わる設定（if・shell・defaults・continue-on-error） */
+  /** 失敗の扱いに関わる設定（if・shell・continue-on-error） */
   interface Conditions {
     if?: unknown;
     shell?: unknown;
-    defaults?: unknown;
     'continue-on-error'?: unknown;
   }
   interface Step extends Conditions {
@@ -57,7 +56,7 @@ describe('CI', () => {
   }
   const workflow = parse(readFileSync(join(repoRoot, '.github/workflows/ci.yml'), 'utf8')) as {
     defaults?: unknown;
-    jobs: { test: Conditions & { steps: Step[] } };
+    jobs: { test: Conditions & { defaults?: unknown; steps: Step[] } };
   };
   const job = workflow.jobs.test;
 
@@ -71,17 +70,23 @@ describe('CI', () => {
     );
   }
 
+  /** 条件による省略、終了コードを無視するシェル、失敗の無視がない */
+  function expectNotIgnored(target: Conditions | undefined): void {
+    expect(target?.if).toBeUndefined();
+    expect(target?.shell).toBeUndefined();
+    expect([undefined, false]).toContain(target?.['continue-on-error']);
+  }
+
+  it('test ジョブの失敗を無視しない', () => {
+    expectNotIgnored(job);
+    expect(job.defaults).toBeUndefined();
+    expect(workflow.defaults).toBeUndefined();
+  });
+
   it.each(['npm run typecheck', 'npm run lint'])('test ジョブで %s を実行し、失敗を無視しない', (command) => {
     const step = stepRunning(command);
 
     expect(step).toBeDefined();
-    // 条件による省略、終了コードを無視するシェル、失敗の無視がない
-    for (const target of [step, job]) {
-      expect(target?.if).toBeUndefined();
-      expect(target?.shell).toBeUndefined();
-      expect([undefined, false]).toContain(target?.['continue-on-error']);
-    }
-    expect(job.defaults).toBeUndefined();
-    expect(workflow.defaults).toBeUndefined();
+    expectNotIgnored(step);
   });
 });
