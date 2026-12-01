@@ -397,6 +397,13 @@ a {
 }
 
 /* 出題画面 */
+
+/* ページの切り替え（I）の後半で、本文が右から現れる間に画面の右へはみ出さないよう切り取る（docs/lesson-screen.md#ページの切り替えi）。
+   Android Chromeは、はみ出しを収めるようレイアウトのビューポートを広げ、画面下端に固定したフッターが画面外へ出るため */
+.lesson {
+  overflow-x: clip;
+}
+
 .lesson-main {
   max-width: var(--content-width);
   margin: 0 auto;

@@ -62,13 +62,15 @@ export async function press(page: Page, label: string) {
   await mainButton(page).click();
 }
 
-/** 横スクロールが発生していない */
+/**
+ * 横スクロールが発生していない。出題画面は横方向のはみ出しを切り取る（overflow-x: clip）ため、
+ * ページ全体に加えて、出題画面の要素のはみ出しも確認する（切り取った要素でも scrollWidth ははみ出しを含む）
+ */
 export async function expectNoHorizontalScroll(page: Page) {
-  const { scrollWidth, clientWidth } = await page.evaluate(() => ({
-    scrollWidth: document.documentElement.scrollWidth,
-    clientWidth: document.documentElement.clientWidth,
-  }));
-  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+  const overflows = await page.evaluate(() =>
+    [document.documentElement, ...document.querySelectorAll('[data-lesson]')].map((element) => element.scrollWidth - element.clientWidth),
+  );
+  for (const overflow of overflows) expect(overflow).toBeLessThanOrEqual(0);
 }
 
 /**

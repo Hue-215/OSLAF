@@ -584,6 +584,37 @@ test.describe('I: ページの切り替え', () => {
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 
+  test.describe('スマートフォン', () => {
+    // isMobile では、内容が画面の右へはみ出すと、Android の Chrome と同様にビューポートが広がる
+    test.use({ isMobile: true, viewport: { width: 412, height: 839 } });
+
+    test('切り替えの間、ビューポートの大きさが変わらない（画面下端に固定したフッターが画面外へ出ない）', async ({ page }) => {
+      await openLesson(page, `${server.url}${unitCircle.path}`);
+      // 主ボタンのクリックから、本文のアニメーションがすべて終わるまで、描画のたびに大きさを記録する
+      await page.evaluate(() => {
+        const sizes: string[] = [];
+        document.querySelector('.app-footer button')!.addEventListener(
+          'click',
+          () => {
+            const record = () => {
+              sizes.push(`${window.innerWidth}x${window.innerHeight}`);
+              const animating = document.querySelector('main')!.getAnimations().length > 0;
+              if (animating || sizes.length < 3) requestAnimationFrame(record);
+              else Object.assign(window, { recordedSizes: sizes });
+            };
+            record();
+          },
+          { capture: true, once: true },
+        );
+      });
+      await press(page, '次へ');
+      await expect(progressBar(page)).toHaveAttribute('aria-valuenow', '2');
+      const recorded = await page.waitForFunction(() => (window as { recordedSizes?: string[] }).recordedSizes);
+      const sizes = (await recorded.jsonValue()) as string[];
+      expect(new Set(sizes).size).toBe(1);
+    });
+  });
+
   test('reduce では、「次へ」で瞬時に次のページに切り替わる', async ({ page }) => {
     await reduce(page);
     await openLesson(page, `${server.url}${unitCircle.path}`);
