@@ -9,6 +9,7 @@
 # so that the caller can tell a failure of this script from the same exit status of the tool.
 # Comments are in English like the matplotlib runner in render.ts, which tests/unit/messages.test.ts checks.
 import ctypes
+import errno
 import os
 import platform
 import shutil
@@ -28,7 +29,7 @@ def fail(reason):
 if platform.system() != "Linux":
     fail(f"Landlock is only available on Linux (this system is {platform.system()})")
 
-# (AUDIT_ARCH, denied system calls, has x32 ABI). Landlock does not restrict changes of file attributes
+# (AUDIT_ARCH, {errno: denied system calls}, has x32 ABI). Landlock does not restrict changes of file attributes
 # (mode, owner, extended attributes, times) at all, so they are denied here (also in the work directory).
 # socketpair is allowed: it cannot reach anything outside the process tree
 ARCHITECTURES = {
@@ -36,15 +37,17 @@ ARCHITECTURES = {
         0xC000003E,
         {
             # socket, io_uring_setup, add_key, request_key, keyctl
-            41: "EACCES", 425: "EACCES", 248: "EACCES", 249: "EACCES", 250: "EACCES",
-            # chmod, fchmod, fchmodat, fchmodat2
-            90: "EPERM", 91: "EPERM", 268: "EPERM", 452: "EPERM",
-            # chown, fchown, lchown, fchownat
-            92: "EPERM", 93: "EPERM", 94: "EPERM", 260: "EPERM",
-            # setxattr, lsetxattr, fsetxattr, removexattr, lremovexattr, fremovexattr, setxattrat, removexattrat
-            188: "EPERM", 189: "EPERM", 190: "EPERM", 197: "EPERM", 198: "EPERM", 199: "EPERM", 463: "EPERM", 466: "EPERM",
-            # utime, utimes, futimesat, utimensat
-            132: "EPERM", 235: "EPERM", 261: "EPERM", 280: "EPERM",
+            errno.EACCES: [41, 425, 248, 249, 250],
+            errno.EPERM: [
+                # chmod, fchmod, fchmodat, fchmodat2
+                90, 91, 268, 452,
+                # chown, fchown, lchown, fchownat
+                92, 93, 94, 260,
+                # setxattr, lsetxattr, fsetxattr, removexattr, lremovexattr, fremovexattr, setxattrat, removexattrat
+                188, 189, 190, 197, 198, 199, 463, 466,
+                # utime, utimes, futimesat, utimensat
+                132, 235, 261, 280,
+            ],
         },
         True,
     ),
@@ -52,15 +55,17 @@ ARCHITECTURES = {
         0xC00000B7,
         {
             # socket, io_uring_setup, add_key, request_key, keyctl
-            198: "EACCES", 425: "EACCES", 217: "EACCES", 218: "EACCES", 219: "EACCES",
-            # fchmod, fchmodat, fchmodat2
-            52: "EPERM", 53: "EPERM", 452: "EPERM",
-            # fchownat, fchown
-            54: "EPERM", 55: "EPERM",
-            # setxattr, lsetxattr, fsetxattr, removexattr, lremovexattr, fremovexattr, setxattrat, removexattrat
-            5: "EPERM", 6: "EPERM", 7: "EPERM", 14: "EPERM", 15: "EPERM", 16: "EPERM", 463: "EPERM", 466: "EPERM",
-            # utimensat
-            88: "EPERM",
+            errno.EACCES: [198, 425, 217, 218, 219],
+            errno.EPERM: [
+                # fchmod, fchmodat, fchmodat2
+                52, 53, 452,
+                # fchownat, fchown
+                54, 55,
+                # setxattr, lsetxattr, fsetxattr, removexattr, lremovexattr, fremovexattr, setxattrat, removexattrat
+                5, 6, 7, 14, 15, 16, 463, 466,
+                # utimensat
+                88,
+            ],
         },
         False,
     ),
@@ -157,7 +162,6 @@ def landlock(reads, writes):
 PR_SET_SECCOMP, SECCOMP_MODE_FILTER = 22, 2
 BPF_LD_W_ABS, BPF_JEQ_K, BPF_JGE_K, BPF_RET_K = 0x20, 0x15, 0x35, 0x06
 SECCOMP_RET_KILL_PROCESS, SECCOMP_RET_ALLOW, SECCOMP_RET_ERRNO = 0x80000000, 0x7FFF0000, 0x00050000
-ERRNO = {"EPERM": 1, "EACCES": 13}
 X32_SYSCALL_BIT = 0x40000000
 OFFSET_NR, OFFSET_ARCH = 0, 4
 
@@ -177,8 +181,9 @@ def seccomp():
     ]
     if has_x32:
         program += [(BPF_JGE_K, 0, 1, X32_SYSCALL_BIT), (BPF_RET_K, 0, 0, SECCOMP_RET_KILL_PROCESS)]
-    for number, error in denied.items():
-        program += [(BPF_JEQ_K, 0, 1, number), (BPF_RET_K, 0, 0, SECCOMP_RET_ERRNO | ERRNO[error])]
+    for error, numbers in denied.items():
+        for number in numbers:
+            program += [(BPF_JEQ_K, 0, 1, number), (BPF_RET_K, 0, 0, SECCOMP_RET_ERRNO | error)]
     program.append((BPF_RET_K, 0, 0, SECCOMP_RET_ALLOW))
     raw = b"".join(struct.pack("=HBBI", *instruction) for instruction in program)
     raw_buffer = ctypes.create_string_buffer(raw, len(raw))

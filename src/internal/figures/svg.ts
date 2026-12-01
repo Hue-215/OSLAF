@@ -135,20 +135,24 @@ const isElement = (node: ElementContent): node is Element => node.type === 'elem
 const attributeName = (property: string) => find(svgSchema, property).attribute;
 const stringValue = (value: unknown) => (Array.isArray(value) ? value.join(' ') : String(value));
 
+/** 子がテキストのみで、前後の空白を除いた中身が matplotlib の固定の style である style 要素か */
+function isMatplotlibStyle(element: Element): boolean {
+  if (element.tagName !== 'style') return false;
+  let text = '';
+  for (const child of element.children) {
+    if (child.type !== 'text') return false;
+    text += child.value;
+  }
+  return text.trim() === MATPLOTLIB_STYLE;
+}
+
 /** matplotlib が常に出力する metadata 要素（中身ごと）と、固定の style 要素を除く。固定の style 要素はルートの属性にする */
-function removeKnownParts(root: Element) {
+function removeKnownParts(root: Element): void {
   const visit = (element: Element) => {
     element.children = element.children.filter((child) => {
       if (!isElement(child)) return true;
       if (child.tagName === 'metadata') return false;
-      if (
-        child.tagName === 'style' &&
-        child.children.every((text) => text.type === 'text') &&
-        child.children
-          .map((text) => (text.type === 'text' ? text.value : ''))
-          .join('')
-          .trim() === MATPLOTLIB_STYLE
-      ) {
+      if (isMatplotlibStyle(child)) {
         root.properties = { ...root.properties, strokeLineJoin: 'round', strokeLineCap: 'butt' };
         return false;
       }
@@ -170,6 +174,7 @@ function referencesInside(value: string, ids: ReadonlySet<string>): boolean {
  * 書けない要素・属性・値の誤りを返す。書けない要素の中身は検査しない。属性ごとの誤りは1件までとする
  */
 export function checkFigureSvg(root: Element, prefix: string): string[] {
+  if (root.tagName !== 'svg') return [`The conversion result is not SVG (${root.tagName})`];
   removeKnownParts(root);
   const issues: string[] = [];
   const ids = new Set<string>();
@@ -185,11 +190,13 @@ export function checkFigureSvg(root: Element, prefix: string): string[] {
     if (name === 'id' && !value.startsWith(`${prefix}-`)) {
       return `The id attribute of ${tagName} must start with the figure prefix (${prefix}-)`;
     }
-    if (HREF.includes(name) && tagName === 'use' && !(value.startsWith('#') && ids.has(value.slice(1)))) {
-      return `The ${name} attribute of use must refer to an element in the figure`;
-    }
-    if (HREF.includes(name) && tagName === 'image' && !/^data:image\/(png|jpeg);base64,/i.test(value)) {
-      return `The ${name} attribute of image must be a PNG or JPEG data: URL`;
+    if (HREF.includes(name)) {
+      if (tagName === 'use' && !(value.startsWith('#') && ids.has(value.slice(1)))) {
+        return `The ${name} attribute of use must refer to an element in the figure`;
+      }
+      if (tagName === 'image' && !/^data:image\/(png|jpeg);base64,/i.test(value)) {
+        return `The ${name} attribute of image must be a PNG or JPEG data: URL`;
+      }
     }
     // 表示の属性もブラウザーがCSSとして解析し、エスケープ（\75 rl( など）を解決するため、すべての属性で禁止する
     if (value.includes('\\') || (CSS_VALUED.has(name) && value.includes('/*'))) {
@@ -225,7 +232,6 @@ export function checkFigureSvg(root: Element, prefix: string): string[] {
     }
     element.children.filter(isElement).forEach(check);
   };
-  if (root.tagName !== 'svg') return [`The conversion result is not SVG (${root.tagName})`];
   check(root);
   return issues;
 }

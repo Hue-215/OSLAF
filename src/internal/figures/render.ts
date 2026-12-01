@@ -122,7 +122,7 @@ const python = () => process.env.OSLAF_PYTHON || 'python3';
 const unsafe = () => process.env.OSLAF_UNSAFE_FIGURES === '1';
 
 let warnedUnsafe = false;
-function warnUnsafe() {
+function warnUnsafe(): void {
   if (warnedUnsafe) return;
   warnedUnsafe = true;
   console.warn('[oslaf] Converting figures without isolation (OSLAF_UNSAFE_FIGURES=1). Use this only when all subjects are trusted');
@@ -138,7 +138,7 @@ const toolEnv = (work: string, extra: Record<string, string> = {}): Record<strin
 });
 
 /** プロセスグループ全体を停止する。図のスクリプトが起動した子プロセスを残さないため */
-function killGroup(pid: number | undefined) {
+function killGroup(pid: number | undefined): void {
   if (pid === undefined) return;
   try {
     process.kill(-pid, 'SIGKILL');
@@ -150,6 +150,24 @@ function killGroup(pid: number | undefined) {
   }
 }
 
+/** 起動スクリプトを通してツールを実行するコマンドライン（docs/content-schema.md#変換の隔離） */
+function sandboxCommand(command: string, args: string[], isolation: Isolation): { file: string; argv: string[] } {
+  return {
+    file: python(),
+    argv: [
+      '-I',
+      SANDBOX,
+      '--ready-fd',
+      String(SANDBOX_READY_FD),
+      ...isolation.reads.flatMap((path) => ['--read', path]),
+      ...isolation.writes.flatMap((path) => ['--write', path]),
+      '--',
+      command,
+      ...args,
+    ],
+  };
+}
+
 function run(command: string, args: string[], options: RunOptions): Promise<RunResult> {
   let file = command;
   let argv = args;
@@ -159,18 +177,7 @@ function run(command: string, args: string[], options: RunOptions): Promise<RunR
       warnUnsafe();
     } else {
       isolated = true;
-      file = python();
-      argv = [
-        '-I',
-        SANDBOX,
-        '--ready-fd',
-        String(SANDBOX_READY_FD),
-        ...options.isolation.reads.flatMap((path) => ['--read', path]),
-        ...options.isolation.writes.flatMap((path) => ['--write', path]),
-        '--',
-        command,
-        ...args,
-      ];
+      ({ file, argv } = sandboxCommand(command, args, options.isolation));
     }
   }
   return new Promise((resolve) => {
@@ -190,28 +197,30 @@ function run(command: string, args: string[], options: RunOptions): Promise<RunR
     child.stdio[SANDBOX_READY_FD]?.on('data', (chunk: Buffer) => {
       notified = (notified + chunk.toString()).slice(0, SANDBOX_READY.length);
     });
-    const closeStreams = () => {
-      for (const stream of child.stdio) stream?.destroy();
+    // グループ全体を停止し、グループを離脱した子孫がパイプを保持していても、猶予の後にパイプを閉じる
+    // （子孫がパイプを保持していると close が発生せず、ビルドが停止するため）
+    const stopGroup = () => {
+      killGroup(child.pid);
+      setTimeout(() => {
+        for (const stream of child.stdio) stream?.destroy();
+      }, PIPE_GRACE_MS).unref();
     };
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
-      killGroup(child.pid);
-      // グループを離脱した子孫がパイプを保持していても、ビルドが停止しないようにする
-      setTimeout(closeStreams, PIPE_GRACE_MS).unref();
+      stopGroup();
     }, TIMEOUT_MS);
     child.stdout?.on('data', append);
     child.stderr?.on('data', append);
-    const sandbox = (): SandboxState => (!isolated ? 'none' : notified === SANDBOX_READY ? 'ready' : 'failed');
+    const sandbox = (): SandboxState => {
+      if (!isolated) return 'none';
+      return notified === SANDBOX_READY ? 'ready' : 'failed';
+    };
     child.on('error', (error) => {
       clearTimeout(timer);
       resolve({ code: null, output: `${output}${error.message}`, sandbox: sandbox() });
     });
-    // 子孫が出力のパイプを保持していると close が発生しないため、exit の時点でグループを停止し、猶予の後にパイプを閉じる
-    child.on('exit', () => {
-      killGroup(child.pid);
-      setTimeout(closeStreams, PIPE_GRACE_MS).unref();
-    });
+    child.on('exit', stopGroup);
     child.on('close', (code, signal) => {
       clearTimeout(timer);
       // タイムアウトで停止した場合と、それ以外のシグナル（メモリ不足など）を区別する
@@ -224,40 +233,45 @@ function run(command: string, args: string[], options: RunOptions): Promise<RunR
 }
 
 /**
- * 隔離して実行したのに、起動スクリプトが通知を送らずに終了した場合の誤り。終了コードによらず失敗とし、隔離のないツールの結果を
+ * 隔離して実行したのに、起動スクリプトが通知を送らずに終了した場合に、誤りを投げる。終了コードによらず失敗とし、隔離のないツールの結果を
  * 受け入れない。終了コード125（起動スクリプトが隔離できない）の場合のみ、隔離を無効にする方法を加える。
  * 通知を送った後の終了コードは（exec の失敗を含め）ツールのものとして扱う
  */
-function isolationError(prefix: string, result: RunResult): FigureError | undefined {
-  if (result.sandbox !== 'failed' || result.code === null) return undefined;
+function assertIsolated(prefix: string, result: RunResult): void {
+  if (result.sandbox !== 'failed' || result.code === null) return;
   const hint = result.code === SANDBOX_UNAVAILABLE ? `\n${UNSAFE_HINT}` : '';
-  return new FigureError(
+  throw new FigureError(
     `${prefix}\nThe isolation launcher exited before applying the restrictions (exit code ${result.code})\n${tail(result.output)}${hint}`,
   );
+}
+
+/** 種類ごとに1回だけ create を実行し、同じ Promise を返す（ビルドのプロセスごと） */
+function oncePerKind<T>(results: Map<FigureKind, Promise<T>>, kind: FigureKind, create: () => Promise<T>): Promise<T> {
+  let result = results.get(kind);
+  if (!result) {
+    result = create();
+    results.set(kind, result);
+  }
+  return result;
 }
 
 /** ツールのバージョン。ビルドのプロセスごとに1回だけ取得する */
 const toolVersions = new Map<FigureKind, Promise<string>>();
 
 function toolVersion(kind: FigureKind): Promise<string> {
-  let version = toolVersions.get(kind);
-  if (!version) {
-    version = (async () => {
-      const cwd = tmpdir();
-      const options: RunOptions = { cwd, env: toolEnv(cwd), isolation: 'none' };
-      const firstLine = (result: RunResult) => (result.code === 0 ? result.output.split('\n')[0].trim() : 'unknown');
-      if (kind === 'tikz') {
-        const [lualatex, dvisvgm] = await Promise.all([run('lualatex', ['--version'], options), run('dvisvgm', ['--version'], options)]);
-        return `${firstLine(lualatex)} / ${firstLine(dvisvgm)}`;
-      }
-      return firstLine(
-        // 変換と同じく -I（隔離モード）で実行し、変換で使うPythonの環境のバージョンを得る
-        await run(python(), ['-I', '-c', 'import sys, matplotlib; print(sys.version.split()[0], matplotlib.__version__)'], options),
-      );
-    })();
-    toolVersions.set(kind, version);
-  }
-  return version;
+  return oncePerKind(toolVersions, kind, async () => {
+    const cwd = tmpdir();
+    const options: RunOptions = { cwd, env: toolEnv(cwd), isolation: 'none' };
+    const firstLine = (result: RunResult) => (result.code === 0 ? result.output.split('\n')[0].trim() : 'unknown');
+    if (kind === 'tikz') {
+      const [lualatex, dvisvgm] = await Promise.all([run('lualatex', ['--version'], options), run('dvisvgm', ['--version'], options)]);
+      return `${firstLine(lualatex)} / ${firstLine(dvisvgm)}`;
+    }
+    return firstLine(
+      // 変換と同じく -I（隔離モード）で実行し、変換で使うPythonの環境のバージョンを得る
+      await run(python(), ['-I', '-c', 'import sys, matplotlib; print(sys.version.split()[0], matplotlib.__version__)'], options),
+    );
+  });
 }
 
 /** 失敗したツールの出力のうち、原因の分かる末尾を返す */
@@ -298,25 +312,25 @@ function toolOptions(kind: FigureKind, work: string, cache: ToolCache): RunOptio
 async function renderTikz(source: string, sourcePath: string, work: string, cache: ToolCache): Promise<string> {
   writeFileSync(join(work, 'figure.tex'), TIKZ_PREAMBLE + source + TIKZ_END);
   const options = toolOptions('tikz', work, cache);
+  const latexFailure = `${sourcePath}: Failed to convert the TikZ figure`;
   const latex = await run(
     'lualatex',
     ['-no-shell-escape', '--nosocket', '-interaction=nonstopmode', '-halt-on-error', 'figure.tex'],
     options,
   );
-  const latexIsolation = isolationError(`${sourcePath}: Failed to convert the TikZ figure`, latex);
-  if (latexIsolation) throw latexIsolation;
+  assertIsolated(latexFailure, latex);
   if (latex.code !== 0) {
     const log = existsSync(join(work, 'figure.log')) ? readFileSync(join(work, 'figure.log'), 'utf8') : '';
     const errorLines = log.split('\n').filter((line, i, all) => line.startsWith('!') || all[i - 1]?.startsWith('!'));
     // ログの誤りの行がなければ、ツールの出力の末尾（タイムアウトや、ツールが見つからない場合の理由を含む）を表示する
     const detail = errorLines.length > 0 ? errorLines.join('\n') : tail(latex.code === null ? latex.output : log || latex.output);
-    throw new FigureError(`${sourcePath}: Failed to convert the TikZ figure\n${detail}`);
+    throw new FigureError(`${latexFailure}\n${detail}`);
   }
+  const svgFailure = `${sourcePath}: Failed to convert the TikZ figure to SVG`;
   const svg = await run('dvisvgm', ['--pdf', '--no-fonts', '--exact-bbox', '-o', 'figure.svg', 'figure.pdf'], options);
-  const svgIsolation = isolationError(`${sourcePath}: Failed to convert the TikZ figure to SVG`, svg);
-  if (svgIsolation) throw svgIsolation;
+  assertIsolated(svgFailure, svg);
   if (svg.code !== 0 || !existsSync(join(work, 'figure.svg'))) {
-    throw new FigureError(`${sourcePath}: Failed to convert the TikZ figure to SVG\n${tail(svg.output)}`);
+    throw new FigureError(`${svgFailure}\n${tail(svg.output)}`);
   }
   return readFileSync(join(work, 'figure.svg'), 'utf8');
 }
@@ -324,11 +338,11 @@ async function renderTikz(source: string, sourcePath: string, work: string, cach
 async function renderMatplotlib(source: string, sourcePath: string, work: string, cache: ToolCache): Promise<string> {
   writeFileSync(join(work, 'runner.py'), MATPLOTLIB_RUNNER);
   writeFileSync(join(work, 'figure.py'), source);
+  const failure = `${sourcePath}: Failed to convert the matplotlib figure`;
   const result = await run(python(), ['-I', 'runner.py', 'figure.py', 'figure.svg'], toolOptions('matplotlib', work, cache));
-  const isolation = isolationError(`${sourcePath}: Failed to convert the matplotlib figure`, result);
-  if (isolation) throw isolation;
+  assertIsolated(failure, result);
   if (result.code !== 0 || !existsSync(join(work, 'figure.svg'))) {
-    throw new FigureError(`${sourcePath}: Failed to convert the matplotlib figure\n${tail(result.output)}`);
+    throw new FigureError(`${failure}\n${tail(result.output)}`);
   }
   return readFileSync(join(work, 'figure.svg'), 'utf8');
 }
@@ -342,8 +356,11 @@ export interface RenderOptions {
  * 変換処理のファイル（このモジュール、キャッシュの前に適用する svg.ts、隔離の起動スクリプト、準備の固定の図）の内容。
  * ツールの引数や前文、実行用スクリプトを変えたときにキャッシュを無効にするため、キーに含める
  */
+/** このモジュールと同じディレクトリのファイルの内容 */
+const readSibling = (path: string): string => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
+
 const CONVERTER_SOURCE = ['./render.ts', './svg.ts', './sandbox.py', './preparation/figure.tex', './preparation/figure.py']
-  .map((path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8'))
+  .map(readSibling)
   .join('\0');
 
 /**
@@ -352,12 +369,12 @@ const CONVERTER_SOURCE = ['./render.ts', './svg.ts', './sandbox.py', './preparat
  * 日本語を含むため、文字列リテラルではなくファイルに置く（tests/unit/messages.test.ts）
  */
 const PREPARATION_SOURCES: Record<FigureKind, string> = {
-  tikz: readFileSync(fileURLToPath(new URL('./preparation/figure.tex', import.meta.url)), 'utf8'),
-  matplotlib: readFileSync(fileURLToPath(new URL('./preparation/figure.py', import.meta.url)), 'utf8'),
+  tikz: readSibling('./preparation/figure.tex'),
+  matplotlib: readSibling('./preparation/figure.py'),
 };
 
 /** 削除に失敗しても、変換の結果（元の誤り）を置き換えないよう、警告に留める */
-function removeQuietly(path: string) {
+function removeQuietly(path: string): void {
   try {
     rmSync(path, { recursive: true, force: true, maxRetries: 2 });
   } catch (error) {
@@ -402,22 +419,17 @@ async function preparedCacheFor(kind: FigureKind, sourcePath: string): Promise<s
 }
 
 function preparedCache(kind: FigureKind): Promise<string> {
-  let prepared = toolCaches.get(kind);
-  if (!prepared) {
-    prepared = (async () => {
-      const dir = join(cacheRoot(), kind);
-      mkdirSync(dir, { recursive: true });
-      try {
-        await renderIn(kind, PREPARATION_SOURCES[kind], `(preparation for ${kind} figures)`, { dir, mode: 'prepare' });
-      } catch (error) {
-        if (!(error instanceof FigureError)) throw error;
-        throw new FigureError(`Failed to prepare the font cache for ${kind} figures\n${error.message}`);
-      }
-      return dir;
-    })();
-    toolCaches.set(kind, prepared);
-  }
-  return prepared;
+  return oncePerKind(toolCaches, kind, async () => {
+    const dir = join(cacheRoot(), kind);
+    mkdirSync(dir, { recursive: true });
+    try {
+      await renderIn(kind, PREPARATION_SOURCES[kind], `(preparation for ${kind} figures)`, { dir, mode: 'prepare' });
+    } catch (error) {
+      if (!(error instanceof FigureError)) throw error;
+      throw new FigureError(`Failed to prepare the font cache for ${kind} figures\n${error.message}`);
+    }
+    return dir;
+  });
 }
 
 /** 同時に実行する変換の数の上限。図の多い教材で lualatex が多数同時に起動しないようにする */
