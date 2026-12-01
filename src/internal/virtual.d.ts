@@ -6,5 +6,5 @@ declare module 'virtual:oslaf/curriculum' {
 
 // アダプターに応じたDBの実装（docs/progress.md#dbの実装）
 declare module 'virtual:oslaf/db' {
-  export function getDatabase(): Promise<import('./db/schema.ts').Database>;
+  export const getDatabase: import('./db/schema.ts').GetDatabase;
 }

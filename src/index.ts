@@ -33,7 +33,8 @@ const DB_MODULES: Record<string, string> = {
 function dbModuleFor(adapterName: string | undefined): string {
   const supported = 'Use @astrojs/node or @astrojs/cloudflare';
   if (adapterName === undefined) throw new Error(`No adapter is set. ${supported}`);
-  const module = DB_MODULES[adapterName];
+  // constructor などの、Object.prototype のキーを対象外とする
+  const module = Object.hasOwn(DB_MODULES, adapterName) ? DB_MODULES[adapterName] : undefined;
   if (!module) throw new Error(`Unsupported adapter "${adapterName}". ${supported}`);
   return fileURLToPath(new URL(module, import.meta.url));
 }

@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { drizzle } from 'drizzle-orm/sqlite-proxy';
-import { CREATE_TABLES, type Database } from './schema.ts';
+import { CREATE_TABLES, causeMessage, type Database, type GetDatabase } from './schema.ts';
 
 /** DBのファイルのパス。OSLAF_DB_PATH、省略時は data/oslaf.db。相対パスは作業ディレクトリを基準とする */
 export function resolveDbPath(env: Record<string, string | undefined> = process.env, cwd = process.cwd()): string {
@@ -20,7 +20,7 @@ export function openDatabase(path: string): Database {
     sqlite.exec(CREATE_TABLES);
   } catch (error) {
     sqlite?.close();
-    throw new Error(`Cannot open the database (${path}) (${(error as Error).message})`, { cause: error });
+    throw new Error(`Cannot open the database (${path}) (${causeMessage(error)})`, { cause: error });
   }
   const db = sqlite;
   const orm = drizzle(async (sql, params, method) => {
@@ -41,7 +41,7 @@ export function openDatabase(path: string): Database {
 let shared: Database | undefined;
 
 /** サーバーで共有するDB。最初の呼び出しで開く。D1の実装と揃えるため非同期とする */
-export async function getDatabase(): Promise<Database> {
+export const getDatabase: GetDatabase = async () => {
   shared ??= openDatabase(resolveDbPath());
   return shared;
-}
+};

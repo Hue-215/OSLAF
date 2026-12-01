@@ -45,7 +45,7 @@
 
 - DBへの記録は、単体テストでは、一時ディレクトリのDBに対して記録の関数を呼んで確認する
 - E2Eでは、テストのファイルごとに一時ディレクトリの`OSLAF_DB_PATH`でサーバーを起動する。テストの前にDBの行を削除し、DBのファイルを直接読んで確認する
-- CloudflareのE2Eでは、テストのファイルの先頭で`examples/cloudflare/.wrangler/state`（ローカルのD1の状態）を削除してから、`astro preview`を起動する。D1の行は`wrangler d1 execute OSLAF_DB --local --json`で読む（ローカルのD1のファイルの配置はwranglerの内部の仕様のため、直接読まない）
+- CloudflareのE2Eでは、テストのファイルの`beforeAll`で`examples/cloudflare/.wrangler/state`（ローカルのD1の状態）を削除してから、`astro preview`を起動する。D1の行は`wrangler d1 execute OSLAF_DB --local --json`で読む（ローカルのD1のファイルの配置はwranglerの内部の仕様のため、直接読まない）
 - `completeLesson`の応答の遅延と失敗は、Playwrightで通信を置換して再現する
 - ブラウザから`/_actions/`を直接呼ぶテストは書かない（Astroの内部の通信で、公開APIでないため）。Actionの入力の扱いは、記録の関数の単体テストで確認する
 
@@ -77,7 +77,7 @@ E2Eは、次の属性・ロール・文言で画面の要素を取得する。�
 
 ## 外部への通信
 
-E2Eは、外部への通信を遮断して実行する（開発サーバーでの監視のテストを含む）。CloudflareのE2Eでは、`astro preview`と`wrangler`を`WRANGLER_SEND_METRICS=false`で起動し、wranglerのテレメトリを送らない。フォントとKaTeXは自己ホストのため、遮断しても表示は変わらない。
+E2Eは、外部への通信を遮断して実行する（開発サーバーでの監視のテストを含む）。`examples/cloudflare`のビルド、`astro preview`、`wrangler`は、`WRANGLER_SEND_METRICS=false`で実行し、wranglerのテレメトリを送らない。フォントとKaTeXは自己ホストのため、遮断しても表示は変わらない。
 
 ## CI
 

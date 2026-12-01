@@ -36,7 +36,7 @@ OSLAF（Open-source learning application framework、仮称）の技術選定。
 | アイコン | Material Symbols（Outlined） | Apache-2.0。可変ウェイトのため、本文のフォント（Noto Sans JP）に線の太さを合わせられる。使い方は[出題画面と学習フロー](lesson-screen.md) |
 | サーバーとの通信 | Astro Actions | |
 | ORM | Drizzle | SQLite・PostgreSQL・D1に対応 |
-| DB | SQLite（`node:sqlite`）、D1 | アダプターで切り替える（`@astrojs/node`はSQLite、`@astrojs/cloudflare`はD1）。D1は、Cloudflare Workersでの試運転のため[Issue #36](https://github.com/Hue-215/OSLAF/issues/36)で追加した。本番の公開に向けて再選定する。認証の導入前から進捗をユーザーIDに紐付けて保存。データモデルと実装は[進捗と表示状態の保存](progress.md#進捗のデータ) |
+| DB | SQLite（`node:sqlite`）、D1 | アダプターで切り替える（`@astrojs/node`はSQLite、`@astrojs/cloudflare`はD1）。D1は、Cloudflare Workersでの試運転のため[Issue #36](https://github.com/Hue-215/OSLAF/issues/36)で追加した。SQLite・D1とも、本番の公開に向けて再選定する。認証の導入前から進捗をユーザーIDに紐付けて保存。データモデルは[進捗のデータ](progress.md#進捗のデータ)、実装は[DBの実装](progress.md#dbの実装) |
 | 教材 | MDX + Content Collections | frontmatterをzodで検証。構成と書き方は[教材の構成](content-schema.md) |
 | 数式 | KaTeX | remark-math + rehype-katexでビルド時に変換。Astro 7.4の時点で標準のMarkdownの処理系（`satteri`）はremark・rehypeのプラグインを実行しないため、integrationが`markdown.processor`に`@astrojs/markdown-remark`の`unified()`を設定する。MDXもこの設定を引き継ぐ |
 | 図 | Mermaid | rehype-mermaidでビルド時にSVGへ変換 |

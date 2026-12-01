@@ -23,6 +23,12 @@ export const CREATE_TABLES = `CREATE TABLE IF NOT EXISTS lesson_completions (
 export type SQLiteDatabase = BaseSQLiteDatabase<'async', unknown>;
 
 export interface Database {
-  orm: SQLiteDatabase;
+  readonly orm: SQLiteDatabase;
   close(): void;
 }
+
+/** virtual:oslaf/db の getDatabase の型。SQLiteとD1の実装と、仮想モジュールの型の宣言が共有する */
+export type GetDatabase = () => Promise<Database>;
+
+/** 例外の原因のメッセージ（Error 以外が投げられた場合は文字列にする） */
+export const causeMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error));

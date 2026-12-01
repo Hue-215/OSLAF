@@ -7,13 +7,18 @@ import { exampleDirs } from './global-setup.ts';
 
 let server: PreviewServer;
 test.beforeAll(async () => {
-  // workerdの起動を待つため、起動の期限（60秒）より長くする
+  // workerdの起動を待つため、startPreview の起動の期限より長くする
   test.setTimeout(120_000);
   server = await startPreview(exampleDirs.cloudflare);
 });
 test.afterAll(async () => server?.stop());
 test.beforeEach(async ({ page }) => {
   await blockExternal(page, server.url);
+});
+// サーバー側の原因（Actionのエラーなど）は、サーバーのログにのみ残るため、失敗したテストに添付する
+test.afterEach(async () => {
+  const info = test.info();
+  if (info.status !== info.expectedStatus) await info.attach('server-log', { body: server.log() });
 });
 
 const trigProgress = (page: Page) => page.getByRole('region', { name: '三角関数' }).getByTestId('unit-progress');

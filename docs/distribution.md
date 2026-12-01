@@ -284,6 +284,7 @@ wrangler.jsonc
 curriculum.yaml
 src/content.config.ts
 src/actions/index.ts
+.gitignore
 ```
 
 ```js
@@ -312,8 +313,8 @@ export default defineConfig({
 
 - `package.json`の`dependencies`は、フレームワーク、科目、Astro、`@astrojs/cloudflare`、`wrangler`とする
 - `imageService: 'compile'`は、教材の画像を静的生成のページでのみ使い、実行時の画像変換（Cloudflare Images）が不要なためである。`session: false`は、セッションを使わないため、KVのバインディングを作らないためである
-- D1のバインディングの名前は`OSLAF_DB`とする（[DBの実装](progress.md#dbの実装)）。`nodejs_compat`の互換性フラグは不要
-- npm 11.20以降では`workerd`のインストールスクリプトが既定で実行されないが、承認（`allowScripts`）は不要（実行しなくても、ビルド・`astro dev`・`astro preview`が動作することを確認した）
+- D1のバインディングの名前は`OSLAF_DB`とする（[DBの実装](progress.md#dbの実装)）。ローカル（`astro dev`、`astro preview`）では、`database_id`は任意の値でよい。`nodejs_compat`の互換性フラグは不要
+- npm 11.20以降では`workerd`のインストールスクリプトが既定で実行されないが、承認（`allowScripts`）は不要。実行しなくても、ビルドと`astro preview`が動作することを`examples/cloudflare`のE2Eで確認している（`astro dev`は、`@astrojs/cloudflare` 14.4.9で手動で確認した）
 - ローカルでは、`astro dev`と`astro preview`が、`.wrangler/state`のローカルのD1を使う。`.gitignore`に`.wrangler/`を加える
 
 公開の手順は次のとおり。ビルドには図の変換のツール（TeX Live、Python、Chromium）が必要なため、Cloudflareのビルド環境（Workers Builds）ではなく、ツールを導入した環境でビルドしてから公開する。

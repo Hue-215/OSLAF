@@ -43,7 +43,7 @@ SQLite
 D1（[Issue #36](https://github.com/Hue-215/OSLAF/issues/36)）
 
 - バインディングの名前は`OSLAF_DB`に固定する（`OSLAF_DB_PATH`と揃える）。バインディングは`cloudflare:workers`の`env`から取得する
-- バインディングがない場合は、`getDatabase()`が`D1 binding "OSLAF_DB" is not set. Add it to d1_databases in the wrangler configuration`のエラーを投げる。Actionではサーバーのログに残り、ユニット一覧は500となる（SQLiteでDBを開けない場合と同じ扱い）
+- バインディングがないか、D1でない（`vars`の同名の値など）場合は、`getDatabase()`が`D1 binding "OSLAF_DB" is not set. Add it to d1_databases in the wrangler configuration`のエラーを投げる。Actionではサーバーのログに残り、ユニット一覧は500となる（SQLiteでDBを開けない場合と同じ扱い）
 
 テーブルの作成
 

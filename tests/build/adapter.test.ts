@@ -1,5 +1,6 @@
 // アダプターによるDBの切り替え（docs/progress.md#dbの実装）。対応しないアダプターと、アダプターの未指定でビルドが失敗する
 import { describe, expect, it } from 'vitest';
+import { VALIDATION_HEADLINE } from '../../src/internal/curriculum.ts';
 import { minimalCurriculum, minimalSubject } from '../helpers/content.ts';
 import { build, createProject } from '../helpers/project.ts';
 
@@ -41,6 +42,7 @@ describe('アダプター', () => {
     expect(code, output).not.toBe(0);
     expect(output).toContain('Unsupported adapter "@astrojs/vercel"');
     expect(output).not.toContain('curriculum.yaml:');
+    expect(output).not.toContain(VALIDATION_HEADLINE);
   });
 
   it.concurrent('アダプターを指定しないと、ビルドが失敗する', async () => {
