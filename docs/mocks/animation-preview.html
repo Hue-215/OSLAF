@@ -45,6 +45,8 @@
 .pv-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .pv-row .primary-button, .pv-row .secondary-button { min-height: 40px; padding: 0 20px; }
 .pv-small { color: var(--fg-muted); font-size: 0.8125rem; }
+.pv-tag { margin-left: auto; padding: 0 8px; border: 1px solid var(--fg-faint); border-radius: 999px; color: var(--fg-muted); font-size: 0.75rem; font-weight: 700; white-space: nowrap; }
+.pv-tag-on { border-color: var(--accent); color: var(--accent); }
 .pv-toc { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 0.875rem; }
 
 /* ===== アニメーション（data-motion="on" のときのみ） ===== */
@@ -74,7 +76,7 @@
 /* H: 進捗バー */
 [data-motion='on'] .pv-bar-anim .bar-fill { transition: width var(--motion-slow) var(--ease-out); }
 /* I: ページの切り替え */
-.pv-pages { overflow: hidden; min-height: 9rem; }
+.pv-pages { overflow: hidden; }
 .pv-page { display: grid; gap: 8px; }
 .pv-page h3 { margin: 0; font-size: 1.125rem; }
 .pv-page p { margin: 0; }
@@ -120,55 +122,55 @@
   </ul>
 
   <section class="pv-section" id="A">
-    <h2><span class="pv-id">A</span>並び替えの入れ替え</h2>
+    <h2><span class="pv-id">A</span>並び替えの入れ替え<span class="pv-tag pv-tag-on">採用</span></h2>
     <p class="pv-desc"><b>今：</b>その場で入れ替わる　<b>候補：</b>FLIPで移動（250ms）</p>
     <p class="pv-note">ドラッグ中の項目はポインターに追従しません（今の仕様のまま）。ハンドルにフォーカスして↑↓キーでも動かせます。</p>
     <div class="pv-demo"><ol class="order-list" data-pv-order="flip"></ol></div>
   </section>
 
   <section class="pv-section" id="B">
-    <h2><span class="pv-id">B</span>ドラッグ中の項目の追従</h2>
+    <h2><span class="pv-id">B</span>ドラッグ中の項目の追従<span class="pv-tag pv-tag-on">採用</span></h2>
     <p class="pv-desc"><b>今：</b>追従しない　<b>候補：</b>ポインターに追従し、離すと定位置に戻る</p>
     <p class="pv-note">A に追従を加えたものです。ほかの項目は FLIP で避けます。</p>
     <div class="pv-demo"><ol class="order-list" data-pv-order="follow"></ol></div>
   </section>
 
   <section class="pv-section" id="C">
-    <h2><span class="pv-id">C</span>ドラッグの開始と終了</h2>
+    <h2><span class="pv-id">C</span>ドラッグの開始と終了<span class="pv-tag pv-tag-on">採用</span></h2>
     <p class="pv-desc"><b>今：</b>影と枠線が瞬時に出る　<b>候補：</b>掴むとわずかに拡大し、枠線と影をトランジション（150ms）</p>
     <p class="pv-note">B に加えたものです。B と比較してください。</p>
     <div class="pv-demo pv-lift"><ol class="order-list" data-pv-order="follow"></ol></div>
   </section>
 
   <section class="pv-section" id="D">
-    <h2><span class="pv-id">D</span>組み合わせのバッジ</h2>
+    <h2><span class="pv-id">D</span>組み合わせのバッジ<span class="pv-tag pv-tag-on">採用</span></h2>
     <p class="pv-desc"><b>今：</b>バッジが瞬時に変わる　<b>候補：</b>組になると、右列のバッジが拡大して現れる（250ms）</p>
     <p class="pv-note">左列 → 右列の順に選ぶと組になります。組になった項目を選ぶと解除します。</p>
     <div class="pv-demo"><div class="match-board" data-pv-match></div></div>
   </section>
 
   <section class="pv-section" id="E">
-    <h2><span class="pv-id">E</span>フィードバックの表示</h2>
+    <h2><span class="pv-id">E</span>フィードバックの表示<span class="pv-tag pv-tag-on">採用</span></h2>
     <p class="pv-desc"><b>今：</b>瞬時に出る　<b>候補：</b>下から8pxのスライドとフェード（250ms）。解説は少し遅らせる</p>
     <p class="pv-note">2番目の選択肢が正解です。1回目に不正解だと「もう一度」になります。</p>
     <div class="pv-demo pv-feedback-anim" data-pv-choice></div>
   </section>
 
   <section class="pv-section" id="F">
-    <h2><span class="pv-id">F</span>正誤のアイコンと枠線</h2>
+    <h2><span class="pv-id">F</span>正誤のアイコンと枠線<span class="pv-tag">不採用</span></h2>
     <p class="pv-desc"><b>今：</b>瞬時に出る　<b>候補：</b>アイコンが弾むように現れ（400ms）、枠線の色をトランジション</p>
     <p class="pv-note">正解と解説を表示したときの動きです。本番の選択の問題は枠線の色を変えないため、ここでは並び替え・組み合わせの正誤の枠線を選択肢に当てはめています。</p>
     <div class="pv-demo pv-mark-anim" data-pv-choice></div>
   </section>
 
   <section class="pv-section" id="G">
-    <h2><span class="pv-id">G</span>主ボタンの切り替え</h2>
+    <h2><span class="pv-id">G</span>主ボタンの切り替え<span class="pv-tag pv-tag-on">採用</span></h2>
     <p class="pv-desc"><b>今：</b>瞬時に切り替わる　<b>候補：</b>有効・無効の色をトランジションし、文言をフェードで切り替える（150ms）</p>
     <div class="pv-demo pv-button-anim" data-pv-choice></div>
   </section>
 
   <section class="pv-section" id="H">
-    <h2><span class="pv-id">H</span>ヘッダーの進捗バー</h2>
+    <h2><span class="pv-id">H</span>ヘッダーの進捗バー<span class="pv-tag pv-tag-on">採用</span></h2>
     <p class="pv-desc"><b>今：</b>瞬時に伸びる　<b>候補：</b>幅をトランジション（400ms）</p>
     <div class="pv-demo pv-bar-anim">
       <div class="bar lesson-progress" role="progressbar" aria-label="レッスンの進捗" aria-valuemin="1" aria-valuemax="5" aria-valuenow="1"><span class="bar-fill" style="width:20%"></span></div>
@@ -177,13 +179,13 @@
   </section>
 
   <section class="pv-section" id="I">
-    <h2><span class="pv-id">I</span>ページの切り替え</h2>
-    <p class="pv-desc"><b>今：</b>中身が差し替わり、先頭に戻る　<b>候補：</b>フェード、または左へスライド（250ms）</p>
-    <p class="pv-note">本番では、ページの先頭へのスクロールと重なります。</p>
+    <h2><span class="pv-id">I</span>ページの切り替え<span class="pv-tag pv-tag-on">採用</span></h2>
+    <p class="pv-desc"><b>今：</b>中身が差し替わり、先頭に戻る　<b>候補：</b>左へスライド（250ms）</p>
+    <p class="pv-note">ページの先頭へのスクロールとの重ね方を比較します。ここでは、この節の先頭をページの先頭とみなします。下の「次へ」までスクロールしてから押してください。</p>
     <div class="pv-demo">
       <div class="pv-row">
-        <label class="pv-small"><input type="radio" name="pv-page-mode" value="fade" checked> フェード</label>
-        <label class="pv-small"><input type="radio" name="pv-page-mode" value="slide"> スライド</label>
+        <label class="pv-small"><input type="radio" name="pv-page-scroll" value="separate" checked> 重ねない（前半と後半の間に、瞬時にスクロール）</label>
+        <label class="pv-small"><input type="radio" name="pv-page-scroll" value="overlap"> 重ねる（前半の開始と同時に、スムーズスクロール）</label>
       </div>
       <div class="pv-pages"><div class="pv-page" data-pv-page></div></div>
       <div class="pv-row"><button type="button" class="primary-button" data-pv-page-next>次へ</button></div>
@@ -191,7 +193,7 @@
   </section>
 
   <section class="pv-section" id="J">
-    <h2><span class="pv-id">J</span>完了画面</h2>
+    <h2><span class="pv-id">J</span>完了画面<span class="pv-tag pv-tag-on">採用</span></h2>
     <p class="pv-desc"><b>今：</b>静的　<b>候補：</b>見出しのフェードと、正解数のカウントアップ（600ms）</p>
     <div class="pv-demo">
       <div class="complete" data-pv-complete>
@@ -204,7 +206,7 @@
   </section>
 
   <section class="pv-section" id="K">
-    <h2><span class="pv-id">K</span>ホバーとフォーカス</h2>
+    <h2><span class="pv-id">K</span>ホバーとフォーカス<span class="pv-tag">不採用</span></h2>
     <p class="pv-desc"><b>今：</b>瞬時に変わる　<b>候補：</b>枠線と背景の色をトランジション（150ms）</p>
     <p class="pv-note">ポインターを乗せたり Tab キーで移動したりして比較してください。</p>
     <div class="pv-demo pv-hover-anim">
@@ -218,7 +220,7 @@
   </section>
 
   <section class="pv-section" id="L">
-    <h2><span class="pv-id">L</span>マップの前提の強調</h2>
+    <h2><span class="pv-id">L</span>マップの前提の強調<span class="pv-tag pv-tag-on">採用</span></h2>
     <p class="pv-desc"><b>今：</b>瞬時に変わる　<b>候補：</b>枠線と矢印の色をトランジション（250ms）</p>
     <p class="pv-note">ユニットにポインターを乗せるか、フォーカスしてください。</p>
     <div class="pv-demo">
@@ -242,7 +244,7 @@
   </section>
 
   <section class="pv-section" id="M">
-    <h2><span class="pv-id">M</span>画面遷移（View Transitions）</h2>
+    <h2><span class="pv-id">M</span>画面遷移（View Transitions）<span class="pv-tag">不採用</span></h2>
     <p class="pv-desc"><b>今：</b>通常のページ遷移　<b>候補：</b>ヘッダーを残したまま、本文をクロスフェード</p>
     <p class="pv-note">本番はページ間の遷移（MPA）なので、<code>@view-transition { navigation: auto; }</code> で実装します。ここでは同じページの中で再現しています。対応していないブラウザーでは、「あり」でも瞬時に切り替わります。</p>
     <div class="pv-demo">
@@ -517,28 +519,51 @@
   /* ===== I: ページの切り替え ===== */
   {
     const pages = [
-      ['導関数', '関数 f(x) の各点での微分係数を対応させた関数を、導関数といいます。'],
-      ['問題 1', '導関数を定義から求める手順を、正しい順に並べてください。'],
-      ['問題 2', '関数と、その導関数を組み合わせてください。'],
+      ['導関数', [
+        '関数 f(x) の各点 x に、その点での微分係数 f′(x) を対応させた関数を、f(x) の導関数といいます。',
+        '導関数は、定義の式 f′(x) = lim[h→0] {f(x+h) − f(x)} / h から求められます。h を 0 に近づけるとき、分母の h がそのまま残ると極限が求められないため、まず分子を展開して h で約分します。',
+        'たとえば f(x) = x² では、f(x+h) − f(x) = 2xh + h² です。これを h で割ると 2x + h になり、h を 0 に近づけると 2x になります。したがって、f′(x) = 2x です。',
+        '同じ手順で、f(x) = x³ の導関数は 3x²、定数関数の導関数は 0 になります。一般に、xⁿ の導関数は nxⁿ⁻¹ です。',
+        '導関数を求めることを、微分するといいます。微分の結果は、元の関数のグラフの各点での接線の傾きを表します。',
+        '次のページから、導関数を定義から求める手順と、よく使う関数の導関数を確認します。',
+      ]],
+      ['問題 1', [
+        '導関数を定義から求める手順を、正しい順に並べてください。',
+        '式を整理して分母の h を約分する、x から x+h までの関数の変化量を求める、h を 0 に近づけた極限を求める、変化量を h で割って平均変化率を求める、の4つの手順があります。',
+        '並べ替えたら「回答する」を押します。1回目に不正解の場合は、もう一度だけ回答できます。',
+        '（プレビューのため、回答の操作は省略しています）',
+      ]],
+      ['問題 2', [
+        '関数と、その導関数を組み合わせてください。',
+        '左列の sin x、cos x、eˣ に、右列の cos x、−sin x、eˣ から対応するものを選びます。',
+        '左列の項目を選んでから右列の項目を選ぶと、組になります。',
+        '（プレビューのため、回答の操作は省略しています）',
+      ]],
     ];
-    const page = document.querySelector('[data-pv-page]');
+    const section = document.getElementById('I');
+    const page = section.querySelector('[data-pv-page]');
+    const header = document.querySelector('.pv-header');
     let n = 0;
-    const render = () => { page.innerHTML = `<h3>${pages[n][0]}</h3><p>${pages[n][1]}</p><p class="pv-small">${n + 1} / ${pages.length} ページ</p>`; };
+    const render = () => {
+      page.innerHTML = `<h3>${pages[n][0]}</h3>${pages[n][1].map((t) => `<p>${t}</p>`).join('')}<p class="pv-small">${n + 1} / ${pages.length} ページ</p>`;
+    };
     render();
+    // この節の先頭を、ページの先頭とみなす（固定のヘッダーの高さを除く）
+    const top = () => section.getBoundingClientRect().top + window.scrollY - header.offsetHeight;
     let busy = false;
-    document.querySelector('[data-pv-page-next]').addEventListener('click', async () => {
+    section.querySelector('[data-pv-page-next]').addEventListener('click', async () => {
       if (busy) return;
       const next = () => { n = (n + 1) % pages.length; render(); };
-      if (!motionOn()) return next();
+      if (!motionOn()) { next(); window.scrollTo({ top: top() }); return; }
       busy = true;
-      const slide = document.querySelector('input[name="pv-page-mode"]:checked').value === 'slide';
+      const overlap = section.querySelector('input[name="pv-page-scroll"]:checked').value === 'overlap';
       const d = ms('--motion-base') / 2;
-      const out = slide ? [{ opacity: 1, translate: '0 0' }, { opacity: 0, translate: '-24px 0' }] : [{ opacity: 1 }, { opacity: 0 }];
-      const into = slide ? [{ opacity: 0, translate: '24px 0' }, { opacity: 1, translate: '0 0' }] : [{ opacity: 0 }, { opacity: 1 }];
-      await page.animate(out, { duration: d, easing: 'ease-in', fill: 'forwards' }).finished;
+      if (overlap) window.scrollTo({ top: top(), behavior: 'smooth' });
+      await page.animate([{ opacity: 1, translate: '0 0' }, { opacity: 0, translate: '-24px 0' }], { duration: d, easing: 'ease-in', fill: 'forwards' }).finished;
       next();
+      if (!overlap) window.scrollTo({ top: top() });
       page.getAnimations().forEach((a) => a.cancel());
-      await page.animate(into, { duration: d, easing: 'cubic-bezier(0.2, 0, 0, 1)' }).finished;
+      await page.animate([{ opacity: 0, translate: '24px 0' }, { opacity: 1, translate: '0 0' }], { duration: d, easing: 'cubic-bezier(0.2, 0, 0, 1)' }).finished;
       busy = false;
     });
   }
