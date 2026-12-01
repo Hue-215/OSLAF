@@ -142,7 +142,7 @@ test('次のレッスンの行の枠線と右端がアクセントになり、�
     rows.map(async (row) => {
       const box = (await row
         .getByTestId('lesson-end')
-        .getByText(/問題\d+問/)
+        .getByText(/\d+問/)
         .boundingBox())!;
       return Math.round(box.x + box.width);
     }),
