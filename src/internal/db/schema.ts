@@ -1,4 +1,4 @@
-// テーブルの定義とDBの型（docs/progress.md#進捗のデータ）。SQLiteとD1の実装が共有する
+// テーブルの定義、DBの型と補助関数（docs/progress.md#進捗のデータ）。SQLiteとD1の実装が共有する
 import { type BaseSQLiteDatabase, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
 // テーブルの定義は、Drizzle の定義（lessonCompletions）と CREATE_TABLES の2か所にある。変更するときは両方を同時に変更する

@@ -17,11 +17,14 @@ const astroConfig = (adapter: string | undefined) =>
     '',
   ].join('\n');
 
+/** 名前のみの、対応しないアダプター */
+const UNSUPPORTED_ADAPTER = "{ name: '@astrojs/vercel', hooks: {} }";
+
 describe('アダプター', () => {
   it.concurrent('対応しないアダプターを指定すると、アダプター名を表示してビルドが失敗する', async () => {
     const dir = createProject('adapter-unsupported', {
       ...minimalCurriculum(),
-      'astro.config.mjs': astroConfig("{ name: '@astrojs/vercel', hooks: {} }"),
+      'astro.config.mjs': astroConfig(UNSUPPORTED_ADAPTER),
     });
 
     const { code, output } = await build(dir);
@@ -34,7 +37,7 @@ describe('アダプター', () => {
     // curriculum.yaml がなく、subject も指定しないため、教材の検証では curriculum.yaml の誤りになる
     const dir = createProject('adapter-before-validation', {
       ...minimalSubject(),
-      'astro.config.mjs': astroConfig("{ name: '@astrojs/vercel', hooks: {} }"),
+      'astro.config.mjs': astroConfig(UNSUPPORTED_ADAPTER),
     });
 
     const { code, output } = await build(dir);

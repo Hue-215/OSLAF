@@ -4,7 +4,7 @@ import { drizzle } from 'drizzle-orm/d1';
 import { CREATE_TABLES, causeMessage, type GetDatabase } from './schema.ts';
 
 /** D1のバインディングの名前 */
-export const D1_BINDING = 'OSLAF_DB';
+const D1_BINDING = 'OSLAF_DB';
 
 /**
  * D1のバインディングのうち、フレームワークが直接使う部分。

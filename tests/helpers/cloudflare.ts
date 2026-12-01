@@ -3,17 +3,13 @@ import { execFile } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { type CompletionRow, freePort, spawnServer } from './server.ts';
+import { type CompletionRow, freePort, type SpawnedServer, spawnServer } from './server.ts';
 
 const execFileAsync = promisify(execFile);
 /** wranglerのテレメトリを送らない（docs/testing.md#外部への通信） */
 const env = { ...process.env, ASTRO_TELEMETRY_DISABLED: '1', WRANGLER_SEND_METRICS: 'false', NO_COLOR: '1' };
 
-export interface PreviewServer {
-  url: string;
-  stop(): Promise<void>;
-  /** astro preview の標準出力と標準エラー出力 */
-  log(): string;
+export interface PreviewServer extends SpawnedServer {
   /** ローカルのD1の lesson_completions の全行。テーブルがなければ空 */
   rows(): Promise<CompletionRow[]>;
 }

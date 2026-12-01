@@ -24,17 +24,16 @@ const RESOLVED_VIRTUAL_ID = `\0${VIRTUAL_ID}`;
 const DB_VIRTUAL_ID = 'virtual:oslaf/db';
 
 /** アダプターごとのDBの実装（docs/progress.md#dbの実装）。選ばれなかった実装はバンドルに含まれない */
-const DB_MODULES: Record<string, string> = {
-  '@astrojs/node': './internal/db/sqlite.ts',
-  '@astrojs/cloudflare': './internal/db/d1-workers.ts',
-};
+const DB_MODULES = new Map([
+  ['@astrojs/node', './internal/db/sqlite.ts'],
+  ['@astrojs/cloudflare', './internal/db/d1-workers.ts'],
+]);
 
 /** アダプターの名前から、DBの実装のファイルのパスを返す。対応しないアダプターと未指定は誤りとする */
 function dbModuleFor(adapterName: string | undefined): string {
   const supported = 'Use @astrojs/node or @astrojs/cloudflare';
   if (adapterName === undefined) throw new Error(`No adapter is set. ${supported}`);
-  // constructor などの、Object.prototype のキーを対象外とする
-  const module = Object.hasOwn(DB_MODULES, adapterName) ? DB_MODULES[adapterName] : undefined;
+  const module = DB_MODULES.get(adapterName);
   if (!module) throw new Error(`Unsupported adapter "${adapterName}". ${supported}`);
   return fileURLToPath(new URL(module, import.meta.url));
 }
