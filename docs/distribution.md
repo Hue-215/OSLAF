@@ -8,7 +8,7 @@
 
 | リポジトリ | 内容 | 依存 |
 | --- | --- | --- |
-| フレームワーク | integration、ページ、出題画面、DB、Actions | Astro（peerDependencies） |
+| フレームワーク | integration、ページ、出題画面、DB、Actions、認証 | Astro（peerDependencies） |
 | カリキュラムのプロジェクト | `curriculum.yaml`、自作の科目、Astroの設定、Dockerfile（`@astrojs/node`の場合） | フレームワーク、Astro、アダプター（`@astrojs/node`か`@astrojs/cloudflare`）、他のリポジトリの科目 |
 | 科目 | `subject.yaml`とレッスンのMDX、図のソース | フレームワーク（peerDependencies） |
 
@@ -210,7 +210,7 @@ src/actions/index.ts           プレビュー用（再エクスポート）
 
 科目IDとユニットIDに`src`、`public`、`dist`、`data`を使うと、予約名であることを理由としてビルドを失敗させる（`node_modules`と`.`で始まる名前は、[ID](content-schema.md#id)の規則により使えない）。
 
-科目IDには、さらに`map`を使えない。マップのURL（`/map/`。[ユニット一覧とマップ](unit-list.md#url)）とユニット一覧のURL（`/<科目ID>/`）が重なるためである。`curriculum.yaml`の科目IDと、科目単体のプロジェクトのintegrationの設定の`subject`のどちらでも、予約名であることを理由としてビルドを失敗させる。ユニットIDはURLの1階層目に現れないため、`map`を使える。
+科目IDには、さらに`map`、`login`、`account`、`api`を使えない。マップのURL（`/map/`。[ユニット一覧とマップ](unit-list.md#url)）、ログイン画面とアカウント画面のURL（`/login/`、`/account/`）、Better AuthのエンドポイントのURL（`/api/auth/*`。[認証](auth.md#サーバーの構成)）が、ユニット一覧のURL（`/<科目ID>/`）や出題画面のURLと重なるためである。`curriculum.yaml`の科目IDと、科目単体のプロジェクトのintegrationの設定の`subject`のどちらでも、予約名であることを理由としてビルドを失敗させる。ユニットIDはURLの1階層目に現れないため、これらの名前を使える。
 
 ## ビルド時の検証
 
@@ -248,7 +248,7 @@ docs/                  仕様書
 | `.` | `src/index.ts`（integration） |
 | `./content` | `src/content.ts`（コレクション） |
 | `./actions` | `src/actions.ts`（Actions） |
-| `./internal/*` | `src/internal/*`（ページ、コンポーネント、loader、remarkプラグイン、DB、図の変換） |
+| `./internal/*` | `src/internal/*`（ページ、コンポーネント、loader、remarkプラグイン、DB、認証、図の変換） |
 
 - `requirements.txt`は、matplotlibとnumpyをバージョンを固定して挙げる。科目のmatplotlibのスクリプトは、このパッケージのみを使える。ほかのパッケージが必要な場合は、フレームワークの`requirements.txt`に追加する（利用者がDockerfileを変更せずに済むようにするため）
 - `tex-packages.txt`は、Debianのaptのパッケージ名を1行に1つ挙げる。`mupdf-tools`は`dvisvgm --pdf`が使う（Debian trixieのGhostscript 10.05には`dvisvgm`が対応していないため）
@@ -273,7 +273,7 @@ docs/                  仕様書
 | ビルド | `node:22-trixie` | `npm ci`、`python3-venv`と`tex-packages.txt`のaptのパッケージ、`/opt/venv`に`requirements.txt`、`npx playwright install --with-deps chromium`、`astro build`、`npm prune --omit=dev`、図の変換のキャッシュ（`node_modules/.cache`）の削除 |
 | 実行 | `node:22-trixie-slim` | `dist`、`node_modules`、`package.json`。作業ディレクトリは`/app`、`NODE_ENV=production`、`HOST=0.0.0.0`、`PORT=4321`。`/app/data`をボリュームとし、`node`ユーザーに書き込みを許可する。`node`ユーザーで`node dist/server/entry.mjs`を起動 |
 
-DBのファイルは`/app/data/oslaf.db`となる（[進捗と表示状態の保存](progress.md#dbの実装)）。
+DBのファイルは`/app/data/oslaf.db`となる（[進捗と表示状態の保存](progress.md#dbの実装)）。認証の環境変数（[認証の設定](#認証の設定)）は、`docker run -e`などで実行時に与える。Dockerfileには書かない。
 
 ## Cloudflare
 
@@ -327,7 +327,31 @@ export default defineConfig({
 
 macOSなどでネイティブにビルドする場合は、図の変換を隔離できないため、ビルドが失敗する。すべての科目を信頼できる場合のみ、`OSLAF_UNSAFE_FIGURES=1`で隔離せずにビルドできる（公開のビルドでは使わない）。
 
-認証を導入するまで、進捗は固定のユーザー`local`に保存する（[進捗のデータ](progress.md#進捗のデータ)）。公開したURLを共有すると、開いた全員の進捗が1つにまとまる。ユーザーごとの進捗は[Issue #38](https://github.com/Hue-215/OSLAF/issues/38)で扱う。
+認証の環境変数（[認証の設定](#認証の設定)）は、`OSLAF_AUTH_URL`とクライアントIDを`wrangler.jsonc`の`vars`に書き、`OSLAF_AUTH_SECRET`とクライアントのシークレットを`npx wrangler secret put`で設定する。ローカルでは、シークレットを`.dev.vars`に書く。`.dev.vars`はシークレットを含むため、`.gitignore`に加える。
+
+| コマンド | 使う設定 | `.dev.vars`の場所 |
+| --- | --- | --- |
+| `astro dev` | プロジェクトのルートの`wrangler.jsonc` | プロジェクトのルート |
+| `astro preview` | ビルドが生成した`dist/server/wrangler.json` | `dist/server/`（ビルドの後に、ルートの`.dev.vars`をコピーする） |
+
+wranglerは、使う設定ファイルの隣の`.dev.vars`を読む。`astro preview`はビルドが生成した設定を使うため、ルートの`.dev.vars`を読まない（`@astrojs/cloudflare` 14.4.9で確認した）。`dist/`はビルドのたびに作り直される。
+
+認証を設定しない場合、進捗は固定のユーザー`local`に保存する（[動作のモード](auth.md#動作のモード)）。公開したURLを共有すると、開いた全員の進捗が1つにまとまる。
+
+## 認証の設定
+
+ユーザーごとに進捗を保存するには、GoogleかGitHub（または両方）のOAuthのクライアントを作成し、環境変数を設定する。環境変数の一覧と誤りの扱いは[認証](auth.md#設定)に従う。
+
+1. GoogleはGoogle Cloudのコンソールで「OAuthクライアントID」（ウェブアプリケーション）を、GitHubは「OAuth App」を作成する。リダイレクトURIは`<OSLAF_AUTH_URL>/api/auth/callback/google`、`<OSLAF_AUTH_URL>/api/auth/callback/github`とする
+2. `OSLAF_AUTH_SECRET`に、32文字以上のランダムな文字列（`openssl rand -base64 32`の出力など）を設定する
+3. `OSLAF_AUTH_URL`と、作成したクライアントのIDとシークレットを設定する
+
+フレームワークは、ログインへの大量の要求を制限しない（[大量の要求への対策](auth.md#大量の要求への対策)）。公開する場合は、利用者の環境で制限する。
+
+| 構成 | 方法 |
+| --- | --- |
+| Cloudflare Workers | CloudflareのWAFのレート制限のルールで、`/api/auth/`で始まるパスへの要求を制限する |
+| Docker | 前段のリバースプロキシ（nginxの`limit_req`など）で、`/api/auth/`で始まるパスへの要求を制限する |
 
 ## 確認項目
 
@@ -358,5 +382,5 @@ Dockerfileの確認項目は、Dockerを必要とするため、通常のテス�
 | アダプター | 対応しないアダプター（名前が`@astrojs/vercel`の最小のアダプター）を指定すると、`Unsupported adapter`とアダプター名を表示してビルドが失敗する。アダプターを指定しないと、`No adapter is set`を表示してビルドが失敗する |
 | アダプター | 対応しないアダプターと教材の誤り（`curriculum.yaml`がない）を同時に含むと、`Unsupported adapter`を表示し、教材の誤りの行を表示しない |
 | アダプター | フレームワークの`package.json`の`peerDependencies`に`@astrojs/node`と`@astrojs/cloudflare`があり、`peerDependenciesMeta`で両方が省略可能である |
-| Cloudflare | ローカルのD1の状態を消して`examples/cloudflare`を`astro preview`で起動し、レッスンを完了画面まで進めると、D1に`user_id`が`local`、`lesson_id`がそのレッスンの行が追加され、ユニット一覧で完了と表示される。workerdで静的生成したレッスンのページで、数式がKaTeXで変換され、出題画面が操作できる |
+| Cloudflare | ローカルのD1の状態を消して、認証なしの`examples/cloudflare`を`astro preview`で起動し、レッスンを完了画面まで進めると、D1に`user_id`が`local`、`lesson_id`がそのレッスンの行が追加され、ユニット一覧で完了と表示される。workerdで静的生成したレッスンのページで、数式がKaTeXで変換され、出題画面が操作できる |
 | Dockerfile | `examples/curriculum`の`docker build`が成功し、起動したコンテナでユニット一覧を表示する。レッスンを完了画面まで進めると、ユニット一覧で完了と表示される（実行用のステージでDBが動作する） |

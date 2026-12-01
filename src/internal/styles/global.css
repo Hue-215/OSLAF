@@ -43,7 +43,7 @@
 }
 
 html {
-  /* 縦のスクロールの有無によらず、3画面のヘッダーの位置を揃える */
+  /* 縦のスクロールの有無によらず、各画面のヘッダーの位置を揃える */
   scrollbar-gutter: stable;
   background: var(--bg);
   color: var(--fg);
@@ -98,7 +98,7 @@ a {
   outline: none;
 }
 
-/* ヘッダー（3画面で共通の配置。docs/unit-list.md#画面遷移） */
+/* ヘッダー（各画面で共通の配置。docs/unit-list.md#画面遷移） */
 .app-header {
   position: sticky;
   top: 0;
@@ -812,6 +812,22 @@ a {
   font-weight: 700;
 }
 
+/* 未ログインの完了画面の案内（docs/auth.md#未ログインでの学習）。配置は保存の失敗と同じ */
+.login-notice {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.login-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  color: var(--fg-muted);
+}
+
 /* フッター（主ボタン。画面下端に固定） */
 .app-footer {
   position: fixed;
@@ -854,6 +870,108 @@ a {
   border: 2px solid var(--accent);
   background: transparent;
   color: var(--accent);
+}
+
+.secondary-button:disabled {
+  border-color: var(--fg-faint);
+  color: var(--fg-muted);
+  cursor: default;
+}
+
+/* リンクを副ボタンの見た目にする（ログインの案内、ヘッダーの「ログイン」） */
+a.secondary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  line-height: 1.5;
+}
+
+/*
+ * 認証（docs/auth.md#画面）。ヘッダーの右端のボタン、ログイン画面とアカウント画面
+ */
+.header-login,
+.header-account {
+  margin-left: auto;
+}
+
+/* 副ボタンの小さい版（ヘッダーに収めるため、高さ36px） */
+.header-login {
+  flex: none;
+  min-height: 36px;
+  padding: 0 16px;
+  font-size: 0.875rem;
+}
+
+/* ログイン画面とアカウント画面の、戻るボタンの右の1段の表示 */
+.header-single {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.auth-main {
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: 24px var(--gutter);
+}
+
+/* ボタンと失敗の表示。失敗の表示はボタンの位置を動かさないよう、ボタンの下に置く */
+.auth-actions {
+  display: grid;
+  gap: 12px;
+}
+
+.auth-wide {
+  width: 100%;
+}
+
+.auth-error {
+  display: inline-flex;
+  justify-self: center;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  color: var(--incorrect);
+  font-weight: 700;
+}
+
+.account-profile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 8px 0 24px;
+  text-align: center;
+  line-height: 1.6;
+}
+
+.account-image {
+  width: 72px;
+  height: 72px;
+  margin-bottom: 8px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.account-fallback {
+  display: inline-flex;
+  margin-bottom: 8px;
+  color: var(--fg-muted);
+}
+
+.account-fallback .icon {
+  width: 72px;
+  height: 72px;
+}
+
+.account-name {
+  font-weight: 700;
+}
+
+.account-sub {
+  color: var(--fg-muted);
+  font-size: 0.875rem;
 }
 
 /*

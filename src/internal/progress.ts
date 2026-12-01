@@ -2,7 +2,7 @@
 import { eq } from 'drizzle-orm';
 import { type Database, lessonCompletions } from './db/schema.ts';
 
-/** 認証の導入までの固定のユーザーID */
+/** 認証なしのモードの固定のユーザーID（docs/auth.md#動作のモード） */
 export const LOCAL_USER_ID = 'local';
 
 export class LessonNotFoundError extends Error {
@@ -15,7 +15,8 @@ export class LessonNotFoundError extends Error {
 }
 
 export interface RecordCompletionInput {
-  userId: string;
+  /** 認証なしのモードでは local、未ログインでは undefined */
+  userId: string | undefined;
   /** レッスンの完全ID */
   lessonId: string;
   /** 教材にあるレッスンの完全ID */
@@ -24,17 +25,23 @@ export interface RecordCompletionInput {
   now?: number;
 }
 
-/** 完了の記録を追加する。既に行がある場合は何もしない */
-export async function recordCompletion(db: Database, input: RecordCompletionInput): Promise<void> {
+/**
+ * 完了の記録を追加する。既に行がある場合は何もしない。
+ * 未ログインの場合は記録せずに saved: false を返す。教材にないレッスンの判定は、ログインの状態によらず先に行う
+ */
+export async function recordCompletion(db: Database, input: RecordCompletionInput): Promise<{ saved: boolean }> {
   if (!input.lessonIds.has(input.lessonId)) throw new LessonNotFoundError(input.lessonId);
+  if (input.userId === undefined) return { saved: false };
   await db.orm
     .insert(lessonCompletions)
     .values({ userId: input.userId, lessonId: input.lessonId, completedAt: input.now ?? Date.now() })
     .onConflictDoNothing();
+  return { saved: true };
 }
 
-/** ユーザーが完了したレッスンの完全ID */
-export async function getCompletedLessonIds(db: Database, userId: string): Promise<Set<string>> {
+/** ユーザーが完了したレッスンの完全ID。未ログイン（undefined）では空とする */
+export async function getCompletedLessonIds(db: Database, userId: string | undefined): Promise<Set<string>> {
+  if (userId === undefined) return new Set();
   const rows = await db.orm
     .select({ lessonId: lessonCompletions.lessonId })
     .from(lessonCompletions)

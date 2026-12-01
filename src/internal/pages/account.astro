@@ -1,0 +1,104 @@
+---
+// アカウント画面（docs/auth.md#アカウント画面）。認証なしのモードでは404、未ログインはログイン画面へリダイレクトする
+import { getDatabase } from 'virtual:oslaf/db';
+import { getSession, linkedProviderLabels, resolveReturnPath } from '../auth.ts';
+import { appendSetCookies, loadAuthConfig } from '../auth-runtime.ts';
+import Icon from '../components/Icon.astro';
+import Layout from '../components/Layout.astro';
+
+export const prerender = false;
+
+// メールアドレスを含むため、キャッシュさせない
+Astro.response.headers.set('Cache-Control', 'no-store');
+
+const config = loadAuthConfig();
+if (!config.enabled) {
+  return new Response(null, { status: 404 });
+}
+const returnPath = resolveReturnPath(Astro.url.searchParams.get('return'), config.url);
+const db = await getDatabase();
+const { user, setCookies } = await getSession(config, db, Astro.request.headers, { refresh: true });
+appendSetCookies(Astro.response.headers, setCookies);
+if (!user) {
+  return Astro.redirect(`/login/?return=${encodeURIComponent(returnPath)}`);
+}
+const providers = (await linkedProviderLabels(db, user.id)).join('・');
+---
+
+<Layout title="アカウント">
+  <header class="app-header">
+    <div class="header-row">
+      <a class="icon-button" href={returnPath}>
+        <Icon name="arrow_back" />
+        <span class="visually-hidden">戻る</span>
+      </a>
+      <h1 class="header-single">アカウント</h1>
+    </div>
+  </header>
+  <main class="auth-main" data-return={returnPath}>
+    <div class="account-profile">
+      {
+        user.image && (
+          // プロバイダーの画像は、例外としてブラウザが外部から読み込む。表示中のURLを送らない（docs/auth.md#アカウント画面）
+          <img
+            class="account-image"
+            data-testid="account-image"
+            src={user.image}
+            alt=""
+            width="72"
+            height="72"
+            referrerpolicy="no-referrer"
+          />
+        )
+      }
+      <span class="account-fallback" hidden={Boolean(user.image)}>
+        <Icon name="account_circle" />
+      </span>
+      <span class="account-name" data-testid="account-name">{user.name}</span>
+      <span class="account-sub" data-testid="account-email">{user.email}</span>
+      {providers && <span class="account-sub" data-testid="account-providers">{`${providers}と連携中`}</span>}
+    </div>
+    <div class="auth-actions">
+      <button type="button" class="secondary-button auth-wide" data-logout>ログアウト</button>
+      <p class="auth-error" role="alert" hidden>
+        <Icon name="error" />
+        ログアウトに失敗しました
+      </p>
+    </div>
+  </main>
+  {/* バンドルしないスクリプトとする（unit-list.astro と同じ理由） */}
+  <script is:inline>
+    // 画像の読み込みの失敗と、ログアウト（docs/auth.md#アカウント画面）
+    const main = document.querySelector('main[data-return]');
+    const image = main.querySelector('.account-image');
+    const fallback = main.querySelector('.account-fallback');
+    const showFallback = () => {
+      image.hidden = true;
+      fallback.hidden = false;
+    };
+    // スクリプトの実行より前に読み込みに失敗した場合も、代わりのアイコンにする
+    if (image) {
+      if (image.complete && image.naturalWidth === 0) showFallback();
+      else image.addEventListener('error', showFallback);
+    }
+
+    const logout = main.querySelector('button[data-logout]');
+    const error = main.querySelector('[role="alert"]');
+    logout.addEventListener('click', async () => {
+      logout.disabled = true;
+      try {
+        const response = await fetch('/api/auth/sign-out', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: '{}',
+        });
+        if (!response.ok) throw new Error(`Failed to sign out (${response.status}) ${await response.text()}`);
+        window.location.assign(main.dataset.return);
+      } catch (e) {
+        console.error('[oslaf]', e);
+        error.hidden = false;
+        logout.disabled = false;
+      }
+    });
+  </script>
+</Layout>

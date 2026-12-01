@@ -30,10 +30,14 @@ export interface TestServer {
   url: string;
   dbPath: string;
   stop(): Promise<void>;
+  /** サーバーの標準出力と標準エラー出力 */
+  log(): string;
   /** lesson_completions の全行。テーブルがなければ空 */
   rows(): CompletionRow[];
   /** lesson_completions の行を削除する。テーブルがなければ何もしない */
   clear(): void;
+  /** 認証のテーブル（auth_session・auth_account・auth_user・auth_verification）の行を削除する。テーブルがなければ何もしない */
+  clearAuth(): void;
   /** 行を追加する。テーブルはサーバーが作るため、先にDBを使うページを開いておく */
   insert(row: CompletionRow): void;
 }
@@ -98,13 +102,24 @@ export async function spawnServer(
   return { url, stop, log: () => log };
 }
 
+export interface StartServerOptions {
+  /** サーバーに追加する環境変数。認証の設定（OSLAF_AUTH_URL）にサーバーのURLを使うため、URLから作る */
+  env?: (url: string) => Record<string, string>;
+}
+
 /** projectDir の dist/server/entry.mjs を、一時ディレクトリのDBで起動する */
-export async function startServer(projectDir: string): Promise<TestServer> {
+export async function startServer(projectDir: string, options: StartServerOptions = {}): Promise<TestServer> {
   const port = await freePort();
   const dbPath = join(mkdtempSync(join(tmpdir(), 'oslaf-e2e-')), 'oslaf.db');
-  const { url, stop } = await spawnServer(['dist/server/entry.mjs'], {
+  const { url, stop, log } = await spawnServer(['dist/server/entry.mjs'], {
     cwd: projectDir,
-    env: { ...process.env, HOST: '127.0.0.1', PORT: String(port), OSLAF_DB_PATH: dbPath },
+    env: {
+      ...process.env,
+      HOST: '127.0.0.1',
+      PORT: String(port),
+      OSLAF_DB_PATH: dbPath,
+      ...options.env?.(`http://127.0.0.1:${port}`),
+    },
     port,
     timeoutMs: 30_000,
   });
@@ -117,6 +132,7 @@ export async function startServer(projectDir: string): Promise<TestServer> {
     url,
     dbPath,
     stop,
+    log,
     rows: () =>
       withDb(dbPath, (db) => {
         if (!hasTable(db)) return [];
@@ -127,6 +143,13 @@ export async function startServer(projectDir: string): Promise<TestServer> {
     clear: () =>
       withDb(dbPath, (db) => {
         if (hasTable(db)) db.exec('DELETE FROM lesson_completions');
+      }),
+    clearAuth: () =>
+      withDb(dbPath, (db) => {
+        for (const table of ['auth_session', 'auth_account', 'auth_verification', 'auth_user']) {
+          const exists = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) !== undefined;
+          if (exists) db.exec(`DELETE FROM ${table}`);
+        }
       }),
     insert: (row) =>
       withDb(dbPath, (db) => {

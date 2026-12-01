@@ -1,0 +1,27 @@
+---
+// ユニット一覧とマップのヘッダーの右端の、ログイン・アカウントのボタン（docs/auth.md#ヘッダー）。認証なしのモードでは何も出さない
+import type { RequestAuth } from '../auth-runtime.ts';
+import Icon from './Icon.astro';
+
+interface Props {
+  auth: RequestAuth;
+  /** 遷移先の戻り先とする、表示中の画面のパス（クエリは付けない） */
+  returnPath: string;
+}
+const { auth, returnPath } = Astro.props;
+const query = `?return=${encodeURIComponent(returnPath)}`;
+---
+
+{
+  auth.config.enabled &&
+    (auth.userId === undefined ? (
+      <a class="secondary-button header-login" href={`/login/${query}`}>
+        ログイン
+      </a>
+    ) : (
+      <a class="icon-button header-account" href={`/account/${query}`}>
+        <Icon name="account_circle" />
+        <span class="visually-hidden">アカウント</span>
+      </a>
+    ))
+}

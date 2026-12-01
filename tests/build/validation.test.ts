@@ -161,6 +161,13 @@ const failures: FailureCase[] = [
     file: 'curriculum.yaml',
     reason: /map.*reserved name/,
   },
+  // ログイン画面・アカウント画面・Better Auth のエンドポイントのURLと重なるため（docs/distribution.md#予約名）
+  ...['login', 'account', 'api'].map((id) => ({
+    name: `科目IDが科目IDのみの予約名（${id}）`,
+    files: curriculumWith({ 'curriculum.yaml': `subjects: [a, b, ${id}]\nsources:\n  ${id}: ./c\n` }),
+    file: 'curriculum.yaml',
+    reason: new RegExp(`${id}.*reserved name`),
+  })),
   {
     name: '科目単体で、integrationの設定の subject が予約名（map）',
     files: minimalSubject(),
