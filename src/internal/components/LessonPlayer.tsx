@@ -118,7 +118,7 @@ function motionDuration(name: '--motion-fast' | '--motion-base' | '--motion-slow
 }
 const easeOut = () => motionToken('--ease-out') || 'ease-out';
 
-/** 並び替えの入れ替え（A）のアニメーションの id。ほかのアニメーションと区別して取り消すため */
+/** 並び替えの項目を transform で動かすアニメーション（A の入れ替えと、B の定位置への戻り）の id。CSSのトランジションと区別して取り消すため */
 const FLIP_ID = 'oslaf-order-flip';
 /** 完了画面の正解数の数え上げ（J）の時間（ms） */
 const COUNT_UP_DURATION = 600;
@@ -461,7 +461,12 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
     if (!complete) return;
     const title = completeRef.current;
     title?.focus();
-    if (reducedMotion()) return;
+    if (reducedMotion()) {
+      // 完了画面へ進んだ後に設定が変わった場合も、最終の値を表示する
+      countUpRef.current = false;
+      setShownScore(null);
+      return;
+    }
     title?.animate(ENTER_KEYFRAMES, { duration: motionDuration('--motion-base'), easing: easeOut() });
     if (!countUpRef.current) return;
     countUpRef.current = false;
@@ -631,6 +636,7 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
       item.style.transform = '';
       if (from && !reducedMotion()) {
         item.animate([{ transform: from }, { transform: 'translateY(0)' }], {
+          id: FLIP_ID,
           duration: motionDuration('--motion-base'),
           easing: easeOut(),
         });
