@@ -13,7 +13,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import type { PageType } from '../lesson-body.ts';
 import {
   initialMatchState,
@@ -104,6 +104,65 @@ type SaveState = 'saving' | 'saved' | 'failed';
 const initialJudgement: Judgement = { attempts: 0, status: 'answering', correct: false };
 
 const pairOf = (element: HTMLElement) => Number(element.dataset.pair);
+
+/** prefers-reduced-motion: reduce か。画面を開いた後の変更にも従うよう、アニメーションのたびに確認する（docs/lesson-screen.md#アニメーション） */
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** アニメーションのトークン（global.css の --motion-*・--ease-out）の値 */
+const motionToken = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+/** 時間のトークンの値（ms）。ビルド時のCSSの圧縮で、単位が ms から s に変わることがあるため、単位を解釈する */
+function motionDuration(name: '--motion-fast' | '--motion-base' | '--motion-slow'): number {
+  const value = motionToken(name);
+  const number = Number.parseFloat(value) || 0;
+  return value.endsWith('s') && !value.endsWith('ms') ? number * 1000 : number;
+}
+
+/** 標準の時間（--motion-base）と基本の加減速のアニメーションのオプション */
+const baseMotion = (extra?: KeyframeAnimationOptions): KeyframeAnimationOptions => ({
+  duration: motionDuration('--motion-base'),
+  easing: easeOut(),
+  ...extra,
+});
+
+/** 並び替えの項目の transform のアニメーション（FLIP_ID）を取り消す */
+function cancelFlip(element: HTMLElement) {
+  for (const animation of element.getAnimations()) if (animation.id === FLIP_ID) animation.cancel();
+}
+const easeOut = () => motionToken('--ease-out') || 'ease-out';
+
+/** 並び替えの項目を transform で動かすアニメーション（A の入れ替えと、B の定位置への戻り）の id。CSSのトランジションと区別して取り消すため */
+const FLIP_ID = 'oslaf-order-flip';
+/** 完了画面の正解数の数え上げ（J）の時間（ms） */
+const COUNT_UP_DURATION = 600;
+/** 完了画面の見出しの出現（J）。フィードバック（E）の global.css の oslaf-enter と同じ動き */
+const ENTER_KEYFRAMES: Keyframe[] = [
+  { opacity: 0, translate: '0 8px' },
+  { opacity: 1, translate: '0 0' },
+];
+
+/** ドラッグ中の並び替えの項目（B） */
+interface DragState {
+  readonly item: HTMLElement;
+  readonly list: HTMLElement;
+  /** 掴んだ時点のポインターのY座標と、項目の上端の差 */
+  readonly grab: number;
+  /** 最後のポインターのY座標（ポインターの移動のたびに更新する） */
+  clientY: number;
+  /** ドラッグを終え、window に登録したリスナーを解除する */
+  readonly end: () => void;
+}
+
+/** ドラッグ中の項目を、最後のポインターのY座標に合わせて表示する。表示位置はリストの範囲に収める（レイアウト上の位置で計算する） */
+function placeDragged({ item, list, grab, clientY }: DragState) {
+  const items = [...list.querySelectorAll<HTMLElement>('[data-order-item]')];
+  if (items.length === 0) return;
+  const first = items[0];
+  const last = items[items.length - 1];
+  const min = first.offsetTop;
+  const max = last.offsetTop + last.offsetHeight - item.offsetHeight;
+  const top = Math.min(max, Math.max(min, clientY - grab - list.getBoundingClientRect().top));
+  item.style.transform = `translateY(${top - item.offsetTop}px)`;
+}
 
 /**
  * フレームワークのコンポーネントが出力した要素。ない場合は、マークアップの変更の誤りとして、どの要素かを示して例外にする
@@ -268,8 +327,14 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
   const completeRef = useRef<HTMLHeadingElement>(null);
   /** ↑↓キーで移動した並び替えの項目（正解の位置）。DOM上の移動で外れたフォーカスを、移動後にハンドルへ戻す */
   const pendingFocusRef = useRef<number | null>(null);
-  /** ドラッグ中に window に登録したリスナーの解除 */
-  const dragCleanupRef = useRef<(() => void) | null>(null);
+  /** ドラッグ中の項目（B） */
+  const dragRef = useRef<DragState | null>(null);
+  const lessonRef = useRef<HTMLDivElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  /** ページの切り替えの前半か（I）。前半の間は主ボタンの操作を無視する */
+  const switchingRef = useRef(false);
+  /** 完了画面で正解数を数え上げるか（J） */
+  const countUpRef = useRef(false);
   const [pages, setPages] = useState<PageElements[]>([]);
   const [ready, setReady] = useState(false);
   const [index, setIndex] = useState(0);
@@ -277,6 +342,8 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
   const [judgements, setJudgements] = useState<Record<number, Judgement>>({});
   const [complete, setComplete] = useState(false);
   const [save, setSave] = useState<SaveState>('saving');
+  /** 数え上げの途中の正解数の表示。null のときは最終の値を表示する */
+  const [shownScore, setShownScore] = useState<number | null>(null);
 
   useLayoutEffect(() => {
     if (contentRef.current) {
@@ -287,7 +354,7 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
     setReady(true);
   }, [pageTypes]);
 
-  useEffect(() => () => dragCleanupRef.current?.(), []);
+  useEffect(() => () => dragRef.current?.end(), []);
 
   const pageCount = pages.length || pageTypes.length;
   const page = pages[index];
@@ -321,7 +388,23 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
         const { order } = current;
         const elements = order.map((position) => p.orderItems[position].element);
         // 読み上げ順と表示順を一致させるため、CSSの order でなくDOM上で並べ替える
-        if (elements.some((element, k) => p.orderList!.children[k] !== element)) p.orderList.append(...elements);
+        if (elements.some((element, k) => p.orderList!.children[k] !== element)) {
+          const dragged = dragRef.current?.item;
+          // A: 並べ替えの前の表示位置（実行中のアニメーションを含む）から、並べ替えの後の位置へ移動する（FLIP）
+          const before = new Map(elements.map((element) => [element, element.getBoundingClientRect().top]));
+          elements.forEach(cancelFlip);
+          p.orderList.append(...elements);
+          if (dragRef.current?.list === p.orderList) placeDragged(dragRef.current);
+          if (!reducedMotion()) {
+            const options: KeyframeAnimationOptions = baseMotion({ id: FLIP_ID });
+            for (const element of elements) {
+              if (element === dragged) continue;
+              const dy = before.get(element)! - element.getBoundingClientRect().top;
+              if (Math.abs(dy) < 0.5) continue;
+              element.animate([{ transform: `translateY(${dy}px)` }, { transform: 'translateY(0)' }], options);
+            }
+          }
+        }
         order.forEach((position, k) => {
           const item = p.orderItems[position];
           item.number.textContent = String(k + 1);
@@ -354,7 +437,18 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
         p.matchRight.forEach((item, pair) => {
           sync(item, 'right', pair);
           const left = pairs.indexOf(pair);
-          item.badge.textContent = left >= 0 ? matchLetter(left) : '';
+          const letter = left >= 0 ? matchLetter(left) : '';
+          // D: 記号が入ったとき（相手が変わったときを含む）に、バッジを拡大して表示する。解除と、変わらない再描画では付けない
+          if (letter && letter !== item.badge.textContent && !reducedMotion()) {
+            item.badge.animate(
+              [
+                { scale: 0.4, opacity: 0 },
+                { scale: 1, opacity: 1 },
+              ],
+              baseMotion(),
+            );
+          }
+          item.badge.textContent = letter;
           item.badge.classList.toggle('badge-empty', left < 0);
           // 空のバッジは読み上げない
           if (left >= 0) item.badge.removeAttribute('aria-hidden');
@@ -373,10 +467,34 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
     }
   }, [judgedAt, judgement.status]);
 
-  // 完了画面に移ると、押したボタンが記録中に無効になるため、フォーカスを完了画面の見出しに移す
+  // 完了画面に移ると、押したボタンが記録中に無効になるため、フォーカスを完了画面の見出しに移す。
+  // J: 見出しを表示し、1回目で正解した問題数を0から数え上げる
   useEffect(() => {
-    if (complete) completeRef.current?.focus();
-  }, [complete]);
+    if (!complete) return;
+    const title = completeRef.current;
+    title?.focus();
+    if (reducedMotion()) {
+      // 完了画面へ進んだ後に設定が変わった場合も、最終の値を表示する
+      countUpRef.current = false;
+      setShownScore(null);
+      return;
+    }
+    title?.animate(ENTER_KEYFRAMES, baseMotion());
+    if (!countUpRef.current) return;
+    countUpRef.current = false;
+    const start = performance.now();
+    let frame = 0;
+    const step = (now: number) => {
+      const progress = Math.min(1, (now - start) / COUNT_UP_DURATION);
+      setShownScore(progress < 1 ? Math.round(firstTryCount * (1 - (1 - progress) ** 3)) : null);
+      if (progress < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => {
+      cancelAnimationFrame(frame);
+      setShownScore(null);
+    };
+  }, [complete, firstTryCount]);
 
   // ブラウザの戻る・進む操作でページキャッシュから復元された場合は、途中の回答を破棄してページ1から始める
   useEffect(() => {
@@ -482,13 +600,19 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
     if (!handle || !answering || event.button !== 0 || !page?.orderList) return;
     // テキストの選択を始めない
     event.preventDefault();
-    dragCleanupRef.current?.();
+    dragRef.current?.end();
     const item = handle.closest<HTMLElement>('[data-order-item]')!;
     const position = Number(item.dataset.position);
     const { pointerId } = event;
     const list = page.orderList;
     const pageIndex = index;
     item.classList.add('is-dragging');
+    // B: 掴んだ項目をポインターに追従させる。入れ替えのアニメーションの途中なら、表示中の位置で止める
+    const rect = item.getBoundingClientRect();
+    cancelFlip(item);
+    const drag: DragState = { item, list, grab: event.clientY - rect.top, clientY: event.clientY, end: () => cleanup() };
+    dragRef.current = drag;
+    placeDragged(drag);
 
     const onMove = (move: PointerEvent) => {
       if (move.pointerId !== pointerId) return;
@@ -497,14 +621,16 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
         cleanup();
         return;
       }
-      // ほかの項目のうち、中心がポインターより上にある項目の数が移動先の位置になる
+      drag.clientY = move.clientY;
+      // ほかの項目のうち、中心がポインターより上にある項目の数が移動先の位置になる。
+      // 入れ替えのアニメーション中の表示位置で求めると移動先が振動するため、レイアウト上の位置（offsetTop）で比較する
+      const y = move.clientY - list.getBoundingClientRect().top;
       const others = [...list.querySelectorAll<HTMLElement>('[data-order-item]')].filter((other) => other !== item);
-      const to = others.filter((other) => {
-        const rect = other.getBoundingClientRect();
-        return rect.top + rect.height / 2 < move.clientY;
-      }).length;
+      const to = others.filter((other) => other.offsetTop + other.offsetHeight / 2 < y).length;
       moveOrderItem(pageIndex, position, to);
+      placeDragged(drag);
     };
+    const onScroll = () => placeDragged(drag);
     const onEnd = (end: PointerEvent) => {
       if (end.pointerId === pointerId) cleanup();
     };
@@ -513,21 +639,28 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onEnd);
       window.removeEventListener('pointercancel', onEnd);
+      window.removeEventListener('scroll', onScroll);
       window.removeEventListener('blur', cleanup);
-      dragCleanupRef.current = null;
+      dragRef.current = null;
+      // 表示位置から定位置へ戻す
+      const from = item.style.transform;
+      item.style.transform = '';
+      if (from && !reducedMotion()) {
+        item.animate([{ transform: from }, { transform: 'translateY(0)' }], baseMotion({ id: FLIP_ID }));
+      }
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onEnd);
     window.addEventListener('pointercancel', onEnd);
+    window.addEventListener('scroll', onScroll, { passive: true });
     // ドラッグ中にウィンドウのフォーカスが外れると、pointerup が届かないことがあるため終える
     window.addEventListener('blur', cleanup);
-    dragCleanupRef.current = cleanup;
   };
 
   const judge = () => {
     if (!page) return;
     // ドラッグ中に主ボタンで判定された場合は、判定の後に順序が変わらないようドラッグを終える
-    dragCleanupRef.current?.();
+    dragRef.current?.end();
     const correct = isCorrect(page, answer);
     const attempts = judgement.attempts + 1;
     setJudgements((current) => ({
@@ -536,14 +669,58 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
     }));
   };
 
-  const goNext = () => {
+  const advance = () => {
     if (isLast) {
+      // J: 数え上げは、完了画面の表示（setComplete）と同じ描画で0から始める
+      countUpRef.current = !reducedMotion() && firstTryCount > 0;
+      if (countUpRef.current) setShownScore(0);
       setComplete(true);
       void saveCompletion();
     } else {
       setIndex(index + 1);
     }
     window.scrollTo({ top: 0 });
+  };
+
+  // I: ページの切り替え。前半で現在の表示を左へ消し、中間でページを切り替えて先頭へスクロールし、後半で次の表示を右から出す
+  const goNext = () => {
+    if (switchingRef.current) return;
+    const main = mainRef.current;
+    const lesson = lessonRef.current;
+    if (!main || !lesson || reducedMotion()) {
+      advance();
+      return;
+    }
+    switchingRef.current = true;
+    lesson.setAttribute('data-switching', '');
+    const half = motionDuration('--motion-base') / 2;
+    const out = main.animate(
+      [
+        { opacity: 1, translate: '0 0' },
+        { opacity: 0, translate: '-24px 0' },
+      ],
+      { duration: half, easing: 'ease-in', fill: 'forwards' },
+    );
+    // 前半のアニメーションが取り消された場合（reject）も、切り替えを完了する
+    const finish = () => {
+      try {
+        // 次の表示をDOMに反映してから、後半のアニメーションを付ける
+        flushSync(advance);
+      } finally {
+        // 切り替えで例外が出ても、主ボタンの操作と本文の表示を戻す
+        switchingRef.current = false;
+        lesson.removeAttribute('data-switching');
+        out.cancel();
+      }
+      main.animate(
+        [
+          { opacity: 0, translate: '24px 0' },
+          { opacity: 1, translate: '0 0' },
+        ],
+        { duration: half, easing: easeOut() },
+      );
+    };
+    out.finished.then(finish, finish);
   };
 
   let button: { label: string; disabled: boolean; onClick: () => void };
@@ -642,7 +819,7 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
   }
 
   return (
-    <div className="lesson" data-lesson data-ready={ready ? '' : undefined}>
+    <div className="lesson" ref={lessonRef} data-lesson data-ready={ready ? '' : undefined}>
       <header className="app-header">
         <div className="header-row">
           <a className="icon-button" href={backHref} aria-label="ユニット一覧に戻る">
@@ -664,7 +841,7 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
           <span className="bar-fill" style={{ width: `${(progress / pageCount) * 100}%` }} />
         </div>
       </header>
-      <main className="lesson-main">
+      <main className="lesson-main" ref={mainRef}>
         {/* biome-ignore lint/a11y/noStaticElementInteractions: 本文の中の操作の要素（組み合わせの項目、ドラッグハンドル）のイベントを、本文を包む要素でまとめて受ける */}
         <div
           className="lesson-pages"
@@ -683,7 +860,7 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
             </h2>
             <p className="complete-label">1回目で正解した問題</p>
             <p className="complete-score" data-testid="score">
-              {firstTryCount} / {questionTotal}
+              {shownScore ?? firstTryCount} / {questionTotal}
             </p>
             {save === 'failed' && (
               <div className="save-error">
@@ -702,7 +879,10 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
       </main>
       <footer className="app-footer">
         <button type="button" className="primary-button" disabled={button.disabled} onClick={button.onClick}>
-          {button.label}
+          {/* G: 文言ごとに作り直し、新しい文言をフェードで表示する */}
+          <span key={button.label} className="primary-button-label">
+            {button.label}
+          </span>
         </button>
       </footer>
     </div>

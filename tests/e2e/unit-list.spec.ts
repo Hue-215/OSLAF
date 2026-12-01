@@ -134,22 +134,19 @@ test('次のレッスンの行の枠線と右端がアクセントになり、�
   expect(await styleOf(end, 'background-color')).toBe(accent);
   expect(await styleOf(end, 'color')).toBe(bg);
 
-  // 塗らない行も同じ余白を取り、「問題n問」の右端と矢印の位置が揃う（1問と10問の行を含む）
+  // 塗らない行も同じ余白を取り、「n問」の右端と矢印の位置が揃う（1問と10問の行を含む）
   const rows = await lessonRows(page).all();
   const ends = await Promise.all(rows.map(async (row) => (await row.getByTestId('lesson-end').boundingBox())!));
   expect(new Set(ends.map((box) => Math.round(box.x + box.width))).size).toBe(1);
   const counts = await Promise.all(
     rows.map(async (row) => {
-      const box = (await row
-        .getByTestId('lesson-end')
-        .getByText(/問題\d+問/)
-        .boundingBox())!;
+      const box = (await row.getByTestId('lesson-end').getByText(/\d+問/).boundingBox())!;
       return Math.round(box.x + box.width);
     }),
   );
   expect(new Set(counts).size).toBe(1);
-  await expect(lessonRow(page, '微積分のレッスン2')).toContainText('問題10問');
-  await expect(lessonRow(page, '微積分のレッスン3')).toContainText('問題1問');
+  await expect(lessonRow(page, '微積分のレッスン2')).toContainText('10問');
+  await expect(lessonRow(page, '微積分のレッスン3')).toContainText('1問');
 });
 
 test('先頭のレッスンを飛ばして2番目を完了すると、2番目に check が表示され、次のレッスンは先頭のレッスンのままになる', async ({ page }) => {

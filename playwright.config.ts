@@ -10,5 +10,8 @@ export default defineConfig({
   use: {
     ...devices['Desktop Chrome'],
     locale: 'ja-JP',
+    // アニメーションの途中の位置で操作の座標がずれないよう、既定ではアニメーションを止める。
+    // アニメーションは tests/e2e/motion.spec.ts で no-preference にして確認する（docs/testing.md#アニメーション）
+    reducedMotion: 'reduce',
   },
 });

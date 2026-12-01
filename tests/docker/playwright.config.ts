@@ -5,5 +5,6 @@ export default defineConfig({
   testMatch: 'docker.spec.ts',
   timeout: 60_000,
   workers: 1,
-  use: { ...devices['Desktop Chrome'], locale: 'ja-JP', baseURL: process.env.OSLAF_DOCKER_URL },
+  // 既定のE2Eと同じく、アニメーションを止める（docs/testing.md#アニメーション）
+  use: { ...devices['Desktop Chrome'], locale: 'ja-JP', baseURL: process.env.OSLAF_DOCKER_URL, reducedMotion: 'reduce' },
 });
