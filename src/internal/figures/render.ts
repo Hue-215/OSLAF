@@ -290,18 +290,13 @@ const CONVERTER_SOURCE = ['./render.ts', './svg.ts', './sandbox.py']
   .map((path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8'))
   .join('\0');
 
-/** ツールのキャッシュを準備する固定の図。日本語と数式を含め、科目の図でよく使うフォントの表を作る */
+/**
+ * ツールのキャッシュを準備する固定の図（preparation/）。日本語と数式を含め、科目の図でよく使うフォントの表を作る。
+ * 日本語を含むため、文字列リテラルではなくファイルに置く（tests/unit/messages.test.ts）
+ */
 const PREPARATION_SOURCES: Record<FigureKind, string> = {
-  tikz: String.raw`\begin{tikzpicture}
-  \draw[->] (0,0) -- (2,0) node[right] {荷重 $F$};
-  \node[below] at (1,0) {\textbf{A} \textit{b}};
-\end{tikzpicture}
-`,
-  matplotlib: `import matplotlib.pyplot as plt
-plt.plot([0, 1], [0, 1], label="$x^2$")
-plt.xlabel("時間")
-plt.legend()
-`,
+  tikz: readFileSync(fileURLToPath(new URL('./preparation/figure.tex', import.meta.url)), 'utf8'),
+  matplotlib: readFileSync(fileURLToPath(new URL('./preparation/figure.py', import.meta.url)), 'utf8'),
 };
 
 /** ビルドのプロセスのツールのキャッシュの親ディレクトリ。プロセスの終了時に削除する */
