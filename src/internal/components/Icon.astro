@@ -7,4 +7,5 @@ const { class: className, ...spec } = Astro.props;
 const { path, attributes } = resolveIcon(spec);
 ---
 
-<svg class:list={['icon', className]} {...attributes}><path d={path}></path></svg>
+{/* aria-hidden はリンター（noSvgWithoutTitle）が読み上げない要素と判定できるよう、展開せずに書く */}
+<svg class:list={['icon', className]} aria-hidden="true" {...attributes}><path d={path}></path></svg>

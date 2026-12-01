@@ -39,7 +39,6 @@ describe('resolveIcon', () => {
         width: 24,
         height: 24,
         fill: 'currentColor',
-        'aria-hidden': 'true',
         focusable: 'false',
       },
     });

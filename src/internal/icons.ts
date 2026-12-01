@@ -48,7 +48,7 @@ export type IconSpec = {
 }[IconName];
 
 /**
- * アイコンの <svg> の属性（class を除く）とパス。Icon.astro と LessonPlayer.tsx の Icon が同じ要素を出力するよう、ここで組み立てる。
+ * アイコンの <svg> の属性（class と aria-hidden を除く）とパス。Icon.astro と LessonPlayer.tsx の Icon が同じ要素を出力するよう、ここで組み立てる。
  * React では組の誤りを型の検査で、Astro（.astro は tsc の対象外）では描画時の例外で検出する
  */
 export function resolveIcon({ name, weight = DEFAULT_ICON_WEIGHT }: IconSpec) {
@@ -64,7 +64,6 @@ export function resolveIcon({ name, weight = DEFAULT_ICON_WEIGHT }: IconSpec) {
       width: 24,
       height: 24,
       fill: 'currentColor',
-      'aria-hidden': 'true',
       // Astro は false の属性を出力しないため、文字列で指定する
       focusable: 'false',
     },

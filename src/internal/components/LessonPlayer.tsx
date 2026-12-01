@@ -296,7 +296,8 @@ function PartnerContent({ content }: { content: HTMLElement }) {
 function Icon({ className, ...spec }: IconSpec & { className?: string }) {
   const { path, attributes } = resolveIcon(spec);
   return (
-    <svg className={['icon', className].filter(Boolean).join(' ')} {...attributes}>
+    // aria-hidden はリンター（noSvgWithoutTitle）が読み上げない要素と判定できるよう、展開せずに書く
+    <svg className={['icon', className].filter(Boolean).join(' ')} aria-hidden="true" {...attributes}>
       <path d={path} />
     </svg>
   );
