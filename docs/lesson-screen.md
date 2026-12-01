@@ -214,7 +214,7 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| 共通化 | `src/internal/icons.ts`が、使用するアイコン名とウェイトの組ごとにパスのデータを持つ。Astroの`Icon.astro`と、`LessonPlayer.tsx`の`Icon`は、この表から出力する。表にない組は型の検査で誤りにする |
+| 共通化 | `src/internal/icons.ts`が、使用するアイコン名とウェイトの組ごとにパスのデータを持つ。Astroの`Icon.astro`と、`LessonPlayer.tsx`の`Icon`は、この表から出力する。表にない組は、Reactでは型の検査（`tsc`）で、Astroでは描画時の例外で誤りにする（`.astro`は`tsc`の対象外のため）。`vertical-align`は指定しない（置き換えた箇所はすべてフレックスかグリッドの子要素で、置き換えの前後で配置が変わらないことをスクリーンショットで確認した） |
 | 入力 | アイコン名（`name`）、ウェイト（`weight`。`400`が既定、または`600`）、追加のクラス |
 | 大きさ | 24px×24px |
 | 色 | `fill="currentColor"`。要素の文字色に従う |
