@@ -82,28 +82,37 @@ async function mermaidSvg(locator: Locator, attribute: 'src' | 'srcset'): Promis
 // MermaidはSVGの中のCSSを、カンマの後の空白を省いて出力する
 const mermaidFont = /font-family:'noto sans jp',\s*'noto sans cjk jp',\s*sans-serif/;
 
-test('Mermaidの図のライトテーマ版が、デザイントークンの色とフォントで描画される', async ({ page }) => {
-  // docs/content-schema.md#mermaidの図の見た目
-  await page.goto(`${server.url}/math/calc/derivative/`);
+// docs/content-schema.md#mermaidの図の見た目。図の種類ごとの色とフォントは tests/unit/mermaid-theme.test.ts で確認する
+const mermaidThemes = [
+  {
+    scheme: 'ライト',
+    locator: 'main picture img',
+    attribute: 'src',
+    tokens: ['#e4dedb', '#6e6461', '#1f1b1a'],
+    // Mermaidの default テーマの色
+    defaults: ['#ececff', '#9370db'],
+  },
+  {
+    scheme: 'ダーク',
+    locator: 'main picture source[media*="prefers-color-scheme: dark"]',
+    attribute: 'srcset',
+    tokens: ['#2a2422', '#a0938e', '#ede7e4'],
+    // Mermaidの dark テーマの色
+    defaults: ['#1f2020', '#cccccc'],
+  },
+] as const;
 
-  const svg = await mermaidSvg(page.locator('main picture img').first(), 'src');
-  for (const color of ['#e4dedb', '#6e6461', '#1f1b1a']) expect(svg, color).toContain(color);
-  // Mermaidの default テーマの色
-  for (const color of ['#ececff', '#9370db']) expect(svg, color).not.toContain(color);
-  expect(svg).toMatch(mermaidFont);
-  expect(svg).not.toContain('arial');
-});
+for (const theme of mermaidThemes) {
+  test(`Mermaidの図の${theme.scheme}テーマ版が、デザイントークンの色とフォントで描画される`, async ({ page }) => {
+    await page.goto(`${server.url}/math/calc/derivative/`);
 
-test('Mermaidの図のダークテーマ版が、デザイントークンの色とフォントで描画される', async ({ page }) => {
-  await page.goto(`${server.url}/math/calc/derivative/`);
-
-  const svg = await mermaidSvg(page.locator('main picture source[media*="prefers-color-scheme: dark"]').first(), 'srcset');
-  for (const color of ['#2a2422', '#a0938e', '#ede7e4']) expect(svg, color).toContain(color);
-  // Mermaidの dark テーマの色
-  for (const color of ['#1f2020', '#cccccc']) expect(svg, color).not.toContain(color);
-  expect(svg).toMatch(mermaidFont);
-  expect(svg).not.toContain('arial');
-});
+    const svg = await mermaidSvg(page.locator(theme.locator).first(), theme.attribute);
+    for (const color of theme.tokens) expect(svg, color).toContain(color);
+    for (const color of theme.defaults) expect(svg, color).not.toContain(color);
+    expect(svg).toMatch(mermaidFont);
+    expect(svg).not.toContain('arial');
+  });
+}
 
 /** ディレクトリの中のファイルのパス（再帰） */
 function filesIn(dir: string): string[] {

@@ -1,9 +1,6 @@
 // 出題画面の要素の取得と、よく使う操作（docs/lesson-screen.md）
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { expect, type Locator, type Page } from '@playwright/test';
-
-const require = createRequire(import.meta.url);
+import { packageIconPath } from './icons.ts';
 
 /** フッターの主ボタン */
 export const mainButton = (page: Page): Locator => page.locator('footer').getByRole('button');
@@ -15,12 +12,6 @@ export const progressBar = (page: Page): Locator => page.getByRole('progressbar'
 export const backLink = (page: Page): Locator => page.getByRole('link', { name: 'ユニット一覧に戻る' });
 /** 要素の中の、表示されているアイコン（インラインのSVGの data-icon が name のもの。docs/testing.md#e2eが依存する画面の要素） */
 export const icon = (locator: Locator, name: string): Locator => locator.locator(`svg[data-icon="${name}"]`).filter({ visible: true });
-
-/** パッケージの outlined/<name>.svg のパスのデータ */
-function packageIconPath(name: string, weight: number): string {
-  const svg = readFileSync(require.resolve(`@material-symbols/svg-${weight}/outlined/${name}.svg`), 'utf8');
-  return svg.match(/\sd="([^"]+)"/)![1];
-}
 
 /**
  * アイコンが、指定したウェイトのインラインのSVGとして24px×24pxで表示されている（docs/lesson-screen.md#デザイントークン）。
@@ -44,7 +35,7 @@ export async function expectNoLigatureText(locator: Locator) {
   // biome-ignore lint/performance/useDomNodeTextContent: 表示されている文字列のみを対象にするため
   const text = await locator.innerText();
   for (const name of ['arrow_back', 'check_circle', 'chevron_right', 'drag_indicator', 'check', 'close', 'error']) {
-    expect(text, name).not.toMatch(new RegExp(`(?<![\\w])${name}(?![\\w])`));
+    expect(text, name).not.toMatch(new RegExp(`\\b${name}\\b`));
   }
 }
 

@@ -16,24 +16,24 @@ export const ICON_VIEW_BOX = '0 -960 960 960';
  * パッケージのSVGから、パスのデータを取り出す。
  * <path> を1つだけ持ち、座標系が ICON_VIEW_BOX のSVGに限る（それ以外は字形の一部が欠けるため、誤りにする）
  */
-function pathOf(file: string, svg: string): string {
+function pathOf(name: string, weight: number, svg: string): string {
   const paths = [...svg.matchAll(/<path\b[^>]*\sd="([^"]+)"/g)];
   const shapes = svg.match(/<(?!svg\b|path\b|\/)[a-z]+/g) ?? [];
   if (paths.length !== 1 || shapes.length > 0 || !svg.includes(`viewBox="${ICON_VIEW_BOX}"`)) {
-    throw new Error(`Icon SVG must have one <path> and viewBox="${ICON_VIEW_BOX}": ${file}`);
+    throw new Error(`Icon SVG must have one <path> and viewBox="${ICON_VIEW_BOX}": svg-${weight}/outlined/${name}.svg`);
   }
   return paths[0][1];
 }
 
 /** アイコン名からウェイトごとのパスへの表。正誤のアイコンのみウェイト600を使う */
 export const icons = {
-  arrow_back: { 400: pathOf('svg-400/outlined/arrow_back.svg', arrowBack400) },
-  check: { 400: pathOf('svg-400/outlined/check.svg', check400), 600: pathOf('svg-600/outlined/check.svg', check600) },
-  check_circle: { 400: pathOf('svg-400/outlined/check_circle.svg', checkCircle400) },
-  chevron_right: { 400: pathOf('svg-400/outlined/chevron_right.svg', chevronRight400) },
-  close: { 600: pathOf('svg-600/outlined/close.svg', close600) },
-  drag_indicator: { 400: pathOf('svg-400/outlined/drag_indicator.svg', dragIndicator400) },
-  error: { 400: pathOf('svg-400/outlined/error.svg', error400) },
+  arrow_back: { 400: pathOf('arrow_back', 400, arrowBack400) },
+  check: { 400: pathOf('check', 400, check400), 600: pathOf('check', 600, check600) },
+  check_circle: { 400: pathOf('check_circle', 400, checkCircle400) },
+  chevron_right: { 400: pathOf('chevron_right', 400, chevronRight400) },
+  close: { 600: pathOf('close', 600, close600) },
+  drag_indicator: { 400: pathOf('drag_indicator', 400, dragIndicator400) },
+  error: { 400: pathOf('error', 400, error400) },
 } as const;
 
 export type IconName = keyof typeof icons;
@@ -48,12 +48,25 @@ export type IconSpec = {
 }[IconName];
 
 /**
- * アイコンの名前・ウェイト・パス。Icon.astro と LessonPlayer.tsx の Icon が使う。
+ * アイコンの <svg> の属性（class を除く）とパス。Icon.astro と LessonPlayer.tsx の Icon が同じ要素を出力するよう、ここで組み立てる。
  * React では組の誤りを型の検査で、Astro（.astro は tsc の対象外）では描画時の例外で検出する
  */
-export function resolveIcon({ name, weight = DEFAULT_ICON_WEIGHT }: IconSpec): { name: IconName; weight: IconWeight; path: string } {
+export function resolveIcon({ name, weight = DEFAULT_ICON_WEIGHT }: IconSpec) {
   const weights: Partial<Record<IconWeight, string>> = icons[name];
   const path = weights[weight];
   if (!path) throw new Error(`No icon: ${name} (${weight}). Available weights: ${Object.keys(weights).join(', ')}`);
-  return { name, weight, path };
+  return {
+    path,
+    attributes: {
+      'data-icon': name,
+      'data-weight': weight,
+      viewBox: ICON_VIEW_BOX,
+      width: 24,
+      height: 24,
+      fill: 'currentColor',
+      'aria-hidden': 'true',
+      // Astro は false の属性を出力しないため、文字列で指定する
+      focusable: 'false',
+    },
+  } as const;
 }

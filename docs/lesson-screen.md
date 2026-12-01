@@ -214,7 +214,7 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| 共通化 | `src/internal/icons.ts`の`icons`が、使用するアイコン名とウェイトの組ごとにパスのデータを持つ。Astroの`Icon.astro`と、`LessonPlayer.tsx`の`Icon`は、`icons`から出力する。`icons`にない組は、Reactでは型の検査（`tsc`）で、Astroでは描画時の例外で誤りにする（`.astro`は`tsc`の対象外のため） |
+| 共通化 | `src/internal/icons.ts`の`icons`が、使用するアイコン名とウェイトの組ごとにパスのデータを持つ。Astroの`Icon.astro`と、`LessonPlayer.tsx`の`Icon`は、`resolveIcon`が`icons`から組み立てた属性とパスで、同じ要素を出力する。`icons`にない組は、Reactでは型の検査（`tsc`）で、Astroでは描画時の例外で誤りにする（`.astro`は`tsc`の対象外のため） |
 | パッケージのSVG | `<path>`を1つだけ持ち、`viewBox`が`0 -960 960 960`のものに限る。それ以外はビルド時に誤りにする（字形の一部が欠けるため） |
 | 入力 | アイコン名（`name`）、ウェイト（`weight`。`400`が既定、または`600`）、追加のクラス |
 | 大きさ | 24px×24px |

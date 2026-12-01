@@ -14,7 +14,7 @@ import {
   useState,
 } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { ICON_VIEW_BOX, type IconSpec, resolveIcon } from '../icons.ts';
+import { type IconSpec, resolveIcon } from '../icons.ts';
 import type { PageType } from '../lesson-body.ts';
 import {
   initialMatchState,
@@ -292,21 +292,11 @@ function PartnerContent({ content }: { content: HTMLElement }) {
   return <div className="prose" ref={fill} />;
 }
 
-/** アイコン（docs/lesson-screen.md#デザイントークン）。Icon.astro と同じ要素を出力する */
+/** アイコン（docs/lesson-screen.md#デザイントークン）。属性は resolveIcon が組み立てる */
 function Icon({ className, ...spec }: IconSpec & { className?: string }) {
-  const { name, weight, path } = resolveIcon(spec);
+  const { path, attributes } = resolveIcon(spec);
   return (
-    <svg
-      className={`icon${className ? ` ${className}` : ''}`}
-      data-icon={name}
-      data-weight={weight}
-      viewBox={ICON_VIEW_BOX}
-      width="24"
-      height="24"
-      fill="currentColor"
-      aria-hidden="true"
-      focusable="false"
-    >
+    <svg className={['icon', className].filter(Boolean).join(' ')} {...attributes}>
       <path d={path} />
     </svg>
   );

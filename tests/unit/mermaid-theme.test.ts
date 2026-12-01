@@ -6,12 +6,12 @@ import rehypeMermaid from 'rehype-mermaid';
 import { unified } from 'unified';
 import { visit } from 'unist-util-visit';
 import { describe, expect, it } from 'vitest';
-import { mermaidConfigs } from '../../src/internal/mermaid-theme.ts';
+import { mermaidConfigs, mermaidFontFamily, mermaidTokens, mermaidVariables } from '../../src/internal/mermaid-theme.ts';
 
 const css = readFileSync(new URL('../../src/internal/styles/global.css', import.meta.url), 'utf8');
 
 /** global.css の最初の :root のブロック（ライト）と、prefers-color-scheme: dark の中の :root のブロック（ダーク）のトークン */
-function tokens(scheme: 'light' | 'dark'): Record<string, string> {
+function parseTokens(scheme: 'light' | 'dark'): Record<string, string> {
   const block =
     scheme === 'light'
       ? css.match(/^:root\s*\{([^}]*)\}/m)?.[1]
@@ -19,38 +19,7 @@ function tokens(scheme: 'light' | 'dark'): Record<string, string> {
   if (!block) throw new Error(`No ${scheme} tokens in global.css`);
   return Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name, value.trim().toLowerCase()]));
 }
-
-const fontFamily = "'Noto Sans JP', 'Noto Sans CJK JP', sans-serif";
-
-const mapping: Record<string, string[]> = {
-  '--bg': ['background', 'secondaryColor', 'tertiaryColor', 'clusterBkg', 'edgeLabelBackground'],
-  '--fg-faint': ['primaryColor', 'mainBkg', 'noteBkgColor', 'actorBkg', 'labelBoxBkgColor'],
-  '--fg-muted': [
-    'primaryBorderColor',
-    'nodeBorder',
-    'secondaryBorderColor',
-    'tertiaryBorderColor',
-    'clusterBorder',
-    'noteBorderColor',
-    'actorBorder',
-    'labelBoxBorderColor',
-    'lineColor',
-    'actorLineColor',
-    'signalColor',
-  ],
-  '--fg': [
-    'primaryTextColor',
-    'secondaryTextColor',
-    'tertiaryTextColor',
-    'textColor',
-    'titleColor',
-    'noteTextColor',
-    'actorTextColor',
-    'signalTextColor',
-    'labelTextColor',
-    'loopTextColor',
-  ],
-};
+const tokens = { light: parseTokens('light'), dark: parseTokens('dark') };
 
 describe('mermaidConfigs', () => {
   for (const scheme of ['light', 'dark'] as const) {
@@ -62,12 +31,14 @@ describe('mermaidConfigs', () => {
         expect(config.theme).toBe('base');
       });
 
-      for (const [token, names] of Object.entries(mapping)) {
-        for (const name of names) {
-          it(`${name} が global.css の ${token} と一致する`, () => {
-            expect(String(variables[name]).toLowerCase()).toBe(tokens(scheme)[token]);
-          });
-        }
+      it('トークンの値が global.css と一致する', () => {
+        for (const [token, value] of Object.entries(mermaidTokens[scheme])) expect(value, token).toBe(tokens[scheme][token]);
+      });
+
+      for (const [token, names] of Object.entries(mermaidVariables)) {
+        it(`${names.join('、')} が global.css の ${token} である`, () => {
+          for (const name of names) expect(String(variables[name]).toLowerCase(), name).toBe(tokens[scheme][token]);
+        });
       }
 
       it(`darkMode が ${scheme === 'dark'} である`, () => {
@@ -75,8 +46,8 @@ describe('mermaidConfigs', () => {
       });
 
       it('最上位と themeVariables の fontFamily が、指定したフォントの並びである', () => {
-        expect(config.fontFamily).toBe(fontFamily);
-        expect(variables.fontFamily).toBe(fontFamily);
+        expect(config.fontFamily).toBe(mermaidFontFamily);
+        expect(variables.fontFamily).toBe(mermaidFontFamily);
       });
 
       it('文字の大きさが16pxである', () => {
@@ -112,7 +83,7 @@ describe.each([
     const svgs = await render(diagram);
     for (const scheme of ['light', 'dark'] as const) {
       const svg = svgs[scheme];
-      for (const token of ['--fg-faint', '--fg-muted', '--fg']) expect(svg, `${scheme} ${token}`).toContain(tokens(scheme)[token]);
+      for (const token of ['--fg-faint', '--fg-muted', '--fg']) expect(svg, `${scheme} ${token}`).toContain(tokens[scheme][token]);
       expect(svg, scheme).toMatch(/font-family:'noto sans jp',\s*'noto sans cjk jp',\s*sans-serif/);
       expect(svg, scheme).not.toContain('arial');
     }
