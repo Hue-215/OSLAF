@@ -140,10 +140,7 @@ test('次のレッスンの行の枠線と右端がアクセントになり、�
   expect(new Set(ends.map((box) => Math.round(box.x + box.width))).size).toBe(1);
   const counts = await Promise.all(
     rows.map(async (row) => {
-      const box = (await row
-        .getByTestId('lesson-end')
-        .getByText(/\d+問/)
-        .boundingBox())!;
+      const box = (await row.getByTestId('lesson-end').getByText(/\d+問/).boundingBox())!;
       return Math.round(box.x + box.width);
     }),
   );
