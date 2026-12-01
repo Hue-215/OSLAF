@@ -24,12 +24,12 @@ test('ユニット一覧に、ユニットとレッスンが subject.yaml の列
   await expect(trig.getByRole('link')).toHaveText([/単位円と三角比/, /三角関数の周期/]);
 });
 
-test('ユニット一覧の「問題n問」が、レッスンの問題ページの数になる', async ({ page }) => {
+test('ユニット一覧の「n問」が、レッスンの問題ページの数になる', async ({ page }) => {
   await page.goto(`${server.url}/math/`);
 
-  await expect(page.getByRole('link', { name: /単位円と三角比/ })).toContainText('問題3問');
-  await expect(page.getByRole('link', { name: /三角関数の周期/ })).toContainText('問題1問');
-  await expect(page.getByRole('link', { name: /導関数/ })).toContainText('問題1問');
+  await expect(page.getByRole('link', { name: /単位円と三角比/ })).toContainText('3問');
+  await expect(page.getByRole('link', { name: /三角関数の周期/ })).toContainText('1問');
+  await expect(page.getByRole('link', { name: /導関数/ })).toContainText('1問');
 });
 
 test('レッスンで、数式がKaTeXで変換される', async ({ page }) => {

@@ -190,7 +190,7 @@ main.inner { display: grid; gap: var(--space-4); padding-block: var(--space-2) v
 .lesson-row.is-next { border: var(--border-strong) solid var(--accent); }
 .lesson-check { display: inline-grid; place-items: center; color: var(--accent); }
 .lesson-check .icon { --icon-weight: 600; font-size: 1.5rem; }
-/* 右端の「問題n問 >」。次のレッスンだけ背景をアクセントで塗る。位置が揃うよう、塗らない行も同じ余白を取る */
+/* 右端の「n問 >」。次のレッスンだけ背景をアクセントで塗る。位置が揃うよう、塗らない行も同じ余白を取る */
 .lesson-end {
   display: inline-flex; align-items: center; gap: var(--space-1);
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
@@ -229,7 +229,7 @@ main.inner { display: grid; gap: var(--space-4); padding-block: var(--space-2) v
   "prereq": "未完了の前提：{list}",
   "prereqItem": "{unit}（{subject}）",
   "listSep": "、",
-  "lessonMeta": "問題{q}問",
+  "lessonMeta": "{q}問",
   "mock": {
     "title": "モック用の操作",
     "theme": "テーマ",
