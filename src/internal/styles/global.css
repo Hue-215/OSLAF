@@ -12,6 +12,11 @@
   --gutter: 16px;
   --radius: 10px;
   --footer-height: 76px;
+  /* アニメーション（docs/lesson-screen.md#アニメーション）。JSのアニメーションもここから読む */
+  --motion-fast: 150ms;
+  --motion-base: 250ms;
+  --motion-slow: 400ms;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
   font-family: 'Noto Sans JP Variable', 'Noto Sans JP', sans-serif;
 }
 
@@ -573,6 +578,8 @@ a {
 }
 
 .order-list {
+  /* 項目の offsetParent にする（ドラッグの移動先をレイアウト上の位置で求めるため） */
+  position: relative;
   display: grid;
   gap: 8px;
   margin: 0;
@@ -845,4 +852,61 @@ a {
   border: 2px solid var(--accent);
   background: transparent;
   color: var(--accent);
+}
+
+/*
+ * アニメーション（docs/lesson-screen.md#アニメーション）。prefers-reduced-motion: reduce では付けない。
+ * 並び替えの入れ替え（A）、ドラッグの追従（B）、バッジ（D）、ページの切り替え（I）、完了画面（J）、マップ（L）はJSで付ける
+ */
+@keyframes oslaf-enter {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+
+@keyframes oslaf-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* C: ドラッグの開始・終了。判定後の正誤の枠線はトランジションしない */
+  .order-item:not(.is-correct, .is-incorrect) {
+    transition:
+      border-color var(--motion-fast) var(--ease-out),
+      box-shadow var(--motion-fast) var(--ease-out),
+      scale var(--motion-fast) var(--ease-out);
+  }
+
+  .order-item.is-dragging {
+    scale: 1.02;
+  }
+
+  /* E: フィードバック */
+  .feedback,
+  .explanation:not([hidden]) {
+    animation: oslaf-enter var(--motion-base) var(--ease-out) both;
+  }
+
+  .explanation:not([hidden]) {
+    animation-delay: 60ms;
+  }
+
+  /* G: 主ボタン */
+  .primary-button {
+    transition:
+      background-color var(--motion-fast) var(--ease-out),
+      color var(--motion-fast) var(--ease-out);
+  }
+
+  .primary-button-label {
+    animation: oslaf-fade-in var(--motion-fast) var(--ease-out);
+  }
+
+  /* H: ヘッダーの進捗バー */
+  .lesson-progress .bar-fill {
+    transition: width var(--motion-slow) var(--ease-out);
+  }
 }

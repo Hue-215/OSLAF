@@ -161,16 +161,46 @@ const sourceColumn = layout.columns.find((column) => column.subjectId === source
         for (const prereq of prereqs.get(id) ?? []) walk(prereq);
       };
       if (target) walk(target);
-      for (const node of nodes) node.toggleAttribute('data-highlight', set.has(node.dataset.unit) && node.dataset.unit !== picked);
+      const nodeChanges = [];
+      for (const node of nodes) {
+        const highlighted = set.has(node.dataset.unit) && node.dataset.unit !== picked;
+        if (highlighted !== node.hasAttribute('data-highlight')) nodeChanges.push({ element: node, highlighted, from: styleOf(node, NODE_PROPS) });
+      }
       const on = [];
       const off = [];
+      const edgeChanges = [];
       for (const edge of edges) {
         const highlighted = set.has(edge.dataset.from) && set.has(edge.dataset.to);
-        edge.toggleAttribute('data-highlight', highlighted);
+        if (highlighted !== edge.hasAttribute('data-highlight')) edgeChanges.push({ element: edge, highlighted, from: styleOf(edge, EDGE_PROPS) });
         (highlighted ? on : off).push(edge);
+      }
+      for (const { element, highlighted } of [...nodeChanges, ...edgeChanges]) {
+        for (const animation of element.getAnimations()) animation.cancel();
+        element.toggleAttribute('data-highlight', highlighted);
       }
       // 強調した矢印を前面に描く
       edgeLayer.append(...off, ...on);
+      // 強調が変わった枠の枠線の色と、矢印の線の色・太さを移行する（docs/unit-list.md#マップ）。
+      // 並べ替えた矢印ではCSSのトランジションが働かず、枠のホバーの枠線はトランジションしないため、変わったものにのみJSで付ける
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const root = getComputedStyle(document.documentElement);
+      // ビルド時のCSSの圧縮で、単位が ms から s に変わることがあるため、単位を解釈する
+      const base = root.getPropertyValue('--motion-base').trim();
+      const options = {
+        duration: (Number.parseFloat(base) || 0) * (base.endsWith('ms') ? 1 : base.endsWith('s') ? 1000 : 1),
+        easing: root.getPropertyValue('--ease-out').trim() || 'ease-out',
+      };
+      for (const { element, from } of nodeChanges) element.animate([from, styleOf(element, NODE_PROPS)], options);
+      for (const { element, from } of edgeChanges) element.animate([from, styleOf(element, EDGE_PROPS)], options);
+    }
+
+    /** アニメーションで移行するプロパティ（Web Animations API のキーフレームの名前と、CSSのプロパティ名） */
+    const NODE_PROPS = { borderColor: 'border-top-color' };
+    const EDGE_PROPS = { stroke: 'stroke', strokeWidth: 'stroke-width' };
+    /** 要素の現在の値（実行中のアニメーションを含む）を、キーフレームの形で返す */
+    function styleOf(element, props) {
+      const style = getComputedStyle(element);
+      return Object.fromEntries(Object.entries(props).map(([key, property]) => [key, style.getPropertyValue(property)]));
     }
 
     const nodeOf = (target) => (target instanceof Element ? target.closest('button[data-unit]') : null);

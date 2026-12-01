@@ -92,6 +92,9 @@ E2Eは、次の属性・ロール・文言で画面の要素を取得する。�
 | 出題画面 | 組み合わせの項目 | 表示されている`[data-match-item]`。列は`group`（「左列」「右列」）。選択中は`aria-pressed="true"`、判定後は`aria-disabled="true"` |
 | 出題画面 | 組み合わせの記号のバッジ | `[data-match-badge]`（空のバッジは`aria-hidden="true"`で文字列なし） |
 | 出題画面 | 正解の位置・相手の注記 | `[data-order-note]`、`[data-match-note]` |
+| 出題画面 | 進捗バーの塗り | 進捗バーの中の`.bar-fill`（ユニット一覧の進捗バーも同じ） |
+| 出題画面 | 並び替えのリスト | 表示されている`[data-order-list]` |
+| 出題画面 | 解説 | 表示されている`[data-explanation]` |
 | 完了画面 | 正解数 | `data-testid="score"`（`正解数 / 問題の総数`） |
 
 ビルドの失敗のテストは、行頭の相対パスと、理由のうち条件に固有の語で照合する。誤りを1つだけ含むサンプルでは、誤りの行が1行であることも確認する。
@@ -102,8 +105,8 @@ E2Eは、次の属性・ロール・文言で画面の要素を取得する。�
 
 アニメーション（[出題画面と学習フロー](lesson-screen.md#アニメーション)）のE2Eは`tests/e2e/motion.spec.ts`にまとめ、`no-preference`で実行する。
 
-- 150〜250msのアニメーションを確認の前に取り逃がさないよう、CDPの`Animation.setPlaybackRate`で再生速度を0.1倍にしてから操作する
-- アニメーションの有無は、対象の要素の`getAnimations()`で確認する。CSSのトランジション（`CSSTransition`）・アニメーション（`CSSAnimation`）と、Web Animations APIのもの（それ以外）を区別する
+- 150〜250msのアニメーションを確認の前に取り逃がさないよう、CDPの`Animation.setPlaybackRate`で再生速度を落としてから操作する（CSSのトランジション・アニメーションと、Web Animations APIのものの両方に効果がある）
+- CSSのトランジション（`CSSTransition`）・アニメーション（`CSSAnimation`）の有無は、対象の要素の`getAnimations()`の実行中のもので確認する。Web Animations APIのものは、ページの読み込みの前に`Element.prototype.animate`を包み、呼び出しの対象を記録して確認する（確認の時点によらず、付いたかどうかを判定できるため）
 - 完了画面の数え上げは`requestAnimationFrame`で進み、再生速度の影響を受けないため、`MutationObserver`で表示の変化を記録して確認する
 - `reduce`の確認は`page.emulateMedia`で切り替える
 - アニメーションがあっても操作の結果が変わらないことは、`no-preference`のままレッスンを最後まで進めて確認する
