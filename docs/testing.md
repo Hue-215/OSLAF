@@ -6,7 +6,7 @@
 
 | 種類 | ツール | 対象 | 配置 |
 | --- | --- | --- | --- |
-| 単体 | Vitest | 構成の解決と検証、問題数、SVGの加工、図の変換、完了の記録の関数、D1のバインディングの確認、回答の状態の関数（並び替え・組み合わせ）、ユニットの状態の関数、マップの配置の関数、表示状態のCookieの値の解決、教材の組み替え（remarkプラグイン）、パッケージの内容、リンターの設定、CIのジョブ | `tests/unit/` |
+| 単体 | Vitest | 構成の解決と検証、問題数、SVGの加工と検査、図の変換とその隔離、完了の記録の関数、D1のバインディングの確認、回答の状態の関数（並び替え・組み合わせ）、ユニットの状態の関数、マップの配置の関数、表示状態のCookieの値の解決、教材の組み替え（remarkプラグイン）、パッケージの内容、リンターの設定、CIのジョブ | `tests/unit/` |
 | ビルド | Vitest | 一時ディレクトリに生成したプロジェクトで`astro build`を実行し、終了コードと出力を確認する | `tests/build/` |
 | E2E | Playwright Test（Chromium） | ビルドしたプロジェクトのサーバーを起動し、ブラウザで操作する。開発サーバーでの監視のテストのみ、開発サーバーを起動する。Cloudflareの構成（`examples/cloudflare`）は、`astro preview`（ローカルのworkerdとD1）で起動する | `tests/e2e/` |
 | Docker | シェルスクリプトとPlaywright Test | [配布とリポジトリの構成](distribution.md#確認項目)の手順で`docker build`し、起動したコンテナに対してE2Eのテストの一部を実行する | `tests/docker/` |
@@ -14,6 +14,8 @@
 ## 実行環境
 
 図の変換にTeX LiveとPythonが必要なため、単体・ビルド・E2Eのテストは、`docker/dev.Dockerfile`のイメージで実行する。このイメージは、[Dockerfile](distribution.md#dockerfile)のビルド用のステージと同じパッケージを含む。
+
+図の変換の隔離（[変換の隔離](content-schema.md#変換の隔離)）には、Landlockが有効なLinux 6.2以降のカーネルが必要である。条件を満たさない環境では、単体（図の変換）・ビルド・E2Eのテストは、スキップせずに失敗する。CIで隔離のテストが実行されないまま成功しないようにするため。GitHub Actionsの`ubuntu-latest`は条件を満たす。Docker Desktop（macOS・Windows）のVMのカーネルは未確認。
 
 | コマンド | 内容 |
 | --- | --- |

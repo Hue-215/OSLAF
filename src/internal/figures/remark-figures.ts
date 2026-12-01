@@ -8,7 +8,7 @@ import { visit } from 'unist-util-visit';
 import type { VFile } from 'vfile';
 import { imageRefIssues } from '../lesson-body.ts';
 import { FigureError, figureKind, renderFigure } from './render.ts';
-import { transformSvg } from './svg.ts';
+import { checkFigureSvg, transformSvg } from './svg.ts';
 
 export interface RemarkFiguresOptions {
   cacheDir: string;
@@ -39,6 +39,9 @@ export default function remarkFigures(options: RemarkFiguresOptions) {
         const fragment = fromHtml(transformSvg(svg, prefix), { fragment: true, space: 'svg' });
         const svgElement = fragment.children.find((child): child is Element => child.type === 'element');
         if (!svgElement) throw new FigureError(`${sourcePath}: The conversion result has no SVG element`);
+        // 科目の図のスクリプトは任意のSVGを出力できるため、ページに埋め込む内容を検査する（キャッシュから読んだ場合も）
+        const svgIssues = checkFigureSvg(svgElement, prefix);
+        if (svgIssues.length > 0) throw new FigureError(svgIssues.map((issue) => `${sourcePath}: ${issue}`).join('\n'));
         svgElement.properties = { ...svgElement.properties, ariaHidden: 'true', focusable: 'false' };
         parent.children[index] = {
           type: 'oslafFigure',

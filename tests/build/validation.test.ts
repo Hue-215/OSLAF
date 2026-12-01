@@ -359,6 +359,11 @@ const failures: FailureCase[] = [
       `${explain.replace('本文です。', '<div style="x">y</div>')}\n\n${choice}`,
       /The style attribute of div is not allowed in lessons/,
     ],
+    [
+      '出題画面が検索する data-* 属性',
+      `${explain.replace('本文です。', '<div data-page>y</div>')}\n\n${choice}`,
+      /The data-page attribute of div is not allowed in lessons/,
+    ],
   ].map(([name, body, reason]) => ({
     name: `本文：${name as string}`,
     files: curriculumWith({ 'a/u1/l1.mdx': mdx(body as string) }),
@@ -600,6 +605,34 @@ describe('段階と図の変換の失敗', () => {
     expect(output).toContain('a/u1/l1.mdx');
     expect(output).toContain('a/u1/figures/broken.tex');
     expect(output).toMatch(/Undefined control sequence/);
+  });
+
+  it('図の変換結果のSVGに書けない要素・属性があると、図のソースのパスと理由を表示してビルドが失敗する。キャッシュから読んでも失敗する', async () => {
+    // 実行用スクリプトが呼ぶ plt.savefig を置き換え、任意のSVGを出力する
+    const script = [
+      'import matplotlib.pyplot as plt',
+      'def savefig(path, **kwargs):',
+      '    with open(path, "w") as f:',
+      '        f.write(\'<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(2)</script></svg>\')',
+      'plt.savefig = savefig',
+      '',
+    ].join('\n');
+    const dir = createProject(
+      'figure-unsafe-svg',
+      curriculumWith({
+        'a/u1/l1.mdx': lessonMdx('レッスン', '\n![悪意のある図](./figures/evil.py)\n'),
+        'a/u1/figures/evil.py': script,
+      }),
+    );
+
+    for (const attempt of ['1回目', '2回目（キャッシュ）']) {
+      const { code, output } = await build(dir);
+
+      expect(code, `${attempt}\n${output}`).not.toBe(0);
+      expect(output).toContain('a/u1/figures/evil.py');
+      expect(output).toContain('The onload attribute of svg is not allowed in figures');
+      expect(output).toContain('The script element is not allowed in figures');
+    }
   });
 });
 

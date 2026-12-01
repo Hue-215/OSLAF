@@ -724,6 +724,33 @@ describe('書けるHTMLの要素と属性', () => {
     expect(inExplain(body)).toEqual([`${issue} (line 2)`]);
   });
 
+  // 出題画面はページ・選択肢などを data-* 属性で検索するため、本文に書くと出題画面の動作を変えられる（Issue #29）
+  it.each([
+    ['<div data-page>x</div>', 'data-page', 'div'],
+    ['<span data-option>x</span>', 'data-option', 'span'],
+    ['<div data-explanation>x</div>', 'data-explanation', 'div'],
+    ['<div data-feedback-slot></div>', 'data-feedback-slot', 'div'],
+    ['<span data-correct>x</span>', 'data-correct', 'span'],
+    ['<div DATA-PAGE>x</div>', 'DATA-PAGE', 'div'],
+  ])('出題画面が検索する data-* 属性（%s）は、書いたとおりの名前で1件の誤りになる', (body, attribute, name) => {
+    expect(inExplain(body)).toEqual([`${attributeIssue(attribute, name)} (line 2)`]);
+  });
+
+  it('出題画面が検索しない data-* 属性（data-foo）も誤りになる', () => {
+    expect(inExplain('<span data-foo>x</span>')).toEqual([`${attributeIssue('data-foo', 'span')} (line 2)`]);
+  });
+
+  it.each([
+    [
+      '不正解の Option の中の data-correct',
+      [prompt, '  <Option correct>A</Option>', '  <Option><span data-correct>B</span></Option>', explanation],
+      'data-correct',
+    ],
+    ['Prompt の中の data-page', ['  <Prompt><span data-page>問題</span></Prompt>', ...options, explanation], 'data-page'],
+  ])('%s は1件の誤りになる', (_name, children, attribute) => {
+    expect(issuesOf(lesson(explain(), choiceOf(children)))).toEqual([expect.stringContaining(attributeIssue(attribute, 'span'))]);
+  });
+
   it('属性に誤りのある要素の中身も検証する', () => {
     expect(inExplain(`<div id="a">${video}</div>`)).toEqual([
       `${attributeIssue('id', 'div')} (line 2)`,

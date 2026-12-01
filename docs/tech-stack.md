@@ -40,9 +40,9 @@ OSLAF（Open-source learning application framework、仮称）の技術選定。
 | 教材 | MDX + Content Collections | frontmatterをzodで検証。構成と書き方は[教材の構成](content-schema.md) |
 | 数式 | KaTeX | remark-math + rehype-katexでビルド時に変換。Astro 7.4の時点で標準のMarkdownの処理系（`satteri`）はremark・rehypeのプラグインを実行しないため、integrationが`markdown.processor`に`@astrojs/markdown-remark`の`unified()`を設定する。MDXもこの設定を引き継ぐ |
 | 図 | Mermaid | rehype-mermaidでビルド時にSVGへ変換 |
-| グラフ | matplotlib | せん断力図、応力ひずみ線図、P-V線図など座標上のグラフ。ビルド時にSVGを出力。スクリプトは科目のリポジトリで管理（配置は[教材の構成](content-schema.md#図)） |
+| グラフ | matplotlib | せん断力図、応力ひずみ線図、P-V線図など座標上のグラフ。ビルド時にSVGを出力。スクリプトは科目のリポジトリで管理（配置は[教材の構成](content-schema.md#図)）。科目のスクリプトを信頼しないため、Linuxのカーネルの機能（Landlock・seccomp）で隔離して実行し、出力したSVGを検査する（[変換の隔離](content-schema.md#変換の隔離)、[図のSVGの検査](content-schema.md#図のsvgの検査)。[Issue #39](https://github.com/Hue-215/OSLAF/issues/39)で決定）。ビルドには、Landlockが有効なLinux 6.2以降が必要 |
 | インタラクティブな図 | JSXGraph | 方針の例外として、ブラウザ上で描画 |
-| 模式図 | TikZ + dvisvgm | 荷重図、断面図、工具形状など。TeX Liveでビルド時にSVGへ変換し、図のデザインを統一 |
+| 模式図 | TikZ + dvisvgm | 荷重図、断面図、工具形状など。TeX Liveでビルド時にSVGへ変換し、図のデザインを統一。`\directlua`で任意のLuaのコードを実行できるため、matplotlibと同じく隔離して実行する |
 | フレームワークの配布 | Astroのintegration | gitのタグで配布。カリキュラムのプロジェクトが、フレームワークと科目を依存として取り込む。構成は[配布とリポジトリの構成](distribution.md) |
 | 並び替えのドラッグ操作 | Pointer Events（自前の実装） | 依存を増やさず、順序の状態を出題画面のislandだけが持つため（SortableJSは自身でDOMを並べ替えるため、islandの状態とDOMの順序を二重に管理することになる。自前の実装では、状態からDOMに反映する）。マウス・タッチ・ペンを同じ処理で扱う。アニメーションと、リストの端での自動スクロールはない（1画面に収まる少数の項目を想定）。[Issue #14](https://github.com/Hue-215/OSLAF/issues/14)で決定。動作は[出題画面と学習フロー](lesson-screen.md#並び替え) |
 | テスト | Vitest + Playwright Test | [テスト](testing.md) |

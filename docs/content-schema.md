@@ -230,6 +230,7 @@ $$
 - 名前が英小文字で始まる要素をHTMLの要素とする。要素名と属性名は、ASCIIの英大文字のみを小文字にしてから表と照合する（`<bR />`、`colSpan`も書ける）。ブラウザーがHTMLの要素名と属性名のASCIIの大文字・小文字を区別しないため。ASCII以外の文字は変換しない
 - 表と完全に一致しない名前は誤りとする。例：名前空間の付いた名前（`svg:image`、`xlink:href`）、`scriptµ`（Astroは要素名として正しい先頭の部分のみを出力し、`<script>`になる）、`custom-element`
 - `id`・`class`・`style`は書けない。`id`はフレームワークや脚注のIDと衝突し、`class`・`style`はページの見た目を変えるため
+- `data-*`属性は書けない。出題画面がページ・選択肢・解説・フィードバックの位置などを`data-*`属性（`data-page`、`data-option`、`data-explanation`、`data-feedback-slot`など）で検索するため、本文に書くと出題画面の動作を変えられる（[Issue #29](https://github.com/Hue-215/OSLAF/issues/29)）。出題画面の検索方法は変更せず、本文に書けない属性とする。フレームワークの変換が生成する属性（脚注の`data-footnote-*`など）は、出題画面が検索する属性と名前が重ならない
 - 誤りのメッセージには、書いたとおりの名前を使う
 - `href`の値と、本文の中のMarkdownのリンク（`[リンク](javascript:...)`）・リンクの定義（`[f]: javascript:...`）のURLには、`javascript:`のURLを書けない。リンクのクリックでコードを実行するため。書ける属性のうちURLを受け取るのは`href`のみのため、ほかの属性の値は判定しない。画像のURLは、[図](#図)の参照の条件で誤りになる
   - ブラウザーのURLの解釈に合わせ、先頭の空白と制御文字（U+0000〜U+0020）を除き、途中のタブ・改行（U+0009、U+000A、U+000D）を除いて、大文字・小文字を区別せずに`javascript:`で始まるかで判定する。文字参照（`&#58;`など）は、MDXの解析で解決された値で判定する
@@ -266,15 +267,15 @@ remarkプラグインが`.tex`・`.py`の画像を、`<span class="oslaf-figure"
 
 | 種類 | ソースの内容 | 変換 |
 | --- | --- | --- |
-| TikZ | `tikzpicture`環境。前に`\usetikzlibrary`を置ける | フレームワークの前文（`standalone`、`luatexja`、`tikz`）で包み、`lualatex`でPDFにし、`dvisvgm --pdf --no-fonts --exact-bbox`でSVGにする |
+| TikZ | `tikzpicture`環境。前に`\usetikzlibrary`を置ける | フレームワークの前文（`standalone`、`luatexja`、`tikz`）で包み、`lualatex -no-shell-escape --nosocket`でPDFにし、`dvisvgm --pdf --no-fonts --exact-bbox`でSVGにする |
 | matplotlib | pyplotで現在の図に描くスクリプト。`savefig`は呼ばない | フレームワークの実行用スクリプトが、フォント（TeX Liveに含まれる原ノ味角ゴシック）と既定のスタイルを設定してからスクリプトを実行し、文字をパスにした透明な背景のSVGを保存する |
 | Mermaid | コードブロック | rehype-mermaid（`img-svg`。ダークテーマ版も生成し、`<picture>`で切り替える） |
 
-Pythonは、環境変数`OSLAF_PYTHON`、省略時は`PATH`の`python3`を使う。科目のスクリプトが使えるPythonのパッケージは、[配布とリポジトリの構成](distribution.md#フレームワークのリポジトリ)の`requirements.txt`のものに限る。
+Pythonは、環境変数`OSLAF_PYTHON`、省略時は`PATH`の`python3`を使う。TikZの変換でも、[隔離](#変換の隔離)の起動スクリプトにPythonを使う。科目のスクリプトが使えるPythonのパッケージは、[配布とリポジトリの構成](distribution.md#フレームワークのリポジトリ)の`requirements.txt`のものに限る。
 
 生成したSVGは、両テーマと同じページの複数の図に対応するため、次のとおり加工する。
 
-- 要素のIDと参照に、図ごとの接頭辞を付ける
+- 要素のIDと参照に、図ごとの接頭辞を付ける。`url(#…)`は、大文字・小文字を区別せずに対象とする
 - 黒（`#000`、`#000000`、`black`）を`currentColor`に置き換え、ルートの`fill`を`currentColor`にする
 - 白（`#fff`、`#ffffff`、`white`）を背景色（`var(--bg)`）に置き換える
 
@@ -283,10 +284,107 @@ Pythonは、環境変数`OSLAF_PYTHON`、省略時は`PATH`の`python3`を使う
 変換の結果は`node_modules/.cache/oslaf/figures/`に保存し、次の値のハッシュが同じなら再利用する。開発サーバーで図のソースだけを変更した場合は、MDXを保存し直すまで反映しない。
 
 - 図の種類とソースの内容
-- フレームワークの変換処理のファイル（`src/internal/figures/render.ts`と`svg.ts`）の内容
+- フレームワークの変換処理のファイル（`src/internal/figures/render.ts`、`svg.ts`、`sandbox.py`、`preparation/`の固定の図）の内容
 - ツールのバージョン（`lualatex`と`dvisvgm`、またはPythonとmatplotlib）。ビルドのプロセスごとに1回だけ取得する
+- 隔離せずに変換したか（`OSLAF_UNSAFE_FIGURES=1`）
 
-変換に失敗した場合は、MDXと図のソースのパス、ツールのエラー出力を表示してビルドを失敗させる。1つの図の変換が120秒以内に終わらない場合と、matplotlibの図で原ノ味角ゴシックが見つからない場合も、失敗とする。`lualatex`は`-no-shell-escape`で実行する。
+変換に失敗した場合は、MDXと図のソースのパス、ツールのエラー出力を表示してビルドを失敗させる。1つの図の変換が120秒以内に終わらない場合、matplotlibの図で原ノ味角ゴシックが見つからない場合、変換を[隔離](#変換の隔離)できない場合、変換結果が[図のSVGの検査](#図のsvgの検査)に反する場合も、失敗とする。
+
+### 変換の隔離
+
+科目は他のリポジトリから取り込むため（[科目の取得元](distribution.md#科目の取得元)）、図のソース（matplotlibのスクリプト、TikZの`\directlua`など）を信頼しない。図の変換のツール（matplotlibの実行用スクリプト、`lualatex`、`dvisvgm`）は、ビルドの環境の秘密情報を読めず、ネットワークに接続できず、作業ディレクトリの外に書き込めないよう、隔離して実行する（[Issue #39](https://github.com/Hue-215/OSLAF/issues/39)）。`lualatex`の`-no-shell-escape`は外部のコマンドの実行のみを禁止し、`\directlua`の`io.open`で`/proc/self/environ`や任意のファイルを読めるため、それだけでは足りない。
+
+隔離にはLinuxのカーネルの機能を使い、Python標準の`ctypes`でシステムコールを呼び出す（依存は追加しない）。必要な環境は、Landlockが有効な（LSMの一覧に`landlock`を含む）Linux 6.2以降で、アーキテクチャはx86_64・aarch64とする。Docker（標準のseccompのプロファイル）の`docker run`と`docker build`の中でも使える（Docker 29.9で確認）。ユーザー名前空間（bubblewrapなど）はDockerの中で使えず、WebAssembly（Pyodide）での実行は`import js`でNodeの機能に到達でき、TikZにも使えないため、採用しない。
+
+| 機能 | 制限 |
+| --- | --- |
+| Landlock（ABI 3以降） | ファイルの読み取り・実行を、次の表のパスに限る。書き込み（作成・削除・切り詰めを含む）は、作業ディレクトリと`/dev/null`（準備の場合はツールのキャッシュも）に限る。ABI 4以降はTCPの接続・待ち受け、ABI 6以降は抽象UNIXソケットとシグナルの範囲も制限する |
+| seccomp | `socket`・`io_uring_setup`・`add_key`・`request_key`・`keyctl`を拒否する（UDP・UNIXドメインを含む`socket`によるソケットの作成と、カーネルのキーリング。`socketpair`はプロセスの外に接続できないため許可する）。Landlockが制限しないファイルの属性の変更（`chmod`・`chown`・拡張属性・時刻の系統のシステムコール）も拒否する。ほかのアーキテクチャのシステムコールとx32 ABIは、プロセスを停止する |
+
+| 読み取りを許可するパス | 理由 |
+| --- | --- |
+| `/usr`、`/bin`、`/sbin`、`/lib`、`/lib32`、`/lib64`、`/etc/ld.so.cache`、`/etc/fonts`、`/etc/texmf`、`/dev/urandom` | システムのコマンド・ライブラリ・フォント |
+| Pythonの`sys.prefix`・`sys.base_prefix`・`sys.exec_prefix`と、`sys.path`の各ディレクトリ | matplotlibの実行 |
+| `kpsewhich -var-value`の`TEXMFDIST`・`TEXMFMAIN`・`TEXMFLOCAL`・`TEXMFSYSVAR`・`TEXMFSYSCONFIG` | TeX Live |
+| 実行するコマンドと`kpsewhich`の実体のディレクトリ | `/usr`の外に導入したTeX Live |
+| ツールのキャッシュ（読み取り専用） | 下記 |
+
+- `/proc`、`/tmp`、ホームディレクトリ、プロジェクトのディレクトリは読めない。`/proc/<親のPID>/environ`から、ビルドのプロセスの環境変数を読めないようにするため
+- ツールには、ビルドのプロセスの環境変数を引き継がず、`PATH`、`HOME`・`TMPDIR`（作業ディレクトリ）、`LANG=C.UTF-8`と、ツールのキャッシュの変数のみを渡す
+- 起動スクリプト（`src/internal/figures/sandbox.py`）が制限を適用してからツールを`exec`する。制限は子プロセスにも引き継がれる
+- 起動スクリプトは、制限の適用後、`exec`の前にfd 3へ通知（`READY`）を書いて閉じる。通知がないまま終了した場合は、終了コードによらず変換の失敗とする（`The isolation launcher exited before applying the restrictions`）。隔離していないツールの結果を受け入れないため。隔離を無効にする方法を表示するのは、通知がなく終了コードが125の場合のみとする。図のスクリプトが同じ終了コードと表示で、隔離の無効化を勧める誤りを出せないようにするため。通知の後の終了コードは、ツールのものとして扱う
+- ツールは新しいプロセスグループで起動し、終了時とタイムアウトの時に、グループ全体を停止する。図のスクリプトが起動した子プロセスを残さないため。グループを離脱したプロセスは残り得るが、隔離されたままのため許容する。そのプロセスが出力のパイプを保持していても、ツールの終了（またはタイムアウト）から1秒後にパイプを閉じ、ビルドを停止させない
+- LandlockのABIが6未満（Linux 6.12未満）では、シグナルの範囲を制限しないため、図のスクリプトが同じユーザーのプロセスにシグナルを送れる。ビルドの妨害にとどまり、秘密情報には到達できないため許容する
+- LandlockのABIが3未満の場合は、隔離できないものとする。許可していないファイルの切り詰め（`truncate`）を防げないため
+
+フォントのキャッシュ（matplotlibのフォントの一覧、luaotfloadのフォントの名前と表）は、ビルドのプロセスごとに一時ディレクトリに作り、プロセスの終了時に削除する。種類ごとに、最初の変換の前に1回だけ、フレームワークに含む固定の図を、キャッシュへの書き込みを許可して（隔離して）変換する。科目の図の変換では、キャッシュを読み取り専用とし、ほかの図に影響する改ざんを防ぐ。matplotlibは`MPLCONFIGDIR`、TikZは`TEXMFCACHE`（`<キャッシュ>:<作業ディレクトリ>/texmf-var`。luaotfloadは書き込めるパスがないと終了するため、作業ディレクトリを後ろに加える）と`TEXMFVAR`（`<作業ディレクトリ>/texmf-var`）で指定する。準備では、どちらもキャッシュのディレクトリとする。テスト用のイメージで測定した時点（2026年12月）では、キャッシュがない場合、TikZの図1つの変換に約6秒かかった（ある場合は約1.4秒）。準備に失敗した場合は、`Failed to prepare the font cache for <種類> figures`とツールの出力を表示する。
+
+隔離できない場合（Linux以外、Landlockが無効、古いカーネルなど）は、理由と次の設定を表示してビルドを失敗させる。
+
+- 環境変数`OSLAF_UNSAFE_FIGURES=1`の場合は、隔離せずにツールを実行する（環境変数の制限、キャッシュの準備、[図のSVGの検査](#図のsvgの検査)は行う）。隔離せずに変換した結果は、変換の結果のキャッシュのキーを分け、隔離するビルドで再利用しない。ビルドのプロセスごとに1回、警告を標準エラー出力に表示する。`1`以外の値は、設定していないものとして扱う
+- すべての科目を信頼できる手元の作業（macOSでのビルドなど）のための設定とし、CIや公開のビルドでは使わない
+
+### 図のSVGの検査
+
+図のスクリプトは任意のSVG（`<script>`、イベントハンドラーの属性、`<style>`、出題画面が検索する`data-*`属性など）を出力できるため、remarkプラグインが、加工してHTMLとして解析した後の構文木（ページに埋め込む内容）を検査し、誤りがあればビルドを失敗させる。変換の結果のキャッシュから読んだ場合も、毎回検査する。本文と同じく、書けるものを列挙する。
+
+検査の前に、matplotlibが常に出力する次の要素を除く。
+
+- `metadata`要素（中身ごと）
+- 子がテキストのみで、前後の空白を除いた中身が`*{stroke-linejoin: round; stroke-linecap: butt}`の`style`要素。ページ全体に適用されるため、除いてルートの`svg`に`stroke-linejoin="round"`・`stroke-linecap="butt"`を加える
+
+| 種類 | 要素 |
+| --- | --- |
+| 構造 | `svg`、`g`、`defs`、`symbol`、`use`、`title`、`desc` |
+| 図形 | `path`、`rect`、`circle`、`ellipse`、`line`、`polyline`、`polygon` |
+| 塗り・切り抜き | `clipPath`、`mask`、`pattern`、`linearGradient`、`radialGradient`、`stop` |
+| 画像 | `image`（matplotlibの`imshow`） |
+
+| 対象 | 属性 |
+| --- | --- |
+| すべての要素 | `id`、`transform`、`style`、`fill`、`fill-opacity`、`fill-rule`、`stroke`、`stroke-width`、`stroke-opacity`、`stroke-linecap`、`stroke-linejoin`、`stroke-miterlimit`、`stroke-dasharray`、`stroke-dashoffset`、`opacity`、`clip-path`、`clip-rule`、`mask`、`color`、`overflow` |
+| `svg` | `xmlns`、`xmlns:xlink`、`version`、`width`、`height`、`viewBox`、`preserveAspectRatio`、`x`、`y` |
+| `symbol` | `viewBox`、`preserveAspectRatio` |
+| `use` | `x`、`y`、`width`、`height`、`href`、`xlink:href` |
+| `path` | `d` |
+| `rect` | `x`、`y`、`width`、`height`、`rx`、`ry` |
+| `circle`・`ellipse` | `cx`、`cy`、`r`、`rx`、`ry` |
+| `line` | `x1`、`y1`、`x2`、`y2` |
+| `polyline`・`polygon` | `points` |
+| `clipPath` | `clipPathUnits` |
+| `mask` | `x`、`y`、`width`、`height`、`maskUnits`、`maskContentUnits` |
+| `pattern` | `x`、`y`、`width`、`height`、`viewBox`、`preserveAspectRatio`、`patternUnits`、`patternContentUnits`、`patternTransform` |
+| `linearGradient`・`radialGradient` | `gradientUnits`、`gradientTransform`、`spreadMethod`、`x1`、`y1`、`x2`、`y2`、`cx`、`cy`、`r`、`fx`、`fy` |
+| `stop` | `offset`、`stop-color`、`stop-opacity` |
+| `image` | `x`、`y`、`width`、`height`、`href`、`xlink:href`、`preserveAspectRatio` |
+
+| 対象 | 値の条件 |
+| --- | --- |
+| `id` | 加工で付けた図の接頭辞で始まる。引用符のない`id`など、接頭辞が付かなかったIDがページのほかの要素と衝突しないようにする |
+| `use`の`href`・`xlink:href` | `#<ID>`の形で、同じ図の中に存在するIDを指す |
+| `image`の`href`・`xlink:href` | `data:image/png;base64,`または`data:image/jpeg;base64,`で始まる。外部の読み込みと、スクリプトを含められるSVGの画像を防ぐ |
+| すべての属性 | `url(`（大文字・小文字を区別しない）を含む場合は、すべて`url(#<ID>)`の形で、同じ図の中に存在するIDを指す |
+| すべての属性 | `\`を含まない。ブラウザーは表示の属性の値もCSSとして解析し、エスケープ（`\75 rl(`など）を解決するため |
+| `style`と表示の属性（`fill`など、`style`に書けるプロパティと同じ名前の属性） | `/*`（コメント）と引用符（`"`・`'`）を含まない。関数は`url`・`var`・`rgb`・`rgba`・`hsl`・`hsla`に限る（`image-set("…")`などは`url(`を使わずに外部を読み込めるため） |
+| `style` | 宣言のプロパティ（大文字・小文字を区別しない）は、すべての要素の属性のうち`id`・`transform`・`style`以外のものと、`stop-color`・`stop-opacity`・`image-rendering`（matplotlibの`imshow`の`interpolation='none'`が出力する）に限る |
+
+- 書けないものの例：`script`、`foreignObject`、`a`、`text`（文字はパスにする）、`animate`・`set`、`filter`、`style`（上記の除去を除く）、イベントハンドラーの属性、`data-*`、`class`、`aria-hidden`・`focusable`（remarkプラグインが付ける）
+- 要素名は構文木の要素名（HTMLの解析がSVGの名前に補正した`clipPath`などを含む）、属性名は構文木のプロパティ名を`property-information`で属性名に戻した名前で照合する。加工が付ける`currentColor`と`var(--bg)`は、値の条件に反しない
+- 誤りは1件につき1行、`<図のソースのパス>: <理由>`の形で表示する。書けない要素は、その要素の1件のみとし、属性と子孫は検査しない。1つの属性の誤りは、名前、値の順に判定し、最初に反した条件の1件のみとする
+
+| 誤り | メッセージ |
+| --- | --- |
+| ルートが`svg`でない | `The conversion result is not SVG (<要素>)` |
+| 要素 | `The <要素> element is not allowed in figures` |
+| 属性 | `The <属性> attribute of <要素> is not allowed in figures` |
+| `id` | `The id attribute of <要素> must start with the figure prefix (<接頭辞>-)` |
+| `use`の参照 | `The <属性> attribute of use must refer to an element in the figure` |
+| `image`の参照 | `The <属性> attribute of image must be a PNG or JPEG data: URL` |
+| `url(` | `The <属性> attribute of <要素> must not refer to anything outside the figure` |
+| エスケープ・コメント | `The <属性> attribute of <要素> must not contain CSS escapes or comments` |
+| 引用符 | `The <属性> attribute of <要素> must not contain quotes` |
+| 関数 | `The <属性> attribute of <要素> must not use the <関数>() function` |
+| `style`のプロパティ | `The <プロパティ> property in the style attribute of <要素> is not allowed in figures` |
 
 ## 問題数
 
