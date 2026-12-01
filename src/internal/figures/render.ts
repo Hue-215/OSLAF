@@ -1,5 +1,6 @@
 // 図のソース（TikZ・matplotlib）をSVGに変換する（docs/content-schema.md#変換）。
-// 結果はキャッシュに保存し、ソース・変換処理・ツールのバージョンが同じなら再利用する
+// 結果はキャッシュに保存し、ソース・変換処理・ツールのバージョンが同じなら再利用する。
+// 科目の図のソースは信頼しないため、ツールは隔離して実行する（docs/content-schema.md#変換の隔離）
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -80,27 +81,109 @@ const TIMEOUT_MS = 120_000;
 /** 保持するツールの出力の上限（文字数）。末尾を残す */
 const MAX_OUTPUT = 200_000;
 
-function run(command: string, args: string[], cwd: string): Promise<RunResult> {
+/** 隔離用の起動スクリプト。隔離できない場合は、理由を表示してこの終了コードで終了する */
+const SANDBOX = fileURLToPath(new URL('./sandbox.py', import.meta.url));
+const SANDBOX_UNAVAILABLE = 125;
+const UNSAFE_HINT =
+  'Set OSLAF_UNSAFE_FIGURES=1 to convert figures without isolation, only when all subjects are trusted (not for CI or published builds)';
+
+/** 隔離して実行する場合の、読み取り・書き込みを許可するパス（起動スクリプトが加えるシステムのパス以外） */
+interface Isolation {
+  reads: string[];
+  writes: string[];
+}
+
+interface RunOptions {
+  cwd: string;
+  /** ツールに渡す環境変数。ビルドのプロセスの環境変数は引き継がない */
+  env: Record<string, string>;
+  /** 省略した場合は隔離しない（フレームワークの固定の引数でツールのバージョンを得る場合のみ） */
+  isolation?: Isolation;
+}
+
+const python = () => process.env.OSLAF_PYTHON || 'python3';
+const unsafe = () => process.env.OSLAF_UNSAFE_FIGURES === '1';
+
+let warnedUnsafe = false;
+function warnUnsafe() {
+  if (warnedUnsafe) return;
+  warnedUnsafe = true;
+  console.warn('[oslaf] Converting figures without isolation (OSLAF_UNSAFE_FIGURES=1). Use this only when all subjects are trusted');
+}
+
+/** ツールに渡す環境変数。秘密情報を渡さないよう、ビルドのプロセスの環境変数のうち PATH のみを引き継ぐ */
+const toolEnv = (work: string, extra: Record<string, string> = {}): Record<string, string> => ({
+  PATH: process.env.PATH ?? '/usr/bin:/bin',
+  HOME: work,
+  TMPDIR: work,
+  LANG: 'C.UTF-8',
+  ...extra,
+});
+
+/** プロセスグループ全体を停止する。図のスクリプトが起動した子プロセスを残さないため */
+function killGroup(pid: number | undefined) {
+  if (pid === undefined) return;
+  try {
+    process.kill(-pid, 'SIGKILL');
+  } catch {
+    // すでに終了している
+  }
+}
+
+function run(command: string, args: string[], options: RunOptions): Promise<RunResult> {
+  let file = command;
+  let argv = args;
+  if (options.isolation && !unsafe()) {
+    const { reads, writes } = options.isolation;
+    file = python();
+    argv = [
+      '-I',
+      SANDBOX,
+      ...reads.flatMap((path) => ['--read', path]),
+      ...writes.flatMap((path) => ['--write', path]),
+      '--',
+      command,
+      ...args,
+    ];
+  } else if (options.isolation) {
+    warnUnsafe();
+  }
   return new Promise((resolve) => {
     let output = '';
     const append = (chunk: Buffer) => {
       output = (output + chunk.toString()).slice(-MAX_OUTPUT);
     };
-    const child = spawn(command, args, { cwd, env: process.env, stdio: ['ignore', 'pipe', 'pipe'], timeout: TIMEOUT_MS });
+    // 新しいプロセスグループで起動し、終了時と時間切れの時に、グループ全体を停止する
+    const child = spawn(file, argv, { cwd: options.cwd, env: options.env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      killGroup(child.pid);
+    }, TIMEOUT_MS);
     child.stdout.on('data', append);
     child.stderr.on('data', append);
-    child.on('error', (error) => resolve({ code: null, output: `${output}${error.message}` }));
+    child.on('error', (error) => {
+      clearTimeout(timer);
+      resolve({ code: null, output: `${output}${error.message}` });
+    });
+    // 子プロセスが出力のパイプを保持していると close が発生しないため、exit の時点でグループを停止する
+    child.on('exit', () => killGroup(child.pid));
     child.on('close', (code, signal) => {
-      // spawn の timeout で停止した場合は killed が true になる。それ以外のシグナル（メモリ不足など）と区別する
+      clearTimeout(timer);
+      // 時間切れで停止した場合と、それ以外のシグナル（メモリ不足など）を区別する
       let reason = '';
-      if (child.killed) reason = `Did not finish within ${TIMEOUT_MS / 1000} seconds`;
+      if (timedOut) reason = `Did not finish within ${TIMEOUT_MS / 1000} seconds`;
       else if (signal) reason = `Terminated by signal ${signal}`;
-      resolve({ code, output: reason ? `${output}\n${reason}` : output });
+      resolve({ code: timedOut ? null : code, output: reason ? `${output}\n${reason}` : output });
     });
   });
 }
 
-const python = () => process.env.OSLAF_PYTHON || 'python3';
+/** 起動スクリプトが隔離できずに終了した場合は、隔離を無効にする方法を加えた誤りにする */
+function isolationError(prefix: string, result: RunResult): FigureError | undefined {
+  if (result.code !== SANDBOX_UNAVAILABLE || unsafe()) return undefined;
+  return new FigureError(`${prefix}\n${tail(result.output)}\n${UNSAFE_HINT}`);
+}
 
 /** ツールのバージョン。ビルドのプロセスごとに1回だけ取得する */
 const toolVersions = new Map<FigureKind, Promise<string>>();
@@ -110,14 +193,15 @@ function toolVersion(kind: FigureKind): Promise<string> {
   if (!version) {
     version = (async () => {
       const cwd = tmpdir();
+      const options = { cwd, env: toolEnv(cwd) };
       const firstLine = (result: RunResult) => (result.code === 0 ? result.output.split('\n')[0].trim() : 'unknown');
       if (kind === 'tikz') {
-        const [lualatex, dvisvgm] = await Promise.all([run('lualatex', ['--version'], cwd), run('dvisvgm', ['--version'], cwd)]);
+        const [lualatex, dvisvgm] = await Promise.all([run('lualatex', ['--version'], options), run('dvisvgm', ['--version'], options)]);
         return `${firstLine(lualatex)} / ${firstLine(dvisvgm)}`;
       }
       return firstLine(
         // 変換と同じく -I（隔離モード）で実行し、変換で使うPythonの環境のバージョンを得る
-        await run(python(), ['-I', '-c', 'import sys, matplotlib; print(sys.version.split()[0], matplotlib.__version__)'], cwd),
+        await run(python(), ['-I', '-c', 'import sys, matplotlib; print(sys.version.split()[0], matplotlib.__version__)'], options),
       );
     })();
     toolVersions.set(kind, version);
@@ -130,9 +214,40 @@ function tail(output: string, lines = 30): string {
   return output.trim().split('\n').slice(-lines).join('\n');
 }
 
-async function renderTikz(source: string, sourcePath: string, work: string): Promise<string> {
+/**
+ * ツールのキャッシュ（フォントの一覧と表）のディレクトリ。writable は、フレームワークの固定の図で準備する場合のみ true。
+ * 科目の図では読み取り専用とし、ほかの図に影響する改ざんを防ぐ
+ */
+interface ToolCache {
+  dir: string;
+  writable: boolean;
+}
+
+/** ツールの実行の設定。ツールのキャッシュの変数を環境変数に加え、キャッシュと作業ディレクトリの読み書きを許可する */
+function toolOptions(work: string, cache: ToolCache, cacheEnv: Record<string, string>): RunOptions {
+  return {
+    cwd: work,
+    env: toolEnv(work, cacheEnv),
+    isolation: cache.writable ? { reads: [], writes: [work, cache.dir] } : { reads: [cache.dir], writes: [work] },
+  };
+}
+
+async function renderTikz(source: string, sourcePath: string, work: string, cache: ToolCache): Promise<string> {
   writeFileSync(join(work, 'figure.tex'), TIKZ_PREAMBLE + source + TIKZ_END);
-  const latex = await run('lualatex', ['-no-shell-escape', '-interaction=nonstopmode', '-halt-on-error', 'figure.tex'], work);
+  // luaotfload は書き込めるキャッシュのパスがないと終了するため、読み取り専用のキャッシュの後ろに作業ディレクトリを加える
+  const own = join(work, 'texmf-var');
+  const options = toolOptions(
+    work,
+    cache,
+    cache.writable ? { TEXMFVAR: cache.dir, TEXMFCACHE: cache.dir } : { TEXMFVAR: own, TEXMFCACHE: `${cache.dir}:${own}` },
+  );
+  const latex = await run(
+    'lualatex',
+    ['-no-shell-escape', '--nosocket', '-interaction=nonstopmode', '-halt-on-error', 'figure.tex'],
+    options,
+  );
+  const latexIsolation = isolationError(`${sourcePath}: Failed to convert the TikZ figure`, latex);
+  if (latexIsolation) throw latexIsolation;
   if (latex.code !== 0) {
     const log = existsSync(join(work, 'figure.log')) ? readFileSync(join(work, 'figure.log'), 'utf8') : '';
     const errorLines = log.split('\n').filter((line, i, all) => line.startsWith('!') || all[i - 1]?.startsWith('!'));
@@ -140,17 +255,22 @@ async function renderTikz(source: string, sourcePath: string, work: string): Pro
     const detail = errorLines.length > 0 ? errorLines.join('\n') : tail(latex.code === null ? latex.output : log || latex.output);
     throw new FigureError(`${sourcePath}: Failed to convert the TikZ figure\n${detail}`);
   }
-  const svg = await run('dvisvgm', ['--pdf', '--no-fonts', '--exact-bbox', '-o', 'figure.svg', 'figure.pdf'], work);
+  const svg = await run('dvisvgm', ['--pdf', '--no-fonts', '--exact-bbox', '-o', 'figure.svg', 'figure.pdf'], options);
+  const svgIsolation = isolationError(`${sourcePath}: Failed to convert the TikZ figure to SVG`, svg);
+  if (svgIsolation) throw svgIsolation;
   if (svg.code !== 0 || !existsSync(join(work, 'figure.svg'))) {
     throw new FigureError(`${sourcePath}: Failed to convert the TikZ figure to SVG\n${tail(svg.output)}`);
   }
   return readFileSync(join(work, 'figure.svg'), 'utf8');
 }
 
-async function renderMatplotlib(source: string, sourcePath: string, work: string): Promise<string> {
+async function renderMatplotlib(source: string, sourcePath: string, work: string, cache: ToolCache): Promise<string> {
   writeFileSync(join(work, 'runner.py'), MATPLOTLIB_RUNNER);
   writeFileSync(join(work, 'figure.py'), source);
-  const result = await run(python(), ['-I', 'runner.py', 'figure.py', 'figure.svg'], work);
+  const options = toolOptions(work, cache, { MPLCONFIGDIR: cache.dir });
+  const result = await run(python(), ['-I', 'runner.py', 'figure.py', 'figure.svg'], options);
+  const isolation = isolationError(`${sourcePath}: Failed to convert the matplotlib figure`, result);
+  if (isolation) throw isolation;
   if (result.code !== 0 || !existsSync(join(work, 'figure.svg'))) {
     throw new FigureError(`${sourcePath}: Failed to convert the matplotlib figure\n${tail(result.output)}`);
   }
@@ -166,9 +286,77 @@ export interface RenderOptions {
  * 変換処理のファイル（このモジュールと、キャッシュの前に適用する svg.ts）の内容。
  * ツールの引数や前文、実行用スクリプトを変えたときにキャッシュを無効にするため、キーに含める
  */
-const CONVERTER_SOURCE = ['./render.ts', './svg.ts']
+const CONVERTER_SOURCE = ['./render.ts', './svg.ts', './sandbox.py']
   .map((path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8'))
   .join('\0');
+
+/** ツールのキャッシュを準備する固定の図。日本語と数式を含め、科目の図でよく使うフォントの表を作る */
+const PREPARATION_SOURCES: Record<FigureKind, string> = {
+  tikz: String.raw`\begin{tikzpicture}
+  \draw[->] (0,0) -- (2,0) node[right] {荷重 $F$};
+  \node[below] at (1,0) {\textbf{A} \textit{b}};
+\end{tikzpicture}
+`,
+  matplotlib: `import matplotlib.pyplot as plt
+plt.plot([0, 1], [0, 1], label="$x^2$")
+plt.xlabel("時間")
+plt.legend()
+`,
+};
+
+/** ビルドのプロセスのツールのキャッシュの親ディレクトリ。プロセスの終了時に削除する */
+let toolCacheRoot: string | undefined;
+function cacheRoot(): string {
+  if (!toolCacheRoot) {
+    const root = mkdtempSync(join(tmpdir(), 'oslaf-tool-cache-'));
+    toolCacheRoot = root;
+    process.once('exit', () => rmSync(root, { recursive: true, force: true }));
+  }
+  return toolCacheRoot;
+}
+
+const renderers = { tikz: renderTikz, matplotlib: renderMatplotlib } as const;
+
+/** 一時ディレクトリで変換し、ディレクトリを削除する */
+async function renderIn(kind: FigureKind, source: string, sourcePath: string, cache: ToolCache): Promise<string> {
+  const work = mkdtempSync(join(tmpdir(), 'oslaf-figure-'));
+  try {
+    return await renderers[kind](source, sourcePath, work, cache);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+/** 種類ごとのツールのキャッシュ。ビルドのプロセスごとに1回だけ、固定の図で準備する */
+const toolCaches = new Map<FigureKind, Promise<string>>();
+
+async function preparedCacheFor(kind: FigureKind, sourcePath: string): Promise<string> {
+  try {
+    return await preparedCache(kind);
+  } catch (error) {
+    // 準備の失敗は、変換しようとした図の失敗として、図のソースのパスを付けて表示する
+    throw new FigureError(`${sourcePath}: ${(error as Error).message}`);
+  }
+}
+
+function preparedCache(kind: FigureKind): Promise<string> {
+  let prepared = toolCaches.get(kind);
+  if (!prepared) {
+    prepared = (async () => {
+      const dir = join(cacheRoot(), kind);
+      mkdirSync(dir, { recursive: true });
+      try {
+        await renderIn(kind, PREPARATION_SOURCES[kind], `(preparation for ${kind} figures)`, { dir, writable: true });
+      } catch (error) {
+        const detail = error instanceof FigureError ? error.message : (error as Error).message;
+        throw new FigureError(`Failed to prepare the font cache for ${kind} figures\n${detail}`);
+      }
+      return dir;
+    })();
+    toolCaches.set(kind, prepared);
+  }
+  return prepared;
+}
 
 /** 同時に実行する変換の数の上限。図の多い教材で lualatex が多数同時に起動しないようにする */
 const MAX_CONCURRENT = Math.max(1, availableParallelism());
@@ -205,12 +393,8 @@ export async function renderFigure(sourcePath: string, options: RenderOptions): 
 
   // 図のソースは1ファイルで完結させるため、一時ディレクトリで変換する
   const svg = await withLimit(async () => {
-    const work = mkdtempSync(join(tmpdir(), 'oslaf-figure-'));
-    try {
-      return stripProlog(kind === 'tikz' ? await renderTikz(source, sourcePath, work) : await renderMatplotlib(source, sourcePath, work));
-    } finally {
-      rmSync(work, { recursive: true, force: true });
-    }
+    const dir = await preparedCacheFor(kind, sourcePath);
+    return stripProlog(await renderIn(kind, source, sourcePath, { dir, writable: false }));
   });
   if (!svg.startsWith('<svg')) throw new FigureError(`${sourcePath}: The conversion result is not SVG`);
   try {

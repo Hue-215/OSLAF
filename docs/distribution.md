@@ -319,11 +319,13 @@ export default defineConfig({
 - npm 11.20以降では`workerd`のインストールスクリプトが既定で実行されないが、承認（`allowScripts`）は不要。実行しなくても、ビルドと`astro preview`が動作することを`examples/cloudflare`のE2Eで確認している（`astro dev`は、`@astrojs/cloudflare` 14.4.9で手動で確認した）
 - ローカルでは、`astro dev`と`astro preview`が、`.wrangler/state`のローカルのD1を使う。`.gitignore`に`.wrangler/`を加える
 
-公開の手順は次のとおり。ビルドには図の変換のツール（TeX Live、Python、Chromium）が必要なため、Cloudflareのビルド環境（Workers Builds）ではなく、ツールを導入した環境でビルドしてから公開する。
+公開の手順は次のとおり。ビルドには図の変換のツール（TeX Live、Python、Chromium）と、図の変換の隔離（[変換の隔離](content-schema.md#変換の隔離)。Landlockが有効なLinux 6.2以降）が必要なため、Cloudflareのビルド環境（Workers Builds）ではなく、ツールを導入したLinuxのコンテナでビルドしてから公開する。コンテナには、[Dockerfile](#dockerfile)のビルド用のステージと同じパッケージのイメージ（フレームワークの`docker/dev.Dockerfile`など）を使う。
 
 1. `npx wrangler d1 create oslaf`でD1を作成し、出力のIDを`wrangler.jsonc`の`database_id`に書く
-2. `astro build`を実行する
-3. `npx wrangler deploy`を実行する
+2. コンテナの中で`astro build`を実行する。Cloudflareのトークンは、コンテナに渡さない。科目の図のスクリプトがビルドの環境で実行されるため
+3. コンテナの外で`npx wrangler deploy`を実行する
+
+macOSなどでネイティブにビルドする場合は、図の変換を隔離できないため、ビルドが失敗する。すべての科目を信頼できる場合のみ、`OSLAF_UNSAFE_FIGURES=1`で隔離せずにビルドできる（公開のビルドでは使わない）。
 
 認証を導入するまで、進捗は固定のユーザー`local`に保存する（[進捗のデータ](progress.md#進捗のデータ)）。公開したURLを共有すると、開いた全員の進捗が1つにまとまる。ユーザーごとの進捗は[Issue #38](https://github.com/Hue-215/OSLAF/issues/38)で扱う。
 

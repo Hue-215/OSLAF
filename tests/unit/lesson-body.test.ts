@@ -724,6 +724,18 @@ describe('書けるHTMLの要素と属性', () => {
     expect(inExplain(body)).toEqual([`${issue} (line 2)`]);
   });
 
+  // 出題画面はページ・選択肢などを data-* 属性で探すため、本文に書くと出題画面の動作を変えられる（Issue #29）
+  it.each([
+    ['<div data-page>x</div>', 'data-page', 'div'],
+    ['<span data-option>x</span>', 'data-option', 'span'],
+    ['<div data-explanation>x</div>', 'data-explanation', 'div'],
+    ['<div data-feedback-slot></div>', 'data-feedback-slot', 'div'],
+    ['<span data-correct>x</span>', 'data-correct', 'span'],
+    ['<div DATA-PAGE>x</div>', 'DATA-PAGE', 'div'],
+  ])('出題画面が探す data-* 属性（%s）は、書いたとおりの名前で1件の誤りになる', (body, attribute, name) => {
+    expect(inExplain(body)).toEqual([`${attributeIssue(attribute, name)} (line 2)`]);
+  });
+
   it('属性に誤りのある要素の中身も検証する', () => {
     expect(inExplain(`<div id="a">${video}</div>`)).toEqual([
       `${attributeIssue('id', 'div')} (line 2)`,

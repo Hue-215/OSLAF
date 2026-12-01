@@ -1,6 +1,8 @@
-// 生成したSVGの加工（docs/content-schema.md#変換）
+// 生成したSVGの加工と検査（docs/content-schema.md#変換、docs/content-schema.md#図のsvgの検査）
+import type { Element } from 'hast';
+import { fromHtml } from 'hast-util-from-html';
 import { describe, expect, it } from 'vitest';
-import { transformSvg } from '../../src/internal/figures/svg.ts';
+import { checkFigureSvg, transformSvg } from '../../src/internal/figures/svg.ts';
 
 const source = `<?xml version='1.0' encoding='UTF-8'?>
 <svg version='1.1' xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' width='10pt' height='10pt' viewBox='0 0 10 10'>
@@ -58,5 +60,173 @@ describe('transformSvg', () => {
     const ids = (svg: string) => [...svg.matchAll(/\sid=['"]([^'"]+)['"]/g)].map((m) => m[1]);
     const overlap = ids(result).filter((id) => ids(other).includes(id));
     expect(overlap).toEqual([]);
+  });
+});
+
+/** remark プラグインと同じく、加工してHTMLとして解析し、検査する。検査の後の svg 要素も返す */
+function check(svg: string) {
+  const fragment = fromHtml(transformSvg(svg, 'p'), { fragment: true, space: 'svg' });
+  const root = fragment.children.find((child): child is Element => child.type === 'element');
+  if (!root) throw new Error('no svg element');
+  const issues = checkFigureSvg(root, 'p');
+  return { issues, root, tree: JSON.stringify(root) };
+}
+
+const svgOpen = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" width="10pt" height="10pt" viewBox="0 0 10 10">`;
+const wrap = (body: string) => `${svgOpen}${body}</svg>`;
+const MATPLOTLIB_STYLE = '*{stroke-linejoin: round; stroke-linecap: butt}';
+const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+describe('checkFigureSvg：検査の前の除去', () => {
+  const matplotlib = wrap(
+    [
+      '<metadata><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><script>alert(1)</script></rdf:RDF></metadata>',
+      `<defs><style type="text/css">\n  ${MATPLOTLIB_STYLE}\n</style></defs>`,
+      '<path d="M0 0L1 1" style="fill:none;stroke:#1f77b4"/>',
+    ].join(''),
+  );
+
+  it('metadata 要素を中身（script を含む）ごと除く', () => {
+    const { issues, tree } = check(matplotlib);
+    expect(issues).toEqual([]);
+    expect(tree).not.toContain('metadata');
+    expect(tree).not.toContain('script');
+    expect(tree).not.toContain('rdf');
+  });
+
+  it('matplotlib の固定の style 要素（前後の空白を含む）を除き、ルートに stroke-linejoin・stroke-linecap を付ける', () => {
+    const { issues, root, tree } = check(matplotlib);
+    expect(issues).toEqual([]);
+    expect(tree).not.toContain('"tagName":"style"');
+    expect(tree).not.toContain('stroke-linejoin: round');
+    expect(root.properties).toMatchObject({ strokeLineJoin: 'round', strokeLineCap: 'butt' });
+  });
+
+  it.each([
+    ['中身の異なる style 要素', '<style>*{display:none}</style>'],
+    ['固定の中身の後に宣言を加えた style 要素', `<style>${MATPLOTLIB_STYLE} body{display:none}</style>`],
+  ])('%s は誤りになる', (_name, body) => {
+    expect(check(wrap(body)).issues).toEqual(['The style element is not allowed in figures']);
+  });
+});
+
+describe('checkFigureSvg：書ける要素と属性', () => {
+  // 表は docs/content-schema.md#図のsvgの検査 から写す（実装の定数を使わない）
+  it.each([
+    ['現状の加工のテストの例（dvisvgm・matplotlibの形）', source],
+    [
+      'matplotlib の文字（symbol・use）と切り抜き',
+      wrap(
+        '<defs><symbol id="g1" style="overflow:visible"><path d="M0 0L1 1"/></symbol><clipPath id="c1"><rect x="0" y="0" width="5" height="5"/></clipPath></defs>' +
+          '<g id="figure_1" clip-path="url(#c1)" transform="translate(1 1)"><use xlink:href="#g1" x="1" y="1" style="fill:#000;stroke-width:0.8"/><use href="#g1" x="2" y="2"/></g>',
+      ),
+    ],
+    [
+      'pattern（ハッチング）',
+      wrap(
+        '<defs><pattern id="h1" patternUnits="userSpaceOnUse" patternContentUnits="userSpaceOnUse" patternTransform="scale(2)" x="0" y="0" width="72" height="72" viewBox="0 0 72 72" preserveAspectRatio="none"><rect x="0" y="0" width="73" height="73" fill="#1f77b4"/><path d="M0 0L72 72" stroke="#000" stroke-width="1"/></pattern></defs>' +
+          '<path d="M0 0H5V5Z" fill="url(#h1)" fill-rule="evenodd" clip-rule="nonzero"/>',
+      ),
+    ],
+    [
+      'image（PNG の data: URL）',
+      wrap(`<image x="0" y="0" width="5" height="5" preserveAspectRatio="none" transform="scale(1)" xlink:href="${png}"/>`),
+    ],
+    ['image（JPEG の data: URL）', wrap('<image width="5" height="5" href="data:image/jpeg;base64,/9j/4AAQ"/>')],
+    [
+      'グラデーションとマスク',
+      wrap(
+        '<defs><linearGradient id="lg" gradientUnits="userSpaceOnUse" gradientTransform="rotate(1)" spreadMethod="pad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f00" stop-opacity="1"/><stop offset="1" style="stop-color:#00f;stop-opacity:0.5"/></linearGradient>' +
+          '<radialGradient id="rg" cx="1" cy="1" r="1" fx="1" fy="1"><stop offset="0"/></radialGradient>' +
+          '<mask id="m" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="0" y="0" width="5" height="5"><rect width="5" height="5" fill="white"/></mask></defs>' +
+          '<rect x="0" y="0" width="5" height="5" rx="1" ry="1" fill="url(#lg)" mask="url(#m)" opacity="0.5" fill-opacity="0.5"/>' +
+          '<circle cx="1" cy="1" r="1" fill="url(#rg)" stroke-opacity="0.5" stroke-miterlimit="10" stroke-dasharray="1,1" stroke-dashoffset="0" stroke-linecap="round" stroke-linejoin="round"/>',
+      ),
+    ],
+    [
+      'そのほかの図形と構造',
+      wrap(
+        '<title>図</title><desc>説明</desc><g color="#000"><ellipse cx="1" cy="1" rx="1" ry="2"/><line x1="0" y1="0" x2="1" y2="1"/><polyline points="0,0 1,1"/><polygon points="0,0 1,1 1,0"/></g>' +
+          '<defs><clipPath id="cu" clipPathUnits="userSpaceOnUse"><rect width="1" height="1"/></clipPath></defs><g clip-path="URL(#cu)"/>',
+      ),
+    ],
+    ['加工が付ける currentColor と var(--bg)', wrap('<path d="M0 0" fill="#000" stroke="white" style="fill:#ffffff;stroke:black"/>')],
+  ])('%s は誤りにならない', (_name, svg) => {
+    expect(check(svg).issues).toEqual([]);
+  });
+
+  it.each([
+    ['script', '<script>alert(1)</script>'],
+    ['foreignObject', '<foreignObject width="5" height="5"><div>x</div></foreignObject>'],
+    ['a', '<a href="#x"><path d="M0 0"/></a>'],
+    ['text', '<text x="0" y="0">x</text>'],
+    ['animate', '<animate attributeName="x" to="1"/>'],
+    ['set', '<set attributeName="x" to="1"/>'],
+    ['filter', '<filter id="f"/>'],
+  ])('書けない要素（%s）は、名前を含む1件の誤りになる', (name, body) => {
+    expect(check(wrap(body)).issues).toEqual([`The ${name} element is not allowed in figures`]);
+  });
+
+  it.each([
+    ['onload', 'svg', `<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><path d="M0 0"/></svg>`],
+    ['onclick', 'path', wrap('<path d="M0 0" onclick="alert(1)"/>')],
+    ['data-page', 'g', wrap('<g data-page=""><path d="M0 0"/></g>')],
+    ['data-option', 'path', wrap('<path d="M0 0" data-option=""/>')],
+    ['class', 'path', wrap('<path d="M0 0" class="lesson"/>')],
+    ['aria-hidden', 'svg', `<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="false"><path d="M0 0"/></svg>`],
+    ['focusable', 'svg', `<svg xmlns="http://www.w3.org/2000/svg" focusable="true"><path d="M0 0"/></svg>`],
+    ['d', 'rect', wrap('<rect d="M0 0"/>')],
+  ])('書けない属性（%s）は、名前を含む1件の誤りになる', (attribute, element, svg) => {
+    expect(check(svg).issues).toEqual([`The ${attribute} attribute of ${element} is not allowed in figures`]);
+  });
+
+  it('誤りが複数あれば、1件につき1行になる', () => {
+    const { issues } = check(wrap('<script>alert(1)</script><path d="M0 0" onclick="x" data-page=""/>'));
+    expect(issues).toHaveLength(3);
+    expect(issues.every((issue) => !issue.includes('\n'))).toBe(true);
+  });
+});
+
+describe('checkFigureSvg：値の条件', () => {
+  it.each([
+    ['引用符のない id（加工で接頭辞が付かない）', wrap('<path id=feedback d="M0 0"/>'), /\bid attribute of path\b/],
+    ['存在しないIDへの use の href', wrap('<use xlink:href="#missing"/>'), /xlink:href attribute of use/],
+    ['外部の use の href', wrap('<use href="https://example.com/a.svg#x"/>'), /href attribute of use/],
+    ['ページの要素を指す引用符のない use の href', wrap('<path id="g" d="M0 0"/><use xlink:href=#g />'), /xlink:href attribute of use/],
+    ['image の http: の URL', wrap('<image width="1" height="1" xlink:href="http://example.com/a.png"/>'), /xlink:href attribute of image/],
+    [
+      'image の SVG の data: URL',
+      wrap('<image width="1" height="1" href="data:image/svg+xml;base64,PHN2Zz4="/>'),
+      /href attribute of image/,
+    ],
+    ['大文字の URL( の外部の参照', wrap('<path d="M0 0" fill="URL(https://example.com/a)"/>'), /fill attribute of path/],
+    ['fill の外部の url()', wrap('<path d="M0 0" fill="url(https://example.com/a)"/>'), /fill attribute of path/],
+    ['存在しないIDへの url()', wrap('<path d="M0 0" clip-path="url(#missing)"/>'), /clip-path attribute of path/],
+    [
+      'url() の後に外部の url()',
+      wrap('<defs><clipPath id="c"/></defs><path d="M0 0" style="fill:url(#c) url(https://example.com/a)"/>'),
+      /style attribute of path/,
+    ],
+    ['style の表にないプロパティ（position）', wrap('<path d="M0 0" style="position:fixed"/>'), /position.*style attribute of path/],
+    [
+      'style の表にないプロパティ（background）',
+      wrap('<path d="M0 0" style="BACKGROUND:url(https://example.com/a)"/>'),
+      /style attribute of path/,
+    ],
+    // 表にあるプロパティの値の中のエスケープ（\75 は u。url( を隠せる）
+    ['style の CSS のエスケープ', wrap('<path d="M0 0" style="fill:\\75 rl(https://example.com/a)"/>'), /style attribute of path/],
+    ['style の CSS のコメント', wrap('<path d="M0 0" style="fill:red/**/"/>'), /style attribute of path/],
+  ])('%s は誤りになる', (_name, svg, issue) => {
+    const { issues } = check(svg);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatch(issue);
+  });
+
+  it('大文字の URL(#…) にも接頭辞を付け、同じ図の中の参照として扱う', () => {
+    expect(check(wrap('<defs><clipPath id="c"><rect width="1" height="1"/></clipPath></defs><g clip-path="URL(#c)"/>')).issues).toEqual([]);
+  });
+
+  it('style のプロパティは大文字・小文字を区別しない', () => {
+    expect(check(wrap('<path d="M0 0" style="FILL:#1f77b4;Stroke-Width:1"/>')).issues).toEqual([]);
   });
 });

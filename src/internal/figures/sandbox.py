@@ -1,0 +1,202 @@
+# Isolated launcher for the figure conversion tools (docs/content-schema.md, "Isolation of the conversion").
+#
+#   python -I sandbox.py [--read PATH]... [--write PATH]... -- COMMAND [ARG]...
+#
+# Restricts this process with Landlock (file system, TCP, scopes) and seccomp (sockets, io_uring, keyrings),
+# then execs COMMAND. The restrictions are inherited by COMMAND and its child processes.
+# Exits with status 125 and a reason on stderr when the process cannot be isolated.
+# Comments are in English like the other Python sources of the framework (tests/unit/messages.test.ts).
+import ctypes
+import os
+import platform
+import shutil
+import struct
+import subprocess
+import sys
+
+UNAVAILABLE = 125
+
+
+def fail(reason):
+    sys.stderr.write(f"Cannot isolate the figure conversion: {reason}\n")
+    sys.exit(UNAVAILABLE)
+
+
+if platform.system() != "Linux":
+    fail(f"Landlock is only available on Linux (this system is {platform.system()})")
+
+# (AUDIT_ARCH, socket, io_uring_setup, add_key, request_key, keyctl, has x32 ABI)
+ARCHITECTURES = {
+    "x86_64": (0xC000003E, 41, 425, 248, 249, 250, True),
+    "aarch64": (0xC00000B7, 198, 425, 217, 218, 219, False),
+}
+MACHINE = platform.machine()
+if MACHINE not in ARCHITECTURES:
+    fail(f"the architecture {MACHINE} is not supported (x86_64 and aarch64 are supported)")
+
+libc = ctypes.CDLL(None, use_errno=True)
+libc.syscall.restype = ctypes.c_long
+libc.prctl.restype = ctypes.c_int
+
+
+def errno_text():
+    return os.strerror(ctypes.get_errno())
+
+
+# Landlock (include/uapi/linux/landlock.h). The system call numbers are shared by x86_64 and aarch64
+SYS_LANDLOCK_CREATE_RULESET, SYS_LANDLOCK_ADD_RULE, SYS_LANDLOCK_RESTRICT_SELF = 444, 445, 446
+LANDLOCK_CREATE_RULESET_VERSION = 1
+LANDLOCK_RULE_PATH_BENEATH = 1
+FS_EXECUTE, FS_WRITE_FILE, FS_READ_FILE, FS_READ_DIR = 1 << 0, 1 << 1, 1 << 2, 1 << 3
+FS_REFER, FS_TRUNCATE, FS_IOCTL_DEV = 1 << 13, 1 << 14, 1 << 15
+NET_BIND_TCP, NET_CONNECT_TCP = 1 << 0, 1 << 1
+SCOPE_ABSTRACT_UNIX_SOCKET, SCOPE_SIGNAL = 1 << 0, 1 << 1
+# Rights that apply to files (not directories). A rule for a file may only contain these
+FILE_RIGHTS = FS_EXECUTE | FS_WRITE_FILE | FS_READ_FILE | FS_TRUNCATE | FS_IOCTL_DEV
+READ_RIGHTS = FS_EXECUTE | FS_READ_FILE | FS_READ_DIR
+# ABI 3 is required: before it, truncate(2) on files outside the allowed paths is not restricted
+MINIMUM_ABI = 3
+
+PR_SET_NO_NEW_PRIVS = 38
+
+
+def no_new_privs():
+    if libc.prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0:
+        fail(f"PR_SET_NO_NEW_PRIVS failed ({errno_text()})")
+
+
+def landlock(reads, writes):
+    abi = libc.syscall(SYS_LANDLOCK_CREATE_RULESET, None, ctypes.c_size_t(0), ctypes.c_uint32(LANDLOCK_CREATE_RULESET_VERSION))
+    if abi < 0:
+        fail(f"Landlock is not available ({errno_text()}). Linux 6.2 or later with Landlock enabled is required")
+    if abi < MINIMUM_ABI:
+        fail(f"Landlock ABI {abi} is too old. Linux 6.2 or later (Landlock ABI {MINIMUM_ABI}) is required")
+
+    # Handle every file system right of the ABI, so that anything not allowed below is denied
+    handled_fs = (1 << 13) - 1 | FS_REFER | FS_TRUNCATE
+    if abi >= 5:
+        handled_fs |= FS_IOCTL_DEV
+    attr = struct.pack("=Q", handled_fs)
+    if abi >= 4:
+        attr += struct.pack("=Q", NET_BIND_TCP | NET_CONNECT_TCP)
+    if abi >= 6:
+        attr += struct.pack("=Q", SCOPE_ABSTRACT_UNIX_SOCKET | SCOPE_SIGNAL)
+    attr_buffer = ctypes.create_string_buffer(attr, len(attr))
+    ruleset = libc.syscall(SYS_LANDLOCK_CREATE_RULESET, attr_buffer, ctypes.c_size_t(len(attr)), ctypes.c_uint32(0))
+    if ruleset < 0:
+        fail(f"landlock_create_ruleset failed ({errno_text()})")
+
+    def allow(path, rights):
+        try:
+            fd = os.open(path, os.O_PATH | os.O_CLOEXEC)
+        except FileNotFoundError:
+            return
+        try:
+            if not os.path.isdir(path):
+                rights &= FILE_RIGHTS
+            rule = struct.pack("=Qi", rights & handled_fs, fd)
+            rule_buffer = ctypes.create_string_buffer(rule, len(rule))
+            if libc.syscall(SYS_LANDLOCK_ADD_RULE, ruleset, ctypes.c_int(LANDLOCK_RULE_PATH_BENEATH), rule_buffer, ctypes.c_uint32(0)) < 0:
+                fail(f"landlock_add_rule failed for {path} ({errno_text()})")
+        finally:
+            os.close(fd)
+
+    for path in reads:
+        allow(path, READ_RIGHTS)
+    for path in writes:
+        allow(path, handled_fs)
+    no_new_privs()
+    if libc.syscall(SYS_LANDLOCK_RESTRICT_SELF, ruleset, ctypes.c_uint32(0)) < 0:
+        fail(f"landlock_restrict_self failed ({errno_text()})")
+    os.close(ruleset)
+
+
+# seccomp (include/uapi/linux/seccomp.h, filter.h)
+PR_SET_SECCOMP, SECCOMP_MODE_FILTER = 22, 2
+BPF_LD_W_ABS, BPF_JEQ_K, BPF_JGE_K, BPF_RET_K = 0x20, 0x15, 0x35, 0x06
+SECCOMP_RET_KILL_PROCESS, SECCOMP_RET_ALLOW, SECCOMP_RET_ERRNO = 0x80000000, 0x7FFF0000, 0x00050000
+EACCES = 13
+X32_SYSCALL_BIT = 0x40000000
+OFFSET_NR, OFFSET_ARCH = 0, 4
+
+
+class SockFprog(ctypes.Structure):
+    _fields_ = [("len", ctypes.c_ushort), ("filter", ctypes.c_void_p)]
+
+
+def seccomp():
+    arch, *denied, has_x32 = ARCHITECTURES[MACHINE]
+    program = [
+        # Kill system calls of other architectures (such as i386 on x86_64), whose numbers differ
+        (BPF_LD_W_ABS, 0, 0, OFFSET_ARCH),
+        (BPF_JEQ_K, 1, 0, arch),
+        (BPF_RET_K, 0, 0, SECCOMP_RET_KILL_PROCESS),
+        (BPF_LD_W_ABS, 0, 0, OFFSET_NR),
+    ]
+    if has_x32:
+        program += [(BPF_JGE_K, 0, 1, X32_SYSCALL_BIT), (BPF_RET_K, 0, 0, SECCOMP_RET_KILL_PROCESS)]
+    for number in denied:
+        program += [(BPF_JEQ_K, 0, 1, number), (BPF_RET_K, 0, 0, SECCOMP_RET_ERRNO | EACCES)]
+    program.append((BPF_RET_K, 0, 0, SECCOMP_RET_ALLOW))
+    raw = b"".join(struct.pack("=HBBI", *instruction) for instruction in program)
+    raw_buffer = ctypes.create_string_buffer(raw, len(raw))
+    fprog = SockFprog(len(program), ctypes.addressof(raw_buffer))
+    no_new_privs()
+    if libc.prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, ctypes.byref(fprog), 0, 0) != 0:
+        fail(f"seccomp failed ({errno_text()})")
+
+
+SYSTEM_READS = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc/ld.so.cache", "/etc/fonts", "/etc/texmf", "/dev/urandom"]
+TEX_VARIABLES = ["TEXMFDIST", "TEXMFMAIN", "TEXMFLOCAL", "TEXMFSYSVAR", "TEXMFSYSCONFIG"]
+
+
+def executable_directory(name):
+    path = shutil.which(name)
+    return [os.path.dirname(os.path.realpath(path))] if path else []
+
+
+def tex_directories():
+    kpsewhich = shutil.which("kpsewhich")
+    if not kpsewhich:
+        return []
+    paths = []
+    # kpsewhich prints only the last of several -var-value options, so query them one by one
+    for name in TEX_VARIABLES:
+        result = subprocess.run([kpsewhich, f"-var-value={name}"], capture_output=True, text=True)
+        paths += [path for path in result.stdout.strip().split(":") if path.startswith("/")]
+    return paths
+
+
+def parse(arguments):
+    if "--" not in arguments:
+        sys.exit("Usage: sandbox.py [--read PATH]... [--write PATH]... -- COMMAND [ARG]...")
+    separator = arguments.index("--")
+    options, command = arguments[:separator], arguments[separator + 1 :]
+    if not command or len(options) % 2 != 0:
+        sys.exit("Usage: sandbox.py [--read PATH]... [--write PATH]... -- COMMAND [ARG]...")
+    reads, writes = [], []
+    for option, path in zip(options[::2], options[1::2]):
+        if option == "--read":
+            reads.append(path)
+        elif option == "--write":
+            writes.append(path)
+        else:
+            sys.exit(f"Unknown option: {option}")
+    return reads, writes, command
+
+
+def main():
+    reads, writes, command = parse(sys.argv[1:])
+    reads += SYSTEM_READS
+    reads += [sys.prefix, sys.base_prefix, sys.exec_prefix, *[path for path in sys.path if path]]
+    reads += tex_directories()
+    reads += executable_directory(command[0]) + executable_directory("kpsewhich")
+    landlock(reads, [*writes, "/dev/null"])
+    seccomp()
+    try:
+        os.execvp(command[0], command)
+    except OSError as error:
+        sys.exit(f"Cannot run {command[0]}: {error}")
+
+
+main()
