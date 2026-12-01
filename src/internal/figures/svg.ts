@@ -92,7 +92,8 @@ const PRESENTATION_ATTRIBUTES = [
   'overflow',
 ];
 const GLOBAL_ATTRIBUTES = ['id', 'transform', 'style', ...PRESENTATION_ATTRIBUTES];
-const STYLE_PROPERTIES = new Set([...PRESENTATION_ATTRIBUTES, 'stop-color', 'stop-opacity']);
+/** style 属性の宣言に書けるプロパティ。image-rendering は matplotlib の imshow（interpolation='none'）が出力する */
+const STYLE_PROPERTIES = new Set([...PRESENTATION_ATTRIBUTES, 'stop-color', 'stop-opacity', 'image-rendering']);
 /** 値をCSSとして解析する属性。関数と引用符を制限する（image-set("…") などは url( を使わずに外部を読み込める） */
 const CSS_VALUED = new Set([...STYLE_PROPERTIES, 'style']);
 /** CSSとして解析する値に書ける関数。url は同じ図の中の参照に限る */

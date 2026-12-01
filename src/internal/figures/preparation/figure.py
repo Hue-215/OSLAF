@@ -1,5 +1,5 @@
 # Fixed figure that prepares the font cache for matplotlib figures (docs/content-schema.md, "Isolation of the conversion").
-# It contains Japanese text and math to build the font list that subject figures use
+# matplotlib builds the font list on import regardless of the figure; this figure checks that Japanese text and math can be drawn
 import matplotlib.pyplot as plt
 
 plt.plot([0, 1], [0, 1], label="$x^2$")

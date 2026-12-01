@@ -15,7 +15,7 @@
 
 図の変換にTeX LiveとPythonが必要なため、単体・ビルド・E2Eのテストは、`docker/dev.Dockerfile`のイメージで実行する。このイメージは、[Dockerfile](distribution.md#dockerfile)のビルド用のステージと同じパッケージを含む。
 
-図の変換の隔離（[変換の隔離](content-schema.md#変換の隔離)）には、Landlockが有効なLinux 6.2以降のカーネルが必要である。条件を満たさない環境では、図の変換のテストとビルドのテストは、スキップせずに失敗する。CIで隔離のテストが実行されないまま成功しないようにするため。GitHub Actionsの`ubuntu-latest`は条件を満たす。Docker Desktop（macOS・Windows）のVMのカーネルは未確認。
+図の変換の隔離（[変換の隔離](content-schema.md#変換の隔離)）には、Landlockが有効なLinux 6.2以降のカーネルが必要である。条件を満たさない環境では、単体（図の変換）・ビルド・E2Eのテストは、スキップせずに失敗する。CIで隔離のテストが実行されないまま成功しないようにするため。GitHub Actionsの`ubuntu-latest`は条件を満たす。Docker Desktop（macOS・Windows）のVMのカーネルは未確認。
 
 | コマンド | 内容 |
 | --- | --- |

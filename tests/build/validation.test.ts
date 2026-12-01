@@ -360,7 +360,7 @@ const failures: FailureCase[] = [
       /The style attribute of div is not allowed in lessons/,
     ],
     [
-      '出題画面が探す data-* 属性',
+      '出題画面が検索する data-* 属性',
       `${explain.replace('本文です。', '<div data-page>y</div>')}\n\n${choice}`,
       /The data-page attribute of div is not allowed in lessons/,
     ],

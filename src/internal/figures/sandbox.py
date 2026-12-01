@@ -1,17 +1,18 @@
 # Isolated launcher for the figure conversion tools (docs/content-schema.md, "Isolation of the conversion").
 #
-#   python -I sandbox.py [--read PATH]... [--write PATH]... -- COMMAND [ARG]...
+#   python -I sandbox.py [--ready-fd FD] [--read PATH]... [--write PATH]... -- COMMAND [ARG]...
 #
-# Restricts this process with Landlock (file system, TCP, scopes) and seccomp (sockets, io_uring, keyrings),
-# then execs COMMAND. The restrictions are inherited by COMMAND and its child processes.
+# Restricts this process with Landlock (file system, TCP, scopes) and seccomp (sockets, io_uring, keyrings,
+# changes of file attributes), then execs COMMAND. The restrictions are inherited by COMMAND and its child processes.
 # Exits with status 125 and a reason on stderr when the process cannot be isolated.
-# After the restrictions are applied, writes READY to file descriptor 3 (when it is open) and closes it before exec,
+# With --ready-fd, writes READY to FD and closes it after the restrictions are applied and before exec,
 # so that the caller can tell a failure of this script from the same exit status of the tool.
-# Comments are in English like the other Python sources of the framework (tests/unit/messages.test.ts).
+# Comments are in English like the matplotlib runner in render.ts, which tests/unit/messages.test.ts checks.
 import ctypes
 import os
 import platform
 import shutil
+import stat
 import struct
 import subprocess
 import sys
@@ -28,7 +29,8 @@ if platform.system() != "Linux":
     fail(f"Landlock is only available on Linux (this system is {platform.system()})")
 
 # (AUDIT_ARCH, denied system calls, has x32 ABI). Landlock does not restrict changes of file attributes
-# (mode, owner, extended attributes, times) outside the allowed paths, so they are denied here
+# (mode, owner, extended attributes, times) at all, so they are denied here (also in the work directory).
+# socketpair is allowed: it cannot reach anything outside the process tree
 ARCHITECTURES = {
     "x86_64": (
         0xC000003E,
@@ -119,14 +121,20 @@ def landlock(reads, writes):
     if ruleset < 0:
         fail(f"landlock_create_ruleset failed ({errno_text()})")
 
-    def allow(path, rights):
+    def allow(path, rights, required):
         try:
             fd = os.open(path, os.O_PATH | os.O_CLOEXEC)
-        except OSError:
-            # A path that does not exist or cannot be opened is not allowed (nothing to allow)
+        except FileNotFoundError:
+            # A system path that does not exist on this system has nothing to allow
+            if required:
+                fail(f"the path {path} given by the caller does not exist")
+            return
+        except OSError as error:
+            if required:
+                fail(f"cannot open the path {path} given by the caller ({error})")
             return
         try:
-            if not os.path.isdir(path):
+            if not stat.S_ISDIR(os.fstat(fd).st_mode):
                 rights &= FILE_RIGHTS
             rule = struct.pack("=Qi", rights & handled_fs, fd)
             rule_buffer = ctypes.create_string_buffer(rule, len(rule))
@@ -135,10 +143,10 @@ def landlock(reads, writes):
         finally:
             os.close(fd)
 
-    for path in reads:
-        allow(path, READ_RIGHTS)
+    for path, required in reads:
+        allow(path, READ_RIGHTS, required)
     for path in writes:
-        allow(path, handled_fs)
+        allow(path, handled_fs, True)
     no_new_privs()
     if libc.syscall(SYS_LANDLOCK_RESTRICT_SELF, ruleset, ctypes.c_uint32(0)) < 0:
         fail(f"landlock_restrict_self failed ({errno_text()})")
@@ -201,45 +209,56 @@ def tex_directories():
     return paths
 
 
+USAGE = "Usage: sandbox.py [--ready-fd FD] [--read PATH]... [--write PATH]... -- COMMAND [ARG]..."
+
+
 def parse(arguments):
     if "--" not in arguments:
-        sys.exit("Usage: sandbox.py [--read PATH]... [--write PATH]... -- COMMAND [ARG]...")
+        fail(USAGE)
     separator = arguments.index("--")
     options, command = arguments[:separator], arguments[separator + 1 :]
     if not command or len(options) % 2 != 0:
-        sys.exit("Usage: sandbox.py [--read PATH]... [--write PATH]... -- COMMAND [ARG]...")
-    reads, writes = [], []
-    for option, path in zip(options[::2], options[1::2]):
+        fail(USAGE)
+    reads, writes, ready_fd = [], [], None
+    for option, value in zip(options[::2], options[1::2]):
         if option == "--read":
-            reads.append(path)
+            reads.append(value)
         elif option == "--write":
-            writes.append(path)
+            writes.append(value)
+        elif option == "--ready-fd" and value.isdigit():
+            ready_fd = int(value)
         else:
-            sys.exit(f"Unknown option: {option}")
-    return reads, writes, command
+            fail(f"unknown option {option} ({USAGE})")
+    return reads, writes, ready_fd, command
 
 
-READY_FD = 3
-
-
-def signal_ready():
+def notify_ready(fd):
+    """Tells the caller that the restrictions are applied. The caller requested it, so a failure is fatal"""
+    if fd is None:
+        return
     try:
-        os.write(READY_FD, b"READY")
-        os.close(READY_FD)
-    except OSError:
-        # The caller did not pass file descriptor 3
-        pass
+        if os.write(fd, b"READY") != len(b"READY"):
+            fail(f"could not write the ready notification to fd {fd}")
+    except OSError as error:
+        fail(f"could not write the ready notification to fd {fd} ({error})")
+    finally:
+        # Do not pass the notification fd to the tool, which could otherwise forge it
+        try:
+            os.close(fd)
+        except OSError:
+            pass
 
 
 def main():
-    reads, writes, command = parse(sys.argv[1:])
-    reads += SYSTEM_READS
-    reads += [sys.prefix, sys.base_prefix, sys.exec_prefix, *[path for path in sys.path if path]]
-    reads += tex_directories()
-    reads += executable_directory(command[0]) + executable_directory("kpsewhich")
+    given_reads, writes, ready_fd, command = parse(sys.argv[1:])
+    # Paths given by the caller must exist. Other paths are allowed only when they exist on this system
+    reads = [(path, True) for path in given_reads]
+    optional = [*SYSTEM_READS, sys.prefix, sys.base_prefix, sys.exec_prefix, *[path for path in sys.path if path]]
+    optional += tex_directories() + executable_directory(command[0]) + executable_directory("kpsewhich")
+    reads += [(path, False) for path in optional]
     landlock(reads, [*writes, "/dev/null"])
     seccomp()
-    signal_ready()
+    notify_ready(ready_fd)
     try:
         os.execvp(command[0], command)
     except OSError as error:

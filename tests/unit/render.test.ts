@@ -1,6 +1,6 @@
 // 図の変換（docs/content-schema.md#変換）。TeX LiveとPython（matplotlib）が必要
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { type AddressInfo, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -279,6 +279,81 @@ raise SystemExit("child-pid:%d" % child.pid)
     await vi.waitFor(() => expect(alive()).toBe(false), { timeout: 5000, interval: 100 });
   });
 
+  it('matplotlib のスクリプトは、作業ディレクトリの外のファイルの属性（権限・所有者・時刻・拡張属性）と長さを変えられない', async () => {
+    const { cacheDir, figures, secretFile } = isolatedWorkspace();
+    const before = statSync(secretFile);
+    const script = python(`path = ${JSON.stringify(secretFile)}
+attempts = [
+    ("chmod", lambda: os.chmod(path, 0o777)),
+    ("lchmod", lambda: os.chmod(path, 0o777, follow_symlinks=False)),
+    ("chown", lambda: os.chown(path, os.getuid(), -1)),
+    ("lchown", lambda: os.lchown(path, os.getuid(), -1)),
+    ("utime", lambda: os.utime(path, (0, 0))),
+    ("setxattr", lambda: os.setxattr(path, "user.oslaf", b"1")),
+    ("truncate", lambda: os.truncate(path, 0)),
+]
+for name, attempt in attempts:
+    try:
+        attempt()
+    except (OSError, NotImplementedError):
+        continue
+    leaked(name)
+`);
+    await expect(convert(figures, cacheDir, 'attributes.py', script)).resolves.toContain('<svg');
+    const after = statSync(secretFile);
+    expect([after.mode, after.uid, after.mtimeMs, after.size]).toEqual([before.mode, before.uid, before.mtimeMs, before.size]);
+    expect(readFileSync(secretFile, 'utf8')).toBe(SECRET);
+  });
+
+  it('TikZ（\\directlua）は、作業ディレクトリの外のファイルの時刻を変えられない', async () => {
+    const { cacheDir, figures, secretFile } = isolatedWorkspace();
+    const before = statSync(secretFile).mtimeMs;
+    const source = tikzWithLua(`if lfs.touch("${secretFile}", 0, 0) then leaked("touch") end`);
+    await expect(convert(figures, cacheDir, 'touch.tex', source)).resolves.toContain('<svg');
+    expect(statSync(secretFile).mtimeMs).toBe(before);
+  });
+
+  it.each([
+    [
+      'matplotlib',
+      'forged.py',
+      python(`import sys
+sys.stderr.write("Cannot isolate the figure conversion: forged\\n")
+sys.exit(125)
+`),
+    ],
+    ['TikZ', 'forged.tex', tikzWithLua('os.exit(125)')],
+  ])('%s の図が終了コード125で終了しても、隔離の無効化を勧めない', async (_name, file, content) => {
+    const { cacheDir, figures } = isolatedWorkspace();
+    const error = await convert(figures, cacheDir, file, content).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(FigureError);
+    expect((error as Error).message).not.toContain('OSLAF_UNSAFE_FIGURES');
+    expect((error as Error).message).not.toContain('isolation launcher');
+  });
+
+  it('グループを離脱した子孫が出力のパイプを保持していても、変換は終わる', async () => {
+    const { cacheDir, figures } = isolatedWorkspace();
+    // 子孫は標準出力・標準エラー出力を引き継ぎ、新しいセッションでプロセスグループの停止から外れる
+    const script = python(`child = subprocess.Popen(["sleep", "300"], start_new_session=True)
+raise SystemExit("daemon-pid:%d" % child.pid)
+`);
+    const started = Date.now();
+    const error = await convert(figures, cacheDir, 'daemon.py', script).catch((e: unknown) => e);
+    const pid = Number((error as Error).message.match(/daemon-pid:(\d+)/)?.[1]);
+    try {
+      expect(error).toBeInstanceOf(FigureError);
+      expect(Date.now() - started).toBeLessThan(10_000);
+    } finally {
+      if (pid > 0) {
+        try {
+          process.kill(pid, 'SIGKILL');
+        } catch {
+          // すでに終了している
+        }
+      }
+    }
+  });
+
   it('matplotlib の2つ目の図は、ツールのキャッシュ（MPLCONFIGDIR）に書き込めない', async () => {
     const { cacheDir, figures } = isolatedWorkspace();
     await convert(figures, cacheDir, 'first.py', python(''));
@@ -376,6 +451,38 @@ exec ${realPython} "$@"
     expect(error).toBeInstanceOf(Error_);
     expect((error as Error).message).toContain('Landlock is not available (oslaf test)');
     expect((error as Error).message).toContain('OSLAF_UNSAFE_FIGURES');
+  });
+
+  it('起動スクリプトが通知を送らずにツールを実行して成功しても、隔離していない結果を受け入れない', async () => {
+    const { renderFigure: render, FigureError: Error_ } = await freshRender();
+    const { cacheDir, figures } = workspace();
+    const source = join(figures, 'a.py');
+    writeFileSync(source, matplotlib);
+    // 起動スクリプトの代わりに、-- の後のコマンドを隔離せずに実行する偽の Python
+    const dir = mkdtempSync(join(tmpdir(), 'oslaf-fake-python-'));
+    const path = join(dir, 'python3');
+    writeFileSync(
+      path,
+      `#!/bin/sh
+for arg in "$@"; do
+  case "$arg" in
+    *sandbox.py)
+      while [ "$1" != "--" ]; do shift; done
+      shift
+      exec "$@" ;;
+  esac
+done
+exec ${realPython} "$@"
+`,
+    );
+    chmodSync(path, 0o755);
+    process.env.OSLAF_PYTHON = path;
+
+    const error = await render(source, { cacheDir }).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(Error_);
+    expect((error as Error).message).toContain('The isolation launcher exited before applying the restrictions');
+    expect((error as Error).message).not.toContain('OSLAF_UNSAFE_FIGURES');
   });
 
   it('OSLAF_UNSAFE_FIGURES=1 では、隔離せずに変換し、警告を1回だけ表示する', async () => {

@@ -111,9 +111,9 @@ describe('checkFigureSvg：検査の前の除去', () => {
 });
 
 describe('checkFigureSvg：書ける要素と属性', () => {
-  // 表は docs/content-schema.md#図のsvgの検査 から写す（実装の定数を使わない）
+  // 表は docs/content-schema.md#図のsvgの検査 から転記する（実装の定数を使わない）
   it.each([
-    ['現状の加工のテストの例（dvisvgm・matplotlibの形）', source],
+    ['加工のテストの例（dvisvgm・matplotlibの形）', source],
     [
       'matplotlib の文字（symbol・use）と切り抜き',
       wrap(
@@ -228,5 +228,96 @@ describe('checkFigureSvg：値の条件', () => {
 
   it('style のプロパティは大文字・小文字を区別しない', () => {
     expect(check(wrap('<path d="M0 0" style="FILL:#1f77b4;Stroke-Width:1"/>')).issues).toEqual([]);
+  });
+});
+
+describe('checkFigureSvg：表示の属性の値と、判定の順序', () => {
+  // メッセージは docs/content-schema.md#図のsvgの検査 の表から転記する
+  it.each([
+    [
+      '表示の属性の CSS のエスケープ',
+      '<path d="M0 0" fill="\\75 rl(https://example.com/a)"/>',
+      'The fill attribute of path must not contain CSS escapes or comments',
+    ],
+    [
+      '表示の属性の CSS のコメント',
+      '<path d="M0 0" fill="red/**/"/>',
+      'The fill attribute of path must not contain CSS escapes or comments',
+    ],
+    ['表示の属性以外の \\', '<path d="M0 0\\"/>', 'The d attribute of path must not contain CSS escapes or comments'],
+    [
+      'style の値の中の CSS のエスケープ',
+      '<path d="M0 0" style="fill:\\75 rl(https://example.com/a)"/>',
+      'The style attribute of path must not contain CSS escapes or comments',
+    ],
+    [
+      '表示の属性の引用符',
+      `<path d="M0 0" fill='image-set("https://example.com/a.png" 1x)'/>`,
+      'The fill attribute of path must not contain quotes',
+    ],
+    [
+      'style の引用符',
+      `<path d="M0 0" style='mask:image-set("https://example.com/a.png" 1x)'/>`,
+      'The style attribute of path must not contain quotes',
+    ],
+    [
+      '表示の属性の url 以外の関数',
+      '<path d="M0 0" fill="image(https://example.com/a.png)"/>',
+      'The fill attribute of path must not use the image() function',
+    ],
+    ['大文字の関数名', '<path d="M0 0" fill="Image-Set(x 1x)"/>', 'The fill attribute of path must not use the Image-Set() function'],
+    [
+      'style の url 以外の関数',
+      '<path d="M0 0" style="fill:-webkit-image-set(x 1x)"/>',
+      'The style attribute of path must not use the -webkit-image-set() function',
+    ],
+    [
+      'stop-color の関数',
+      '<defs><linearGradient id="g"><stop offset="0" stop-color="attr(x)"/></linearGradient></defs>',
+      'The stop-color attribute of stop must not use the attr() function',
+    ],
+    [
+      'style の表にないプロパティ',
+      '<path d="M0 0" style="position:fixed"/>',
+      'The position property in the style attribute of path is not allowed in figures',
+    ],
+    ['書けない属性は値より優先する', '<path d="M0 0" onclick="\\75"/>', 'The onclick attribute of path is not allowed in figures'],
+    [
+      'エスケープはプロパティより優先する',
+      '<path d="M0 0" style="position:fixed;fill:\\75 rl(x)"/>',
+      'The style attribute of path must not contain CSS escapes or comments',
+    ],
+  ])('%s は、表のメッセージの1件の誤りになる', (_name, body, issue) => {
+    expect(check(wrap(body)).issues).toEqual([issue]);
+  });
+
+  it.each([
+    ['許可した関数の大文字（RGB）', '<path d="M0 0" fill="RGB(1,2,3)"/>'],
+    ['transform の関数', '<path d="M0 0" transform="matrix(1 0 0 1 0 0) rotate(1) translate(1 1)"/>'],
+    [
+      'matplotlib の imshow（interpolation="none"）の image-rendering',
+      `<image width="1" height="1" style="image-rendering:crisp-edges;image-rendering:pixelated" xlink:href="${png}"/>`,
+    ],
+  ])('%s は誤りにならない', (_name, body) => {
+    expect(check(wrap(body)).issues).toEqual([]);
+  });
+
+  it('1つの要素の誤った属性は、属性ごとに1件になる', () => {
+    expect(check(wrap(`<path d="M0 0" fill="url(https://example.com/a)" style='fill:"x"'/>`)).issues).toEqual([
+      'The fill attribute of path must not refer to anything outside the figure',
+      'The style attribute of path must not contain quotes',
+    ]);
+  });
+});
+
+describe('checkFigureSvg：除去の範囲', () => {
+  it('子に要素を含む style 要素は除かず、誤りになる', () => {
+    expect(check(wrap(`<style>${MATPLOTLIB_STYLE}<g/></style>`)).issues).toEqual(['The style element is not allowed in figures']);
+  });
+
+  it('g の中の metadata 要素も除く', () => {
+    const { issues, tree } = check(wrap('<g><metadata><script>alert(1)</script></metadata><path d="M0 0"/></g>'));
+    expect(issues).toEqual([]);
+    expect(tree).not.toContain('metadata');
   });
 });
