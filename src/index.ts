@@ -119,6 +119,8 @@ export default function oslaf(options: OslafOptions = {}): AstroIntegration {
         });
 
         injectRoute({ pattern: '/', entrypoint: 'oslaf/internal/pages/index.astro' });
+        // 科目IDに map は使えないため（docs/distribution.md#予約名）、ユニット一覧のURLと重ならない
+        injectRoute({ pattern: '/map', entrypoint: 'oslaf/internal/pages/map.astro' });
         injectRoute({ pattern: '/[subject]', entrypoint: 'oslaf/internal/pages/unit-list.astro' });
         injectRoute({ pattern: '/[subject]/[unit]/[lesson]', entrypoint: 'oslaf/internal/pages/lesson.astro' });
       },

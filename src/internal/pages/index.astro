@@ -1,9 +1,10 @@
 ---
-// 起動時は先頭の科目のユニット一覧を表示する（前回の科目は #16）
+// 起動時は、前回の科目のユニット一覧を表示する（docs/progress.md#表示状態の保存）
 import curriculum from 'virtual:oslaf/curriculum';
+import { LAST_SUBJECT_COOKIE, resolveLastSubject } from '../view-state.ts';
 
 export const prerender = false;
 
-const first = curriculum.subjects[0];
-return Astro.redirect(`/${first.id}/`);
+const subject = resolveLastSubject(curriculum, Astro.cookies.get(LAST_SUBJECT_COOKIE)?.value);
+return Astro.redirect(`/${subject.id}/`);
 ---

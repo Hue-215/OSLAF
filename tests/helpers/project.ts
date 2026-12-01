@@ -31,13 +31,15 @@ export interface ProjectOptions {
   astroConfig?: Record<string, unknown>;
   /** package.json の dependencies */
   dependencies?: Record<string, string>;
+  /** 作成するディレクトリ。省略時は projectsRoot に `<name>-<乱数>` で作る */
+  dir?: string;
 }
 
 /** 既定のファイル（astro.config.mjs、再エクスポート、package.json）に files を重ねたプロジェクトを作る */
 export function createProject(name: string, files: Files, options: ProjectOptions = {}): string {
   ensureFrameworkLink();
   mkdirSync(projectsRoot, { recursive: true });
-  const dir = mkdtempSync(join(projectsRoot, `${name}-`));
+  const dir = options.dir ?? mkdtempSync(join(projectsRoot, `${name}-`));
   const defaults: Files = {
     'package.json': JSON.stringify(
       { name: `fixture-${name}`, private: true, type: 'module', dependencies: options.dependencies ?? {} },

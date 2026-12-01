@@ -1,8 +1,15 @@
 // テスト用の教材のファイルを組み立てる。
 import type { Files } from './project.ts';
 
-/** 説明ページと単一選択の問題からなる、正しいレッスンのMDX */
-export function lessonMdx(title = 'レッスン', extra = ''): string {
+/** 説明ページと、questions 個の単一選択の問題からなる、正しいレッスンのMDX */
+export function lessonMdx(title = 'レッスン', extra = '', questions = 1): string {
+  const choice = `<Choice>
+  <Prompt>正しいものはどれですか。</Prompt>
+  <Option correct>A</Option>
+  <Option>B</Option>
+  <Explanation>Aが正しいです。</Explanation>
+</Choice>
+`;
   return `---
 title: ${title}
 ---
@@ -12,13 +19,7 @@ title: ${title}
 ${extra}
 </Explain>
 
-<Choice>
-  <Prompt>正しいものはどれですか。</Prompt>
-  <Option correct>A</Option>
-  <Option>B</Option>
-  <Explanation>Aが正しいです。</Explanation>
-</Choice>
-`;
+${Array.from({ length: questions }, () => choice).join('\n')}`;
 }
 
 export interface UnitSpec {
