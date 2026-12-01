@@ -2,8 +2,8 @@
 // Actions の定義。カリキュラムのプロジェクトの src/actions/index.ts が再エクスポートする
 import { ActionError, defineAction } from 'astro:actions';
 import curriculum from 'virtual:oslaf/curriculum';
+import { getDatabase } from 'virtual:oslaf/db';
 import { z } from 'astro/zod';
-import { getDatabase } from './internal/db.ts';
 import { LessonNotFoundError, LOCAL_USER_ID, recordCompletion } from './internal/progress.ts';
 
 const lessonIds = new Set<string>(
@@ -16,7 +16,7 @@ export const server = {
     input: z.object({ lessonId: z.string() }),
     handler: async ({ lessonId }) => {
       try {
-        await recordCompletion(getDatabase(), { userId: LOCAL_USER_ID, lessonId, lessonIds });
+        await recordCompletion(await getDatabase(), { userId: LOCAL_USER_ID, lessonId, lessonIds });
       } catch (error) {
         if (error instanceof LessonNotFoundError) throw new ActionError({ code: 'NOT_FOUND', message: error.message });
         // Astro は ActionError 以外の例外を記録せずに INTERNAL_SERVER_ERROR にするため、原因をサーバーのログに残す

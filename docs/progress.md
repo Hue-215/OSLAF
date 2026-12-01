@@ -27,10 +27,28 @@ DBに、完了したレッスンごとに1行を記録する。
 
 ### DBの実装
 
-- ドライバーはNode.js組み込みの`node:sqlite`、ORMはDrizzle（`sqlite-proxy`経由）とする。ネイティブのビルドを要するドライバー（better-sqlite3など）は、npm 11.20以降で依存のインストールスクリプトが既定で実行されず、利用者のプロジェクトごとに承認（`allowScripts`）が必要になるため使わない。Node.js 22（`engines`の下限の系列）では、起動時に`node:sqlite`の実験的な機能の警告が出る
+DBは、アダプター（[配布とリポジトリの構成](distribution.md#アダプター)）で切り替える。integrationが、仮想モジュール`virtual:oslaf/db`をアダプターに応じた実装に解決し、ページとActionは、その`getDatabase()`（非同期）でDBを取得する。選ばれなかった実装はバンドルに含まれない。ORMはどちらもDrizzleとし、テーブルの定義と、記録・読み出しの関数を共有する。
+
+| アダプター | DB | ドライバー |
+| --- | --- | --- |
+| `@astrojs/node` | SQLite | `node:sqlite`（Drizzleの`sqlite-proxy`経由） |
+| `@astrojs/cloudflare` | D1 | Drizzleの`drizzle-orm/d1` |
+
+SQLite
+
+- ネイティブのビルドを要するドライバー（better-sqlite3など）は、npm 11.20以降で依存のインストールスクリプトが既定で実行されず、利用者のプロジェクトごとに承認（`allowScripts`）が必要になるため使わない。Node.js 22（`engines`の下限の系列）では、起動時に`node:sqlite`の実験的な機能の警告が出る
 - DBのファイルのパスは、環境変数`OSLAF_DB_PATH`、省略時は`data/oslaf.db`とする。相対パスは、サーバーのプロセスの作業ディレクトリを基準とする。ディレクトリがなければ作成する
 - Dockerでは`/app/data`をボリュームとする（[Dockerfile](distribution.md#dockerfile)）
-- テーブルは、最初の接続で`CREATE TABLE IF NOT EXISTS`により作成する。スキーマを変更するIssueで、マイグレーションの方法を決定する
+
+D1（[Issue #36](https://github.com/Hue-215/OSLAF/issues/36)）
+
+- バインディングの名前は`OSLAF_DB`に固定する（`OSLAF_DB_PATH`と揃える）。バインディングは`cloudflare:workers`の`env`から取得する
+- バインディングがないか、D1でない（`vars`の同名の値など）場合は、`getDatabase()`が`D1 binding "OSLAF_DB" is not set. Add it to d1_databases in the wrangler configuration`のエラーを投げる。Actionではサーバーのログに残り、ユニット一覧は500となる（SQLiteでDBを開けない場合と同じ扱い）
+
+テーブルの作成
+
+- テーブルは、`CREATE TABLE IF NOT EXISTS`により作成する。SQLiteは最初の接続で実行する。D1は、Workersのisolateごとに、作成に成功するまで`getDatabase()`のたびに実行する。作成中の処理はリクエストをまたいで共有しない（Workersでは、別のリクエストのI/Oを待つと失敗するため）。並行して作成しても、`CREATE TABLE IF NOT EXISTS`のため結果は同じになる。作成に失敗した場合は`Cannot create the tables in D1 binding "OSLAF_DB" (<原因>)`のエラーとする
+- D1でもマイグレーション（`wrangler d1 migrations apply`）は使わない。利用者の手順にマイグレーションの適用を加えずに済み、SQLiteと同じ方法で揃えられるためである。スキーマを変更するIssueで、マイグレーションの方法を決定する
 
 ## 画面の描画とサーバーとの通信
 

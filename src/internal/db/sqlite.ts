@@ -1,32 +1,9 @@
-// DB（docs/progress.md#dbの実装）。node:sqlite を Drizzle の sqlite-proxy で使う
+// SQLiteのDB（docs/progress.md#dbの実装）。アダプターが @astrojs/node のときに使う。node:sqlite を Drizzle の sqlite-proxy で使う
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
-import { drizzle, type SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
-
-// テーブルの定義は、Drizzle の定義（lessonCompletions）と CREATE_TABLES の2か所にある。変更するときは両方を同時に変更する
-export const lessonCompletions = sqliteTable(
-  'lesson_completions',
-  {
-    userId: text('user_id').notNull(),
-    lessonId: text('lesson_id').notNull(),
-    completedAt: integer('completed_at').notNull(),
-  },
-  (table) => [primaryKey({ columns: [table.userId, table.lessonId] })],
-);
-
-const CREATE_TABLES = `CREATE TABLE IF NOT EXISTS lesson_completions (
-  user_id TEXT NOT NULL,
-  lesson_id TEXT NOT NULL,
-  completed_at INTEGER NOT NULL,
-  PRIMARY KEY (user_id, lesson_id)
-)`;
-
-export interface Database {
-  orm: SqliteRemoteDatabase;
-  close(): void;
-}
+import { drizzle } from 'drizzle-orm/sqlite-proxy';
+import { CREATE_TABLES, causeMessage, type Database, type GetDatabase } from './schema.ts';
 
 /** DBのファイルのパス。OSLAF_DB_PATH、省略時は data/oslaf.db。相対パスは作業ディレクトリを基準とする */
 export function resolveDbPath(env: Record<string, string | undefined> = process.env, cwd = process.cwd()): string {
@@ -43,7 +20,7 @@ export function openDatabase(path: string): Database {
     sqlite.exec(CREATE_TABLES);
   } catch (error) {
     sqlite?.close();
-    throw new Error(`Cannot open the database (${path}) (${(error as Error).message})`, { cause: error });
+    throw new Error(`Cannot open the database (${path}) (${causeMessage(error)})`, { cause: error });
   }
   const db = sqlite;
   const orm = drizzle(async (sql, params, method) => {
@@ -63,8 +40,8 @@ export function openDatabase(path: string): Database {
 
 let shared: Database | undefined;
 
-/** サーバーで共有するDB。最初の呼び出しで開く */
-export function getDatabase(): Database {
+/** サーバーで共有するDB。最初の呼び出しで開く。D1の実装と揃えるため非同期とする */
+export const getDatabase: GetDatabase = async () => {
   shared ??= openDatabase(resolveDbPath());
   return shared;
-}
+};

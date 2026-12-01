@@ -1,8 +1,8 @@
 ---
 // マップ（docs/unit-list.md#マップ）。配置は map-layout.ts、強調の初期描画はサーバー側で行う
 import curriculum from 'virtual:oslaf/curriculum';
+import { getDatabase } from 'virtual:oslaf/db';
 import Layout from '../components/Layout.astro';
-import { getDatabase } from '../db.ts';
 import { HEAD_HEIGHT, layoutMap, NODE_HEIGHT, NODE_WIDTH } from '../map-layout.ts';
 import { getCompletedLessonIds, LOCAL_USER_ID } from '../progress.ts';
 import { computeUnitProgress } from '../unit-status.ts';
@@ -17,7 +17,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 const source = resolveLastSubject(curriculum, Astro.cookies.get(LAST_SUBJECT_COOKIE)?.value);
 const mapUnit = resolveMapUnit(curriculum, Astro.cookies.get(MAP_UNIT_COOKIE)?.value);
 
-const completed = await getCompletedLessonIds(getDatabase(), LOCAL_USER_ID);
+const completed = await getCompletedLessonIds(await getDatabase(), LOCAL_USER_ID);
 const progress = computeUnitProgress(curriculum.subjects, completed);
 const layout = layoutMap(curriculum.subjects);
 const units = new Map(curriculum.subjects.flatMap((subject) => subject.units.map((unit) => [unit.fullId, { unit, subject }] as const)));

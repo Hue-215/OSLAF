@@ -6,9 +6,9 @@
 
 | 種類 | ツール | 対象 | 配置 |
 | --- | --- | --- | --- |
-| 単体 | Vitest | 構成の解決と検証、問題数、SVGの加工、図の変換、完了の記録の関数、回答の状態の関数（並び替え・組み合わせ）、ユニットの状態の関数、マップの配置の関数、表示状態のCookieの値の解決、教材の組み替え（remarkプラグイン）、パッケージの内容、リンターの設定、CIのジョブ | `tests/unit/` |
+| 単体 | Vitest | 構成の解決と検証、問題数、SVGの加工、図の変換、完了の記録の関数、D1のバインディングの確認、回答の状態の関数（並び替え・組み合わせ）、ユニットの状態の関数、マップの配置の関数、表示状態のCookieの値の解決、教材の組み替え（remarkプラグイン）、パッケージの内容、リンターの設定、CIのジョブ | `tests/unit/` |
 | ビルド | Vitest | 一時ディレクトリに生成したプロジェクトで`astro build`を実行し、終了コードと出力を確認する | `tests/build/` |
-| E2E | Playwright Test（Chromium） | ビルドしたプロジェクトのサーバーを起動し、ブラウザで操作する。開発サーバーでの監視のテストのみ、開発サーバーを起動する | `tests/e2e/` |
+| E2E | Playwright Test（Chromium） | ビルドしたプロジェクトのサーバーを起動し、ブラウザで操作する。開発サーバーでの監視のテストのみ、開発サーバーを起動する。Cloudflareの構成（`examples/cloudflare`）は、`astro preview`（ローカルのworkerdとD1）で起動する | `tests/e2e/` |
 | Docker | シェルスクリプトとPlaywright Test | [配布とリポジトリの構成](distribution.md#確認項目)の手順で`docker build`し、起動したコンテナに対してE2Eのテストの一部を実行する | `tests/docker/` |
 
 ## 実行環境
@@ -54,6 +54,7 @@
 
 - DBへの記録は、単体テストでは、一時ディレクトリのDBに対して記録の関数を呼んで確認する
 - E2Eでは、テストのファイルごとに一時ディレクトリの`OSLAF_DB_PATH`でサーバーを起動する。テストの前にDBの行を削除し、DBのファイルを直接読んで確認する
+- CloudflareのE2Eでは、テストのファイルの`beforeAll`で`examples/cloudflare/.wrangler/state`（ローカルのD1の状態）を削除してから、`astro preview`を起動する。D1の行は`wrangler d1 execute OSLAF_DB --local --json`で読む（ローカルのD1のファイルの配置はwranglerの内部の仕様のため、直接読まない）
 - `completeLesson`の応答の遅延と失敗は、Playwrightで通信を置換して再現する
 - ブラウザから`/_actions/`を直接呼ぶテストは書かない（Astroの内部の通信で、公開APIでないため）。Actionの入力の扱いは、記録の関数の単体テストで確認する
 
@@ -94,7 +95,7 @@ E2Eは、次の属性・ロール・文言で画面の要素を取得する。�
 
 ## 外部への通信
 
-E2Eは、外部への通信を遮断して実行する（開発サーバーでの監視のテストを含む）。フォントとKaTeXは自己ホストのため、遮断しても表示は変わらない。
+E2Eは、外部への通信を遮断して実行する（開発サーバーでの監視のテストを含む）。`examples/cloudflare`のビルド、`astro preview`、`wrangler`は、`WRANGLER_SEND_METRICS=false`で実行し、wranglerのテレメトリを送らない。フォントとKaTeXは自己ホストのため、遮断しても表示は変わらない。
 
 ## CI
 

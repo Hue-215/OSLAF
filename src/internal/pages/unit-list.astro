@@ -2,8 +2,8 @@
 // ユニット一覧（docs/unit-list.md#ユニット一覧）。表示状態の保存は docs/progress.md#表示状態の保存
 import { getCollection } from 'astro:content';
 import curriculum from 'virtual:oslaf/curriculum';
+import { getDatabase } from 'virtual:oslaf/db';
 import Layout from '../components/Layout.astro';
-import { getDatabase } from '../db.ts';
 import { getCompletedLessonIds, LOCAL_USER_ID } from '../progress.ts';
 import { computeUnitProgress } from '../unit-status.ts';
 import { COOKIE_MAX_AGE, LAST_SUBJECT_COOKIE, MAP_UNIT_COOKIE, resolveMapUnit, SCROLL_KEY } from '../view-state.ts';
@@ -23,7 +23,7 @@ Astro.cookies.set(LAST_SUBJECT_COOKIE, subject.id, { path: '/', maxAge: COOKIE_M
 const mapUnit = resolveMapUnit(curriculum, Astro.cookies.get(MAP_UNIT_COOKIE)?.value);
 
 const entries = new Map((await getCollection('lessons')).map((entry) => [entry.id, entry.data]));
-const completed = await getCompletedLessonIds(getDatabase(), LOCAL_USER_ID);
+const completed = await getCompletedLessonIds(await getDatabase(), LOCAL_USER_ID);
 const progress = computeUnitProgress(curriculum.subjects, completed);
 const unitLabels = new Map(
   curriculum.subjects.flatMap((other) => other.units.map((unit) => [unit.fullId, `${unit.name}（${other.name}）`] as const)),

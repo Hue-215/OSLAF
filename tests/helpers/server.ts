@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { Page } from '@playwright/test';
 
-async function freePort(): Promise<number> {
+export async function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const server = createServer();
     server.once('error', reject);
@@ -48,36 +48,66 @@ function withDb<T>(path: string, fn: (db: DatabaseSync) => T): T {
   }
 }
 
-/** projectDir の dist/server/entry.mjs を、一時ディレクトリのDBで起動する */
-export async function startServer(projectDir: string): Promise<TestServer> {
-  const port = await freePort();
-  const dbPath = join(mkdtempSync(join(tmpdir(), 'oslaf-e2e-')), 'oslaf.db');
-  const child: ChildProcess = spawn(process.execPath, ['dist/server/entry.mjs'], {
-    cwd: projectDir,
-    env: { ...process.env, HOST: '127.0.0.1', PORT: String(port), OSLAF_DB_PATH: dbPath },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+export interface SpawnedServer {
+  url: string;
+  stop(): Promise<void>;
+  /** サーバーの標準出力と標準エラー出力。テストの失敗時の調査に使う */
+  log(): string;
+}
+
+/** Node.jsで args を実行してサーバーを起動し、127.0.0.1:port に接続できるまで待つ。timeoutMs を過ぎるとログを含めて失敗する */
+export async function spawnServer(
+  args: string[],
+  options: { cwd: string; env: NodeJS.ProcessEnv; port: number; timeoutMs: number },
+): Promise<SpawnedServer> {
+  const child: ChildProcess = spawn(process.execPath, args, { cwd: options.cwd, env: options.env, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';
   let spawnError: Error | undefined;
   child.stdout?.on('data', (chunk) => (log += chunk));
   child.stderr?.on('data', (chunk) => (log += chunk));
   child.on('error', (error) => (spawnError = error));
-  const url = `http://127.0.0.1:${port}`;
+  const url = `http://127.0.0.1:${options.port}`;
 
-  const deadline = Date.now() + 30_000;
-  for (;;) {
-    if (spawnError) throw new Error(`サーバーを起動できません（${spawnError.message}）`);
-    if (child.exitCode !== null || child.signalCode !== null) {
-      throw new Error(`サーバーが終了しました（${child.exitCode ?? child.signalCode}）\n${log}`);
+  const exited = () => child.exitCode !== null || child.signalCode !== null;
+  const stop = () =>
+    new Promise<void>((resolve) => {
+      if (exited()) return resolve();
+      child.once('exit', () => resolve());
+      child.kill();
+    });
+
+  const deadline = Date.now() + options.timeoutMs;
+  try {
+    for (;;) {
+      if (spawnError) throw new Error(`サーバーを起動できません（${spawnError.message}）`);
+      if (exited()) throw new Error(`サーバーが終了しました（${child.exitCode ?? child.signalCode}）\n${log}`);
+      try {
+        await fetch(url, { redirect: 'manual' });
+        break;
+      } catch {
+        if (Date.now() > deadline) throw new Error(`サーバーが起動しません\n${log}`);
+        await new Promise((r) => setTimeout(r, 200));
+      }
     }
-    try {
-      await fetch(url, { redirect: 'manual' });
-      break;
-    } catch {
-      if (Date.now() > deadline) throw new Error(`サーバーが起動しません\n${log}`);
-      await new Promise((r) => setTimeout(r, 200));
-    }
+  } catch (error) {
+    // 起動しかけたプロセスが残り、ポートを占有しないようにする
+    await stop();
+    throw error;
   }
+
+  return { url, stop, log: () => log };
+}
+
+/** projectDir の dist/server/entry.mjs を、一時ディレクトリのDBで起動する */
+export async function startServer(projectDir: string): Promise<TestServer> {
+  const port = await freePort();
+  const dbPath = join(mkdtempSync(join(tmpdir(), 'oslaf-e2e-')), 'oslaf.db');
+  const { url, stop } = await spawnServer(['dist/server/entry.mjs'], {
+    cwd: projectDir,
+    env: { ...process.env, HOST: '127.0.0.1', PORT: String(port), OSLAF_DB_PATH: dbPath },
+    port,
+    timeoutMs: 30_000,
+  });
 
   // テーブルの作成は実装に任せる（テスト側で作ると、実装のテーブルの作成を通らなくなるため）
   const hasTable = (db: DatabaseSync) =>
@@ -86,12 +116,7 @@ export async function startServer(projectDir: string): Promise<TestServer> {
   return {
     url,
     dbPath,
-    stop: () =>
-      new Promise((resolve) => {
-        if (child.exitCode !== null) return resolve();
-        child.once('exit', () => resolve());
-        child.kill();
-      }),
+    stop,
     rows: () =>
       withDb(dbPath, (db) => {
         if (!hasTable(db)) return [];

@@ -21,12 +21,30 @@ export interface OslafOptions {
 
 const VIRTUAL_ID = 'virtual:oslaf/curriculum';
 const RESOLVED_VIRTUAL_ID = `\0${VIRTUAL_ID}`;
+const DB_VIRTUAL_ID = 'virtual:oslaf/db';
+
+/** アダプターごとのDBの実装（docs/progress.md#dbの実装）。選ばれなかった実装はバンドルに含まれない */
+const DB_MODULES = new Map([
+  ['@astrojs/node', './internal/db/sqlite.ts'],
+  ['@astrojs/cloudflare', './internal/db/d1-workers.ts'],
+]);
+
+/** アダプターの名前から、DBの実装のファイルのパスを返す。対応しないアダプターと未指定は誤りとする */
+function dbModuleFor(adapterName: string | undefined): string {
+  const supported = 'Use @astrojs/node or @astrojs/cloudflare';
+  if (adapterName === undefined) throw new Error(`No adapter is set. ${supported}`);
+  const module = DB_MODULES.get(adapterName);
+  if (!module) throw new Error(`Unsupported adapter "${adapterName}". ${supported}`);
+  return fileURLToPath(new URL(module, import.meta.url));
+}
 
 export default function oslaf(options: OslafOptions = {}): AstroIntegration {
   return {
     name: 'oslaf',
     hooks: {
       'astro:config:setup': ({ config, updateConfig, injectRoute, addWatchFile }) => {
+        // 設定の誤りのため、教材の検証より前に判定する
+        const dbModule = dbModuleFor(config.adapter?.name);
         const root = fileURLToPath(config.root);
         // 誤りがあれば OslafValidationError（見出しと、1件につき1行の「相対パス: 理由」）でビルドを失敗させる
         const curriculum = resolveCurriculum({ root, subject: options.subject, config });
@@ -66,6 +84,10 @@ export default function oslaf(options: OslafOptions = {}): AstroIntegration {
                 name: 'oslaf:curriculum',
                 resolveId: (id: string) => (id === VIRTUAL_ID ? RESOLVED_VIRTUAL_ID : undefined),
                 load: (id: string) => (id === RESOLVED_VIRTUAL_ID ? `export default ${JSON.stringify(curriculum)};` : undefined),
+              },
+              {
+                name: 'oslaf:db',
+                resolveId: (id: string) => (id === DB_VIRTUAL_ID ? dbModule : undefined),
               },
               {
                 // 開発サーバーで、検証の誤りのあるレッスンを評価せず、ストアにある直前の正しい本文を描画する。

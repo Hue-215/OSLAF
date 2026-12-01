@@ -1,0 +1,3 @@
+subjects: [math]
+sources:
+  math: '@oslaf-examples/math'

@@ -1,5 +1,5 @@
 // 本番用の依存（推移的な依存を含む）のライセンスを確認する（docs/tech-stack.md#決定）。
-// peerDependencies（Astro、@astrojs/node）と、その依存は利用者が導入するため対象外とする
+// peerDependencies（Astro、@astrojs/node、@astrojs/cloudflare）と、その依存は利用者が導入するため対象外とする
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
