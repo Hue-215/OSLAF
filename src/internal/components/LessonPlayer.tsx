@@ -114,7 +114,19 @@ const motionToken = (name: string) => getComputedStyle(document.documentElement)
 function motionDuration(name: '--motion-fast' | '--motion-base' | '--motion-slow'): number {
   const value = motionToken(name);
   const number = Number.parseFloat(value) || 0;
-  return value.endsWith('ms') ? number : value.endsWith('s') ? number * 1000 : number;
+  return value.endsWith('s') && !value.endsWith('ms') ? number * 1000 : number;
+}
+
+/** 標準の時間（--motion-base）と基本の加減速のアニメーションのオプション */
+const baseMotion = (extra?: KeyframeAnimationOptions): KeyframeAnimationOptions => ({
+  duration: motionDuration('--motion-base'),
+  easing: easeOut(),
+  ...extra,
+});
+
+/** 並び替えの項目の transform のアニメーション（FLIP_ID）を取り消す */
+function cancelFlip(element: HTMLElement) {
+  for (const animation of element.getAnimations()) if (animation.id === FLIP_ID) animation.cancel();
 }
 const easeOut = () => motionToken('--ease-out') || 'ease-out';
 
@@ -380,11 +392,11 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
           const dragged = dragRef.current?.item;
           // A: 並べ替えの前の表示位置（実行中のアニメーションを含む）から、並べ替えの後の位置へ移動する（FLIP）
           const before = new Map(elements.map((element) => [element, element.getBoundingClientRect().top]));
-          for (const element of elements) for (const animation of element.getAnimations()) if (animation.id === FLIP_ID) animation.cancel();
+          elements.forEach(cancelFlip);
           p.orderList.append(...elements);
           if (dragRef.current?.list === p.orderList) placeDragged(dragRef.current);
           if (!reducedMotion()) {
-            const options: KeyframeAnimationOptions = { id: FLIP_ID, duration: motionDuration('--motion-base'), easing: easeOut() };
+            const options: KeyframeAnimationOptions = baseMotion({ id: FLIP_ID });
             for (const element of elements) {
               if (element === dragged) continue;
               const dy = before.get(element)! - element.getBoundingClientRect().top;
@@ -433,7 +445,7 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
                 { scale: 0.4, opacity: 0 },
                 { scale: 1, opacity: 1 },
               ],
-              { duration: motionDuration('--motion-base'), easing: easeOut() },
+              baseMotion(),
             );
           }
           item.badge.textContent = letter;
@@ -467,7 +479,7 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
       setShownScore(null);
       return;
     }
-    title?.animate(ENTER_KEYFRAMES, { duration: motionDuration('--motion-base'), easing: easeOut() });
+    title?.animate(ENTER_KEYFRAMES, baseMotion());
     if (!countUpRef.current) return;
     countUpRef.current = false;
     const start = performance.now();
@@ -597,7 +609,7 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
     item.classList.add('is-dragging');
     // B: 掴んだ項目をポインターに追従させる。入れ替えのアニメーションの途中なら、表示中の位置で止める
     const rect = item.getBoundingClientRect();
-    for (const animation of item.getAnimations()) if (animation.id === FLIP_ID) animation.cancel();
+    cancelFlip(item);
     const drag: DragState = { item, list, grab: event.clientY - rect.top, clientY: event.clientY, end: () => cleanup() };
     dragRef.current = drag;
     placeDragged(drag);
@@ -634,11 +646,7 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
       const from = item.style.transform;
       item.style.transform = '';
       if (from && !reducedMotion()) {
-        item.animate([{ transform: from }, { transform: 'translateY(0)' }], {
-          id: FLIP_ID,
-          duration: motionDuration('--motion-base'),
-          easing: easeOut(),
-        });
+        item.animate([{ transform: from }, { transform: 'translateY(0)' }], baseMotion({ id: FLIP_ID }));
       }
     };
     window.addEventListener('pointermove', onMove);

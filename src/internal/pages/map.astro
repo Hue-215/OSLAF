@@ -161,20 +161,20 @@ const sourceColumn = layout.columns.find((column) => column.subjectId === source
         for (const prereq of prereqs.get(id) ?? []) walk(prereq);
       };
       if (target) walk(target);
-      const nodeChanges = [];
+      /** 強調が変わる枠と矢印（変更前の値と、移行するプロパティ） */
+      const changes = [];
       for (const node of nodes) {
         const highlighted = set.has(node.dataset.unit) && node.dataset.unit !== picked;
-        if (highlighted !== node.hasAttribute('data-highlight')) nodeChanges.push({ element: node, highlighted, from: styleOf(node, NODE_PROPS) });
+        if (highlighted !== node.hasAttribute('data-highlight')) changes.push({ element: node, highlighted, props: NODE_PROPS, from: styleOf(node, NODE_PROPS) });
       }
       const on = [];
       const off = [];
-      const edgeChanges = [];
       for (const edge of edges) {
         const highlighted = set.has(edge.dataset.from) && set.has(edge.dataset.to);
-        if (highlighted !== edge.hasAttribute('data-highlight')) edgeChanges.push({ element: edge, highlighted, from: styleOf(edge, EDGE_PROPS) });
+        if (highlighted !== edge.hasAttribute('data-highlight')) changes.push({ element: edge, highlighted, props: EDGE_PROPS, from: styleOf(edge, EDGE_PROPS) });
         (highlighted ? on : off).push(edge);
       }
-      for (const { element, highlighted } of [...nodeChanges, ...edgeChanges]) {
+      for (const { element, highlighted } of changes) {
         for (const animation of element.getAnimations()) if (animation.id === HIGHLIGHT_ID) animation.cancel();
         element.toggleAttribute('data-highlight', highlighted);
       }
@@ -188,11 +188,10 @@ const sourceColumn = layout.columns.find((column) => column.subjectId === source
       const base = root.getPropertyValue('--motion-base').trim();
       const options = {
         id: HIGHLIGHT_ID,
-        duration: (Number.parseFloat(base) || 0) * (base.endsWith('ms') ? 1 : base.endsWith('s') ? 1000 : 1),
+        duration: (Number.parseFloat(base) || 0) * (base.endsWith('s') && !base.endsWith('ms') ? 1000 : 1),
         easing: root.getPropertyValue('--ease-out').trim() || 'ease-out',
       };
-      for (const { element, from } of nodeChanges) element.animate([from, styleOf(element, NODE_PROPS)], options);
-      for (const { element, from } of edgeChanges) element.animate([from, styleOf(element, EDGE_PROPS)], options);
+      for (const { element, props, from } of changes) element.animate([from, styleOf(element, props)], options);
     }
 
     /** 強調の移行のアニメーションの id。CSSのトランジションと区別して取り消すため */
