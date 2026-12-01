@@ -2,8 +2,8 @@
 // ユニット一覧（最小限）。docs/unit-list.md#ユニット一覧 のうち、ユニットの状態・未完了の前提・次のレッスン・マップは #16
 import { getCollection } from 'astro:content';
 import curriculum from 'virtual:oslaf/curriculum';
+import { getDatabase } from 'virtual:oslaf/db';
 import Layout from '../components/Layout.astro';
-import { getDatabase } from '../db.ts';
 import { getCompletedLessonIds, LOCAL_USER_ID } from '../progress.ts';
 
 export const prerender = false;
@@ -18,7 +18,7 @@ if (!subject) {
 
 const entries = new Map((await getCollection('lessons')).map((entry) => [entry.id, entry.data]));
 // 教材にないレッスンの行は、完了数に含めない（教材のレッスンとの積集合で判定する）
-const completed = await getCompletedLessonIds(getDatabase(), LOCAL_USER_ID);
+const completed = await getCompletedLessonIds(await getDatabase(), LOCAL_USER_ID);
 
 const units = subject.units.map((unit) => {
   const lessons = unit.lessons.map((lesson) => {

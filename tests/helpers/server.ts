@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { Page } from '@playwright/test';
 
-async function freePort(): Promise<number> {
+export async function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const server = createServer();
     server.once('error', reject);
@@ -48,23 +48,25 @@ function withDb<T>(path: string, fn: (db: DatabaseSync) => T): T {
   }
 }
 
-/** projectDir の dist/server/entry.mjs を、一時ディレクトリのDBで起動する */
-export async function startServer(projectDir: string): Promise<TestServer> {
-  const port = await freePort();
-  const dbPath = join(mkdtempSync(join(tmpdir(), 'oslaf-e2e-')), 'oslaf.db');
-  const child: ChildProcess = spawn(process.execPath, ['dist/server/entry.mjs'], {
-    cwd: projectDir,
-    env: { ...process.env, HOST: '127.0.0.1', PORT: String(port), OSLAF_DB_PATH: dbPath },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+export interface SpawnedServer {
+  url: string;
+  stop(): Promise<void>;
+}
+
+/** Node.jsで args を実行してサーバーを起動し、127.0.0.1:port に接続できるまで待つ。timeoutMs を過ぎるとログを含めて失敗する */
+export async function spawnServer(
+  args: string[],
+  options: { cwd: string; env: NodeJS.ProcessEnv; port: number; timeoutMs: number },
+): Promise<SpawnedServer> {
+  const child: ChildProcess = spawn(process.execPath, args, { cwd: options.cwd, env: options.env, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';
   let spawnError: Error | undefined;
   child.stdout?.on('data', (chunk) => (log += chunk));
   child.stderr?.on('data', (chunk) => (log += chunk));
   child.on('error', (error) => (spawnError = error));
-  const url = `http://127.0.0.1:${port}`;
+  const url = `http://127.0.0.1:${options.port}`;
 
-  const deadline = Date.now() + 30_000;
+  const deadline = Date.now() + options.timeoutMs;
   for (;;) {
     if (spawnError) throw new Error(`サーバーを起動できません（${spawnError.message}）`);
     if (child.exitCode !== null || child.signalCode !== null) {
@@ -79,6 +81,28 @@ export async function startServer(projectDir: string): Promise<TestServer> {
     }
   }
 
+  return {
+    url,
+    stop: () =>
+      new Promise((resolve) => {
+        if (child.exitCode !== null) return resolve();
+        child.once('exit', () => resolve());
+        child.kill();
+      }),
+  };
+}
+
+/** projectDir の dist/server/entry.mjs を、一時ディレクトリのDBで起動する */
+export async function startServer(projectDir: string): Promise<TestServer> {
+  const port = await freePort();
+  const dbPath = join(mkdtempSync(join(tmpdir(), 'oslaf-e2e-')), 'oslaf.db');
+  const { url, stop } = await spawnServer(['dist/server/entry.mjs'], {
+    cwd: projectDir,
+    env: { ...process.env, HOST: '127.0.0.1', PORT: String(port), OSLAF_DB_PATH: dbPath },
+    port,
+    timeoutMs: 30_000,
+  });
+
   // テーブルの作成は実装に任せる（テスト側で作ると、実装のテーブルの作成を通らなくなるため）
   const hasTable = (db: DatabaseSync) =>
     db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'lesson_completions'").get() !== undefined;
@@ -86,12 +110,7 @@ export async function startServer(projectDir: string): Promise<TestServer> {
   return {
     url,
     dbPath,
-    stop: () =>
-      new Promise((resolve) => {
-        if (child.exitCode !== null) return resolve();
-        child.once('exit', () => resolve());
-        child.kill();
-      }),
+    stop,
     rows: () =>
       withDb(dbPath, (db) => {
         if (!hasTable(db)) return [];

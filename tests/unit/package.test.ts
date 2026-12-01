@@ -20,6 +20,14 @@ describe('フレームワークのパッケージ', () => {
     expect(Object.keys(pkg.exports).sort()).toEqual(['.', './actions', './content', './internal/*']);
   });
 
+  it('peerDependencies に @astrojs/node と @astrojs/cloudflare があり、どちらも省略可能である', () => {
+    const pkg = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8'));
+
+    expect(Object.keys(pkg.peerDependencies)).toEqual(expect.arrayContaining(['@astrojs/node', '@astrojs/cloudflare']));
+    expect(pkg.peerDependenciesMeta?.['@astrojs/node']).toEqual({ optional: true });
+    expect(pkg.peerDependenciesMeta?.['@astrojs/cloudflare']).toEqual({ optional: true });
+  });
+
   it('npm pack の結果に src・requirements.txt・tex-packages.txt があり、examples・docs・tests・docker がない', () => {
     const files = packedFiles(repoRoot);
 

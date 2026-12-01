@@ -30,13 +30,13 @@ OSLAF（Open-source learning application framework、仮称）の技術選定。
 
 | 項目 | 選定 | 備考 |
 | --- | --- | --- |
-| ライセンス | MIT | 配布物に含まれるnpm依存（フレームワークの`dependencies`と、その推移的な依存）はMIT・BSD・Apache-2.0・ISC・0BSD・パブリックドメイン（Unlicense、CC0-1.0）に限定し、license-checkerで確認（JSXGraphはMITを選択）。利用者が導入するAstroと`@astrojs/node`、その依存は対象外とする。`OR`の式は、いずれかが許可されていれば可とする。フォント・アイコンのパッケージは例外とし、`@fontsource-variable/noto-sans-jp`（SIL OFL 1.1）と、rehype-mermaidの依存の`@fortawesome/fontawesome-free`（CC-BY-4.0、SIL OFL 1.1、MIT）を許可する。Font Awesomeのアイコンは表示義務があるため、教材のMermaidの図では使わない。ビルド専用ツール（TeX Live、mupdf-toolsなど）は対象外。図に埋め込む原ノ味角ゴシックはSIL OFL 1.1 |
-| フレームワーク | Astro + @astrojs/node（standalone） | 教材ページは静的生成。ユーザーの状態を扱うページのみ`prerender = false` |
+| ライセンス | MIT | 配布物に含まれるnpm依存（フレームワークの`dependencies`と、その推移的な依存）はMIT・BSD・Apache-2.0・ISC・0BSD・パブリックドメイン（Unlicense、CC0-1.0）に限定し、license-checkerで確認（JSXGraphはMITを選択）。利用者が導入するAstroとアダプター（`@astrojs/node`、`@astrojs/cloudflare`）、`wrangler`、その依存は対象外とする。`OR`の式は、いずれかが許可されていれば可とする。フォント・アイコンのパッケージは例外とし、`@fontsource-variable/noto-sans-jp`（SIL OFL 1.1）と、rehype-mermaidの依存の`@fortawesome/fontawesome-free`（CC-BY-4.0、SIL OFL 1.1、MIT）を許可する。Font Awesomeのアイコンは表示義務があるため、教材のMermaidの図では使わない。ビルド専用ツール（TeX Live、mupdf-toolsなど）は対象外。図に埋め込む原ノ味角ゴシックはSIL OFL 1.1 |
+| フレームワーク | Astro + @astrojs/node（standalone）または@astrojs/cloudflare | 教材ページは静的生成。ユーザーの状態を扱うページのみ`prerender = false`。アダプターは利用者が選ぶ（[配布とリポジトリの構成](distribution.md#アダプター)） |
 | UI | React | 出題画面などをislandとして配置 |
 | アイコン | Material Symbols（Outlined） | Apache-2.0。可変ウェイトのため、本文のフォント（Noto Sans JP）に線の太さを合わせられる。使い方は[出題画面と学習フロー](lesson-screen.md) |
 | サーバーとの通信 | Astro Actions | |
 | ORM | Drizzle | SQLite・PostgreSQL・D1に対応 |
-| DB | SQLite（`node:sqlite`） | ローカルで使用。公開時に再選定。認証の導入前から進捗をユーザーIDに紐付けて保存。データモデルは[進捗と表示状態の保存](progress.md#進捗のデータ) |
+| DB | SQLite（`node:sqlite`）、D1 | アダプターで切り替える（`@astrojs/node`はSQLite、`@astrojs/cloudflare`はD1）。D1は、Cloudflare Workersでの試運転のため[Issue #36](https://github.com/Hue-215/OSLAF/issues/36)で追加した。本番の公開に向けて再選定する。認証の導入前から進捗をユーザーIDに紐付けて保存。データモデルと実装は[進捗と表示状態の保存](progress.md#進捗のデータ) |
 | 教材 | MDX + Content Collections | frontmatterをzodで検証。構成と書き方は[教材の構成](content-schema.md) |
 | 数式 | KaTeX | remark-math + rehype-katexでビルド時に変換。Astro 7.4の時点で標準のMarkdownの処理系（`satteri`）はremark・rehypeのプラグインを実行しないため、integrationが`markdown.processor`に`@astrojs/markdown-remark`の`unified()`を設定する。MDXもこの設定を引き継ぐ |
 | 図 | Mermaid | rehype-mermaidでビルド時にSVGへ変換 |
@@ -48,7 +48,7 @@ OSLAF（Open-source learning application framework、仮称）の技術選定。
 | テスト | Vitest + Playwright Test | [テスト](testing.md) |
 | リンター・フォーマッター | Biome | ESLint + Prettierより依存が少なく（プラグインなしで`.astro`・`.tsx`を扱える）、設定が単純なため。型情報を使う規則はないが、型の検査は`tsc --noEmit`（strict）が担う。版ごとに規則・整形の結果が変わるため、版を固定する。`.astro`はテンプレートを含めて扱う（experimentalの機能）。対象と使い方は[テスト](testing.md#静的な検査) |
 | メッセージの言語 | 英語 | フレームワークが出力するメッセージ（ビルド時の検証の誤り、図の変換の失敗、例外、サーバーのログ）。日本語のフォントやロケールのない端末・CIのログでも読めるようにするため。科目名・パス・ツールのエラー出力など、教材やツールに由来する値はそのまま埋め込む。検証の誤りの見出しは`Content validation failed`。学習者が見る画面の文言は日本語 |
-| デプロイ | Docker | マルチステージビルド。Python・TeX Live・Chromiumはビルド用ステージのみに導入。Dockerfileはカリキュラムのプロジェクトに置く（[Dockerfile](distribution.md#dockerfile)） |
+| デプロイ | Docker、Cloudflare Workers（wrangler） | Dockerはマルチステージビルド。Python・TeX Live・Chromiumはビルド用ステージのみに導入。Dockerfileはカリキュラムのプロジェクトに置く（[Dockerfile](distribution.md#dockerfile)）。Cloudflare Workersは、ツールを導入した環境でビルドし、`wrangler deploy`で公開する（[Cloudflare](distribution.md#cloudflare)） |
 
 ## 保留
 

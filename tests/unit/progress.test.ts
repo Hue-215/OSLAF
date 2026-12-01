@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
-import { openDatabase, resolveDbPath } from '../../src/internal/db.ts';
+import { openDatabase, resolveDbPath } from '../../src/internal/db/sqlite.ts';
 import { getCompletedLessonIds, LessonNotFoundError, recordCompletion } from '../../src/internal/progress.ts';
 
 const tempDir = () => mkdtempSync(join(tmpdir(), 'oslaf-db-'));

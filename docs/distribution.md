@@ -9,7 +9,7 @@
 | リポジトリ | 内容 | 依存 |
 | --- | --- | --- |
 | フレームワーク | integration、ページ、出題画面、DB、Actions | Astro（peerDependencies） |
-| カリキュラムのプロジェクト | `curriculum.yaml`、自作の科目、Astroの設定、Dockerfile | フレームワーク、Astro、`@astrojs/node`、他のリポジトリの科目 |
+| カリキュラムのプロジェクト | `curriculum.yaml`、自作の科目、Astroの設定、Dockerfile（`@astrojs/node`の場合） | フレームワーク、Astro、アダプター（`@astrojs/node`か`@astrojs/cloudflare`）、他のリポジトリの科目 |
 | 科目 | `subject.yaml`とレッスンのMDX、図のソース | フレームワーク（peerDependencies） |
 
 フレームワークと科目は、カリキュラムのプロジェクトの`npm install`で`node_modules`に取得し、`package-lock.json`でバージョンを固定する。
@@ -56,7 +56,7 @@ Dockerfile
 }
 ```
 
-利用者が依存に追加するのは、フレームワーク、科目、Astro、`@astrojs/node`とする。MDX、React、`@astrojs/markdown-remark`とremark・rehypeのプラグイン、Playwright（rehype-mermaidが使用）は、フレームワークの`dependencies`に含める。
+利用者が依存に追加するのは、フレームワーク、科目、Astro、[アダプター](#アダプター)とする。MDX、React、`@astrojs/markdown-remark`とremark・rehypeのプラグイン、Playwright（rehype-mermaidが使用）は、フレームワークの`dependencies`に含める。
 
 ### astro.config.mjs
 
@@ -71,7 +71,7 @@ export default defineConfig({
 });
 ```
 
-アダプターは`@astrojs/node`（standalone）を利用者が指定する。MDX、React、Markdownの処理系は、integrationが追加・設定する。`srcDir`、`publicDir`、`outDir`は既定値とする。
+アダプターは利用者が指定する（[アダプター](#アダプター)）。MDX、React、Markdownの処理系は、integrationが追加・設定する。`srcDir`、`publicDir`、`outDir`は既定値とする。
 
 | 設定 | 型 | 内容 |
 | --- | --- | --- |
@@ -83,6 +83,22 @@ export default defineConfig({
 | 省略 | なし | ビルドを失敗させる |
 | 指定 | なし | 科目単体のプロジェクトとして読む |
 | 指定 | あり | ビルドを失敗させる |
+
+### アダプター
+
+アダプターは、`@astrojs/node`（standalone）か`@astrojs/cloudflare`とする。integrationが`config.adapter`の名前を見て、進捗のDBを切り替える（[DBの実装](progress.md#dbの実装)）。
+
+| アダプター | 実行環境 | DB |
+| --- | --- | --- |
+| `@astrojs/node`（standalone） | Node.js（[Dockerfile](#dockerfile)） | SQLite |
+| `@astrojs/cloudflare` | Cloudflare Workers（[Cloudflare](#cloudflare)） | D1 |
+
+上記以外のアダプターを指定した場合と、アダプターを指定しない場合は、`astro build`、`astro dev`などのコマンドを失敗させる。設定の誤りのため、[ビルド時の検証](#ビルド時の検証)の誤りとは別に、教材の検証より前に表示する。
+
+| 条件 | エラー |
+| --- | --- |
+| 対応しないアダプター | `Unsupported adapter "<名前>". Use @astrojs/node or @astrojs/cloudflare` |
+| アダプターの未指定 | `No adapter is set. Use @astrojs/node or @astrojs/cloudflare` |
 
 ### 再エクスポート
 
@@ -132,8 +148,11 @@ prereqs:
 | 対象 | 範囲 | 指定する場所 |
 | --- | --- | --- |
 | Astro | 7.4.13以上、8未満（試作で動作を確認したバージョンを下限とする） | フレームワークの`peerDependencies` |
-| `@astrojs/node` | 11.1.14以上、12未満（同上） | フレームワークの`peerDependencies` |
+| `@astrojs/node` | 11.1.14以上、12未満（同上） | フレームワークの`peerDependencies`（省略可能） |
+| `@astrojs/cloudflare` | 14.4.9以上、15未満（同上） | フレームワークの`peerDependencies`（省略可能） |
 | Node.js | 22.23.4以上（Astro 7.4.13の要件） | フレームワークの`engines` |
+
+アダプターは、利用者が使う方のみを導入するため、`peerDependenciesMeta`で省略可能とする（必須にすると、npmが使わない方のアダプターも導入する）。`@astrojs/cloudflare`が必要とする`wrangler`は、利用者が導入する。
 
 Astroのメジャーバージョンへの対応は、フレームワークのメジャーバージョンを上げて行う。
 
@@ -216,6 +235,7 @@ requirements.txt       ビルドに使うPythonのパッケージ
 tex-packages.txt       ビルドに使うTeX Liveと図の変換のaptのパッケージ
 docker/dev.Dockerfile  テスト用のイメージ
 examples/curriculum/   カリキュラムのプロジェクトの雛形
+examples/cloudflare/   Cloudflare Workersで動かすカリキュラムのプロジェクトの雛形
 examples/subject/      科目のリポジトリの雛形
 tests/                 テストとテスト用の教材
 docs/                  仕様書
@@ -234,7 +254,7 @@ docs/                  仕様書
 
 - npmのgit依存はリポジトリのルートのパッケージのみを取り込むため、フレームワークのパッケージはルートに置く。`files`には`src`、`requirements.txt`、`tex-packages.txt`を挙げる
 - `.astro`、`.ts`、`.tsx`のソースをそのまま配布し、パッケージのビルド手順と`prepare`スクリプトは設けない。Astroは、`astro`を`peerDependencies`に持つパッケージを、Viteで変換する対象に含めるためである（`node_modules`にコピーしたパッケージで、`.ts`のintegrationのエントリーポイントと`.tsx`のコンポーネントのビルドを確認した）
-- `examples/curriculum`は、フレームワークを`file:../..`、`examples/subject`を`file:../subject`で参照する。`examples/subject`は、`devDependencies`のフレームワークを`file:../..`で参照する。利用者が雛形としてコピーする場合は、gitのタグの参照に書き換える
+- `examples/curriculum`と`examples/cloudflare`は、フレームワークを`file:../..`、`examples/subject`を`file:../subject`で参照する。`examples/subject`は、`devDependencies`のフレームワークを`file:../..`で参照する。利用者が雛形としてコピーする場合は、gitのタグの参照に書き換える
 - `npm create`による雛形の作成は、名称（仮称）の確定後に検討する
 
 ## Dockerfile
@@ -253,9 +273,62 @@ docs/                  仕様書
 
 DBのファイルは`/app/data/oslaf.db`となる（[進捗と表示状態の保存](progress.md#dbの実装)）。
 
+## Cloudflare
+
+アダプターに`@astrojs/cloudflare`を指定し、Cloudflare Workersで動かす構成。[Issue #36](https://github.com/Hue-215/OSLAF/issues/36)で、試運転のために追加した。`examples/cloudflare`を雛形とする。
+
+```
+package.json
+astro.config.mjs
+wrangler.jsonc
+curriculum.yaml
+src/content.config.ts
+src/actions/index.ts
+```
+
+```js
+// astro.config.mjs
+import { defineConfig } from 'astro/config';
+import cloudflare from '@astrojs/cloudflare';
+import oslaf from 'oslaf';
+
+export default defineConfig({
+  adapter: cloudflare({ imageService: 'compile' }),
+  session: false,
+  integrations: [oslaf()],
+});
+```
+
+```jsonc
+// wrangler.jsonc
+{
+  "name": "oslaf-example",
+  "compatibility_date": "2026-11-01",
+  "d1_databases": [
+    { "binding": "OSLAF_DB", "database_name": "oslaf", "database_id": "<npx wrangler d1 create の出力のID>" }
+  ]
+}
+```
+
+- `package.json`の`dependencies`は、フレームワーク、科目、Astro、`@astrojs/cloudflare`、`wrangler`とする
+- `imageService: 'compile'`は、教材の画像を静的生成のページでのみ使い、実行時の画像変換（Cloudflare Images）が不要なためである。`session: false`は、セッションを使わないため、KVのバインディングを作らないためである
+- D1のバインディングの名前は`OSLAF_DB`とする（[DBの実装](progress.md#dbの実装)）。`nodejs_compat`の互換性フラグは不要
+- npm 11.20以降では`workerd`のインストールスクリプトが既定で実行されないが、承認（`allowScripts`）は不要（実行しなくても、ビルド・`astro dev`・`astro preview`が動作することを確認した）
+- ローカルでは、`astro dev`と`astro preview`が、`.wrangler/state`のローカルのD1を使う。`.gitignore`に`.wrangler/`を加える
+
+公開の手順は次のとおり。ビルドには図の変換のツール（TeX Live、Python、Chromium）が必要なため、Cloudflareのビルド環境（Workers Builds）ではなく、ツールを導入した環境でビルドしてから公開する。
+
+1. `npx wrangler d1 create oslaf`でD1を作成し、出力のIDを`wrangler.jsonc`の`database_id`に書く
+2. `astro build`を実行する
+3. `npx wrangler deploy`を実行する
+
+認証を導入するまで、進捗は固定のユーザー`local`に保存する（[進捗のデータ](progress.md#進捗のデータ)）。公開したURLを共有すると、開いた全員の進捗が1つにまとまる。ユーザーごとの進捗は[Issue #38](https://github.com/Hue-215/OSLAF/issues/38)で扱う。
+
 ## 確認項目
 
-次の確認項目は、[Issue #6](https://github.com/Hue-215/OSLAF/issues/6)（Astroの雛形作成と問題タイプ1種の実装）で自動テストとして実装する。テストの基盤は[テスト](testing.md)に従う。
+次の確認項目は、[Issue #6](https://github.com/Hue-215/OSLAF/issues/6)（Astroの雛形作成と問題タイプ1種の実装）で自動テストとして実装する。アダプターとCloudflareの確認項目は[Issue #36](https://github.com/Hue-215/OSLAF/issues/36)で実装する。テストの基盤は[テスト](testing.md)に従う。
+
+Cloudflareへの公開（[公開の手順](#cloudflare)）と本番のD1での動作は、Cloudflareのアカウントが必要なため自動テストの対象外とし、手動で確認する。
 
 `examples/`のプロジェクトは、`npm install --install-links`でインストールしてテストする。`file:`の依存を`npm pack`と同じ内容で取り込み、gitのタグで取得した場合と揃えるためである。
 
@@ -276,4 +349,8 @@ Dockerfileの確認項目は、Dockerを必要とするため、通常のテス�
 | ビルド時の検証 | 本書の検証の表の各条件について、該当する誤りを1つだけ含むサンプルで、ファイルと理由を表示してビルドが失敗する。取得元は、少なくとも`subjects/phys`（`./`で始まらないため、パッケージ名として扱い、`dependencies`にない誤りになる）、`../x`（ルートの外）、`./`（ルート自体）で確認する |
 | 公開API | フレームワークの`package.json`の`exports`が、`.`、`./content`、`./actions`、`./internal/*`のみである |
 | フレームワークのリポジトリ | フレームワークの`npm pack`の結果に、`examples`と`docs`が含まれない |
+| アダプター | 対応しないアダプター（名前が`@astrojs/vercel`の最小のアダプター）を指定すると、`Unsupported adapter`とアダプター名を表示してビルドが失敗する。アダプターを指定しないと、`No adapter is set`を表示してビルドが失敗する |
+| アダプター | 対応しないアダプターと教材の誤り（`curriculum.yaml`がない）を同時に含むと、`Unsupported adapter`を表示し、教材の誤りの行を表示しない |
+| アダプター | フレームワークの`package.json`の`peerDependencies`に`@astrojs/node`と`@astrojs/cloudflare`があり、`peerDependenciesMeta`で両方が省略可能である |
+| Cloudflare | ローカルのD1の状態を消して`examples/cloudflare`を`astro preview`で起動し、レッスンを完了画面まで進めると、D1に`user_id`が`local`、`lesson_id`がそのレッスンの行が追加され、ユニット一覧で完了と表示される。workerdで静的生成したレッスンのページで、数式がKaTeXで変換され、出題画面が操作できる |
 | Dockerfile | `examples/curriculum`の`docker build`が成功し、起動したコンテナでユニット一覧を表示する。レッスンを完了画面まで進めると、ユニット一覧で完了と表示される（実行用のステージでDBが動作する） |

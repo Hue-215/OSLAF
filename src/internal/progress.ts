@@ -1,6 +1,6 @@
 // レッスンの完了の記録（docs/progress.md#画面の描画とサーバーとの通信）
 import { eq } from 'drizzle-orm';
-import { type Database, lessonCompletions } from './db.ts';
+import { type Database, lessonCompletions } from './db/schema.ts';
 
 /** 認証の導入までの固定のユーザーID */
 export const LOCAL_USER_ID = 'local';
