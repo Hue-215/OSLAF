@@ -1,5 +1,9 @@
 // 出題画面の要素の取得と、よく使う操作（docs/lesson-screen.md）
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { expect, type Locator, type Page } from '@playwright/test';
+
+const require = createRequire(import.meta.url);
 
 /** フッターの主ボタン */
 export const mainButton = (page: Page): Locator => page.locator('footer').getByRole('button');
@@ -12,14 +16,24 @@ export const backLink = (page: Page): Locator => page.getByRole('link', { name: 
 /** 要素の中の、表示されているアイコン（インラインのSVGの data-icon が name のもの。docs/testing.md#e2eが依存する画面の要素） */
 export const icon = (locator: Locator, name: string): Locator => locator.locator(`svg[data-icon="${name}"]`).filter({ visible: true });
 
-/** アイコンが、指定したウェイトのインラインのSVGとして24px×24pxで表示されている（docs/lesson-screen.md#デザイントークン） */
+/** パッケージの outlined/<name>.svg のパスのデータ */
+function packageIconPath(name: string, weight: number): string {
+  const svg = readFileSync(require.resolve(`@material-symbols/svg-${weight}/outlined/${name}.svg`), 'utf8');
+  return svg.match(/\sd="([^"]+)"/)![1];
+}
+
+/**
+ * アイコンが、指定したウェイトのインラインのSVGとして24px×24pxで表示されている（docs/lesson-screen.md#デザイントークン）。
+ * パスが data-icon と weight のパッケージのSVGのものであることも確認する（data-weight の属性だけでは字形のウェイトを確認できないため）
+ */
 export async function expectIcon(locator: Locator, weight: 400 | 600) {
   await expect(locator).toHaveCount(1);
   await expect(locator).toHaveAttribute('data-weight', String(weight));
   await expect(locator).toHaveAttribute('aria-hidden', 'true');
   await expect(locator).toHaveAttribute('viewBox', '0 -960 960 960');
   await expect(locator).toHaveAttribute('fill', 'currentColor');
-  await expect(locator.locator('path')).toHaveAttribute('d', /\S/);
+  const name = (await locator.getAttribute('data-icon'))!;
+  await expect(locator.locator('path')).toHaveAttribute('d', packageIconPath(name, weight));
   const box = (await locator.boundingBox())!;
   expect([box.width, box.height]).toEqual([24, 24]);
 }

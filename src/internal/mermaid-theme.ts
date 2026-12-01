@@ -20,10 +20,11 @@ const tokens: Record<'light' | 'dark', Tokens> = {
 /** <img> の中からはページのWebフォントを使えないため、閲覧環境のフォントを使う */
 const fontFamily = "'Noto Sans JP', 'Noto Sans CJK JP', sans-serif";
 
-function config({ bg, fg, fgMuted, fgFaint }: Tokens, darkMode: boolean): MermaidConfig {
+function config(scheme: 'light' | 'dark'): MermaidConfig {
+  const { bg, fg, fgMuted, fgFaint } = tokens[scheme];
+  const darkMode = scheme === 'dark';
   return {
     theme: 'base',
-    darkMode,
     // mermaid-isomorphic は最上位の fontFamily の既定に arial,sans-serif を入れるため、最上位にも指定する
     fontFamily,
     themeVariables: {
@@ -71,6 +72,6 @@ function config({ bg, fg, fgMuted, fgFaint }: Tokens, darkMode: boolean): Mermai
 
 /** rehype-mermaid の mermaidConfig（ライト）と dark（ダーク）に渡す設定 */
 export const mermaidConfigs = {
-  light: config(tokens.light, false),
-  dark: config(tokens.dark, true),
+  light: config('light'),
+  dark: config('dark'),
 };

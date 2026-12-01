@@ -41,7 +41,10 @@ async function ensureTable(page: Page, server: TestServer) {
 }
 
 /** デザイントークンの色を、計算済みの値（rgb(...)）で返す */
-export async function tokenColor(page: Page, token: '--accent' | '--bg' | '--fg' | '--fg-muted' | '--fg-faint'): Promise<string> {
+export async function tokenColor(
+  page: Page,
+  token: '--accent' | '--bg' | '--fg' | '--fg-muted' | '--fg-faint' | '--correct' | '--incorrect',
+): Promise<string> {
   return page.evaluate((name) => {
     const probe = document.createElement('span');
     probe.style.color = `var(${name})`;

@@ -14,7 +14,7 @@ import {
   useState,
 } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { ICON_VIEW_BOX, type IconSpec, iconPath } from '../icons.ts';
+import { ICON_VIEW_BOX, type IconSpec, resolveIcon } from '../icons.ts';
 import type { PageType } from '../lesson-body.ts';
 import {
   initialMatchState,
@@ -293,7 +293,8 @@ function PartnerContent({ content }: { content: HTMLElement }) {
 }
 
 /** アイコン（docs/lesson-screen.md#デザイントークン）。Icon.astro と同じ要素を出力する */
-function Icon({ name, weight = 400, className }: IconSpec & { className?: string }) {
+function Icon({ className, ...spec }: IconSpec & { className?: string }) {
+  const { name, weight, path } = resolveIcon(spec);
   return (
     <svg
       className={`icon${className ? ` ${className}` : ''}`}
@@ -306,7 +307,7 @@ function Icon({ name, weight = 400, className }: IconSpec & { className?: string
       aria-hidden="true"
       focusable="false"
     >
-      <path d={iconPath(name, weight)} />
+      <path d={path} />
     </svg>
   );
 }

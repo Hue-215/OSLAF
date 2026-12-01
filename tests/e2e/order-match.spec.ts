@@ -396,6 +396,7 @@ test.describe('組み合わせ', () => {
     await press(page, '回答する');
     await expect(mainButton(page)).toHaveText('結果を見る');
 
+    await expectIcon(icon(left(page, 0), 'check'), 600);
     for (const i of [0, 3]) {
       await expect(icon(left(page, i), 'check')).toHaveCount(1);
       await expect(left(page, i).locator('[data-match-note]')).toBeHidden();

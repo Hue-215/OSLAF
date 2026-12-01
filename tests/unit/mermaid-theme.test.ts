@@ -1,5 +1,10 @@
 // Mermaidの図の見た目（docs/content-schema.md#mermaidの図の見た目）
 import { readFileSync } from 'node:fs';
+import type { Element, Root } from 'hast';
+import { fromHtml } from 'hast-util-from-html';
+import rehypeMermaid from 'rehype-mermaid';
+import { unified } from 'unified';
+import { visit } from 'unist-util-visit';
 import { describe, expect, it } from 'vitest';
 import { mermaidConfigs } from '../../src/internal/mermaid-theme.ts';
 
@@ -79,4 +84,37 @@ describe('mermaidConfigs', () => {
       });
     });
   }
+});
+
+/** フレームワークと同じ設定（src/index.ts）で、ライト・ダークのSVGを生成する */
+async function render(diagram: string): Promise<{ light: string; dark: string }> {
+  const tree = fromHtml(`<pre><code class="language-mermaid">${diagram}</code></pre>`, { fragment: true });
+  const result = (await unified()
+    .use(rehypeMermaid, { strategy: 'img-svg', mermaidConfig: mermaidConfigs.light, dark: mermaidConfigs.dark })
+    .run(tree)) as Root;
+  const decode = (uri: string) => decodeURIComponent(uri.slice(uri.indexOf(',') + 1)).toLowerCase();
+  let light = '';
+  let dark = '';
+  visit(result, 'element', (node: Element) => {
+    if (node.tagName === 'img') light = decode(String(node.properties.src));
+    // rehype-mermaid は属性名（srcset）のままプロパティを設定する
+    if (node.tagName === 'source') dark = decode(String(node.properties.srcset));
+  });
+  return { light, dark };
+}
+
+// 図の種類ごとに、変数が実際の描画に使われることを確認する（docs/content-schema.md#mermaidの図の見た目）
+describe.each([
+  ['フローチャート', 'flowchart LR\n  A[関数] -->|微分| B[導関数]'],
+  ['シーケンス図', 'sequenceDiagram\n  学習者->>サーバー: 回答\n  Note over 学習者: 解説'],
+])('%sの描画', (_, diagram) => {
+  it('両テーマで、ノードの塗り（--fg-faint）・枠線と線（--fg-muted）・文字（--fg）の色とフォントで描画される', async () => {
+    const svgs = await render(diagram);
+    for (const scheme of ['light', 'dark'] as const) {
+      const svg = svgs[scheme];
+      for (const token of ['--fg-faint', '--fg-muted', '--fg']) expect(svg, `${scheme} ${token}`).toContain(tokens(scheme)[token]);
+      expect(svg, scheme).toMatch(/font-family:'noto sans jp',\s*'noto sans cjk jp',\s*sans-serif/);
+      expect(svg, scheme).not.toContain('arial');
+    }
+  });
 });
