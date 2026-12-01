@@ -93,6 +93,10 @@ const PRESENTATION_ATTRIBUTES = [
 ];
 const GLOBAL_ATTRIBUTES = ['id', 'transform', 'style', ...PRESENTATION_ATTRIBUTES];
 const STYLE_PROPERTIES = new Set([...PRESENTATION_ATTRIBUTES, 'stop-color', 'stop-opacity']);
+/** 値をCSSとして解析する属性。関数と引用符を制限する（image-set("…") などは url( を使わずに外部を読み込める） */
+const CSS_VALUED = new Set([...STYLE_PROPERTIES, 'style']);
+/** CSSとして解析する値に書ける関数。url は同じ図の中の参照に限る */
+const CSS_FUNCTIONS = new Set(['url', 'var', 'rgb', 'rgba', 'hsl', 'hsla']);
 const BOX = ['x', 'y', 'width', 'height'];
 const HREF = ['href', 'xlink:href'];
 const GRADIENT = ['gradientUnits', 'gradientTransform', 'spreadMethod', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'fx', 'fy'];
@@ -186,13 +190,22 @@ export function checkFigureSvg(root: Element, prefix: string): string[] {
     if (HREF.includes(name) && tagName === 'image' && !/^data:image\/(png|jpeg);base64,/i.test(value)) {
       return `The ${name} attribute of image must be a PNG or JPEG data: URL`;
     }
+    // 表示の属性もブラウザーがCSSとして解析し、エスケープ（\75 rl( など）を解決するため、すべての属性で禁止する
+    if (value.includes('\\') || (CSS_VALUED.has(name) && value.includes('/*'))) {
+      return `The ${name} attribute of ${tagName} must not contain CSS escapes or comments`;
+    }
     if (name === 'style') {
-      if (/\\|\/\*/.test(value)) return `The style attribute of ${tagName} must not contain CSS escapes or comments`;
       for (const declaration of value.split(';')) {
         if (declaration.trim() === '') continue;
         const property = declaration.split(':')[0].trim().toLowerCase();
         if (!STYLE_PROPERTIES.has(property))
           return `The ${property} property in the style attribute of ${tagName} is not allowed in figures`;
+      }
+    }
+    if (CSS_VALUED.has(name)) {
+      if (/["']/.test(value)) return `The ${name} attribute of ${tagName} must not contain quotes`;
+      for (const [, fn] of value.matchAll(/([a-z0-9_-]+)\s*\(/gi)) {
+        if (!CSS_FUNCTIONS.has(fn.toLowerCase())) return `The ${name} attribute of ${tagName} must not use the ${fn}() function`;
       }
     }
     if (!referencesInside(value, ids)) return `The ${name} attribute of ${tagName} must not refer to anything outside the figure`;

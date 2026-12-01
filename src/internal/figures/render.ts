@@ -74,6 +74,8 @@ plt.savefig(output, format="svg", transparent=True, bbox_inches="tight", metadat
 interface RunResult {
   code: number | null;
   output: string;
+  /** 隔離して実行した場合に、起動スクリプトが制限を適用してツールを exec する前に、合図を送ったか */
+  isolated?: boolean;
 }
 
 /** 1つの図の変換の時間の上限。無限ループや入力待ちでビルドが止まらないようにする */
@@ -81,9 +83,16 @@ const TIMEOUT_MS = 120_000;
 /** 保持するツールの出力の上限（文字数）。末尾を残す */
 const MAX_OUTPUT = 200_000;
 
-/** 隔離用の起動スクリプト。隔離できない場合は、理由を表示してこの終了コードで終了する */
+/**
+ * 隔離用の起動スクリプト。隔離できない場合は、理由を表示してこの終了コードで終了する。
+ * 制限を適用した後、exec の前に fd 3 に合図（READY）を書いて閉じる。ツールが同じ終了コードを返しても、
+ * 合図の有無で起動スクリプトの失敗と区別する（図のスクリプトが隔離の無効化を勧める表示を出せないようにする）
+ */
 const SANDBOX = fileURLToPath(new URL('./sandbox.py', import.meta.url));
 const SANDBOX_UNAVAILABLE = 125;
+const SANDBOX_READY = 'READY';
+/** ツールの終了後、グループを抜けた子孫が出力のパイプを保持していても、この時間で打ち切る */
+const PIPE_GRACE_MS = 1000;
 const UNSAFE_HINT =
   'Set OSLAF_UNSAFE_FIGURES=1 to convert figures without isolation, only when all subjects are trusted (not for CI or published builds)';
 
@@ -133,7 +142,8 @@ function killGroup(pid: number | undefined) {
 function run(command: string, args: string[], options: RunOptions): Promise<RunResult> {
   let file = command;
   let argv = args;
-  if (options.isolation && !unsafe()) {
+  const isolated = options.isolation !== undefined && !unsafe();
+  if (options.isolation && isolated) {
     const { reads, writes } = options.isolation;
     file = python();
     argv = [
@@ -154,34 +164,59 @@ function run(command: string, args: string[], options: RunOptions): Promise<RunR
       output = (output + chunk.toString()).slice(-MAX_OUTPUT);
     };
     // 新しいプロセスグループで起動し、終了時と時間切れの時に、グループ全体を停止する
-    const child = spawn(file, argv, { cwd: options.cwd, env: options.env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+    const child = spawn(file, argv, {
+      cwd: options.cwd,
+      env: options.env,
+      // 隔離する場合のみ、起動スクリプトの合図の fd 3 を渡す
+      stdio: isolated ? ['ignore', 'pipe', 'pipe', 'pipe'] : ['ignore', 'pipe', 'pipe'],
+      detached: true,
+    });
+    let signalled = '';
+    child.stdio[3]?.on('data', (chunk: Buffer) => {
+      signalled = (signalled + chunk.toString()).slice(0, SANDBOX_READY.length);
+    });
+    const closeStreams = () => {
+      for (const stream of child.stdio) stream?.destroy();
+    };
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
       killGroup(child.pid);
+      // グループを抜けた子孫がパイプを保持していても、ビルドが止まらないようにする
+      setTimeout(closeStreams, PIPE_GRACE_MS).unref();
     }, TIMEOUT_MS);
-    child.stdout.on('data', append);
-    child.stderr.on('data', append);
+    child.stdout?.on('data', append);
+    child.stderr?.on('data', append);
     child.on('error', (error) => {
       clearTimeout(timer);
       resolve({ code: null, output: `${output}${error.message}` });
     });
-    // 子プロセスが出力のパイプを保持していると close が発生しないため、exit の時点でグループを停止する
-    child.on('exit', () => killGroup(child.pid));
+    // 子孫が出力のパイプを保持していると close が発生しないため、exit の時点でグループを停止し、猶予の後にパイプを閉じる
+    child.on('exit', () => {
+      killGroup(child.pid);
+      setTimeout(closeStreams, PIPE_GRACE_MS).unref();
+    });
     child.on('close', (code, signal) => {
       clearTimeout(timer);
       // 時間切れで停止した場合と、それ以外のシグナル（メモリ不足など）を区別する
       let reason = '';
       if (timedOut) reason = `Did not finish within ${TIMEOUT_MS / 1000} seconds`;
       else if (signal) reason = `Terminated by signal ${signal}`;
-      resolve({ code: timedOut ? null : code, output: reason ? `${output}\n${reason}` : output });
+      resolve({
+        code: timedOut ? null : code,
+        output: reason ? `${output}\n${reason}` : output,
+        isolated: isolated ? signalled === SANDBOX_READY : undefined,
+      });
     });
   });
 }
 
-/** 起動スクリプトが隔離できずに終了した場合は、隔離を無効にする方法を加えた誤りにする */
+/**
+ * 起動スクリプトが隔離できずに終了した場合は、隔離を無効にする方法を加えた誤りにする。
+ * 合図を送った後（ツールの実行後）の終了コードは、ツールのものとして扱う
+ */
 function isolationError(prefix: string, result: RunResult): FigureError | undefined {
-  if (result.code !== SANDBOX_UNAVAILABLE || unsafe()) return undefined;
+  if (result.code !== SANDBOX_UNAVAILABLE || result.isolated !== false) return undefined;
   return new FigureError(`${prefix}\n${tail(result.output)}\n${UNSAFE_HINT}`);
 }
 
@@ -286,7 +321,7 @@ export interface RenderOptions {
  * 変換処理のファイル（このモジュールと、キャッシュの前に適用する svg.ts）の内容。
  * ツールの引数や前文、実行用スクリプトを変えたときにキャッシュを無効にするため、キーに含める
  */
-const CONVERTER_SOURCE = ['./render.ts', './svg.ts', './sandbox.py']
+const CONVERTER_SOURCE = ['./render.ts', './svg.ts', './sandbox.py', './preparation/figure.tex', './preparation/figure.py']
   .map((path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8'))
   .join('\0');
 

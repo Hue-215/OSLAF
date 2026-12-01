@@ -284,7 +284,7 @@ Pythonは、環境変数`OSLAF_PYTHON`、省略時は`PATH`の`python3`を使う
 変換の結果は`node_modules/.cache/oslaf/figures/`に保存し、次の値のハッシュが同じなら再利用する。開発サーバーで図のソースだけを変更した場合は、MDXを保存し直すまで反映しない。
 
 - 図の種類とソースの内容
-- フレームワークの変換処理のファイル（`src/internal/figures/render.ts`、`svg.ts`、`sandbox.py`）の内容
+- フレームワークの変換処理のファイル（`src/internal/figures/render.ts`、`svg.ts`、`sandbox.py`、`preparation/`の固定の図）の内容
 - ツールのバージョン（`lualatex`と`dvisvgm`、またはPythonとmatplotlib）。ビルドのプロセスごとに1回だけ取得する
 
 変換に失敗した場合は、MDXと図のソースのパス、ツールのエラー出力を表示してビルドを失敗させる。1つの図の変換が120秒以内に終わらない場合、matplotlibの図で原ノ味角ゴシックが見つからない場合、変換を[隔離](#変換の隔離)できない場合、変換結果が[図のSVGの検査](#図のsvgの検査)に反する場合も、失敗とする。
@@ -298,7 +298,7 @@ Pythonは、環境変数`OSLAF_PYTHON`、省略時は`PATH`の`python3`を使う
 | 機能 | 制限 |
 | --- | --- |
 | Landlock（ABI 3以降） | ファイルの読み取り・実行を、次の表のパスに限る。書き込み（作成・削除・切り詰めを含む）は、作業ディレクトリと`/dev/null`に限る。ABI 4以降はTCPの接続・待ち受け、ABI 6以降は抽象UNIXソケットとシグナルの範囲も制限する |
-| seccomp | `socket`・`io_uring_setup`・`add_key`・`request_key`・`keyctl`を拒否する（UDP・UNIXドメインを含むすべてのソケットと、カーネルのキーリング）。ほかのアーキテクチャのシステムコールとx32 ABIは、プロセスを停止する |
+| seccomp | `socket`・`io_uring_setup`・`add_key`・`request_key`・`keyctl`を拒否する（UDP・UNIXドメインを含むすべてのソケットと、カーネルのキーリング）。Landlockが制限しないファイルの属性の変更（`chmod`・`chown`・拡張属性・時刻の系統のシステムコール）も拒否する。ほかのアーキテクチャのシステムコールとx32 ABIは、プロセスを停止する |
 
 | 読み取りを許可するパス | 理由 |
 | --- | --- |
@@ -311,7 +311,9 @@ Pythonは、環境変数`OSLAF_PYTHON`、省略時は`PATH`の`python3`を使う
 - `/proc`、`/tmp`、ホームディレクトリ、プロジェクトのディレクトリは読めない。`/proc/<親のPID>/environ`から、ビルドのプロセスの環境変数を読めないようにするため
 - ツールには、ビルドのプロセスの環境変数を引き継がず、`PATH`、`HOME`・`TMPDIR`（作業ディレクトリ）、`LANG=C.UTF-8`と、ツールのキャッシュの変数のみを渡す
 - 起動スクリプト（`src/internal/figures/sandbox.py`）が制限を適用してからツールを`exec`する。制限は子プロセスにも引き継がれる
-- ツールは新しいプロセスグループで起動し、終了時と時間切れの時に、グループ全体を停止する。図のスクリプトが起動した子プロセスを残さないため。グループを抜けたプロセスは残り得るが、隔離されたままのため許容する
+- 起動スクリプトは、制限の適用後、`exec`の前にfd 3へ合図を書いて閉じる。終了コード125を隔離の失敗とみなすのは、合図がない場合のみとする。図のスクリプトが同じ終了コードと表示で、隔離の無効化を勧める誤りを出せないようにするため
+- ツールは新しいプロセスグループで起動し、終了時と時間切れの時に、グループ全体を停止する。図のスクリプトが起動した子プロセスを残さないため。グループを抜けたプロセスは残り得るが、隔離されたままのため許容する。そのプロセスが出力のパイプを保持していても、ツールの終了から1秒後にパイプを閉じ、ビルドを止めない
+- LandlockのABIが6未満（Linux 6.12未満）では、シグナルの範囲を制限しないため、図のスクリプトが同じユーザーのプロセスにシグナルを送れる。ビルドの妨害にとどまり、秘密情報には到達できないため許容する
 - LandlockのABIが3未満の場合は、隔離できないものとする。許可していないファイルの切り詰め（`truncate`）を防げないため
 
 フォントのキャッシュ（matplotlibのフォントの一覧、luaotfloadのフォントの名前と表）は、ビルドのプロセスごとに一時ディレクトリに作り、プロセスの終了時に削除する。種類ごとに、最初の変換の前に1回だけ、フレームワークに含む固定の図を、キャッシュへの書き込みを許可して（隔離して）変換する。科目の図の変換では、キャッシュを読み取り専用とし、ほかの図に影響する改ざんを防ぐ。matplotlibは`MPLCONFIGDIR`、TikZは`TEXMFCACHE`（`<キャッシュ>:<作業ディレクトリ>/texmf-var`。luaotfloadは書き込めるパスがないと終了するため、作業ディレクトリを後ろに加える）で指定する。キャッシュがない場合、TikZの図1つの変換に約6秒かかる（ある場合は約1.4秒）。準備に失敗した場合は、`Failed to prepare the font cache for <種類> figures`とツールの出力を表示する。
@@ -361,7 +363,9 @@ Pythonは、環境変数`OSLAF_PYTHON`、省略時は`PATH`の`python3`を使う
 | `use`の`href`・`xlink:href` | `#<ID>`の形で、同じ図の中に存在するIDを指す |
 | `image`の`href`・`xlink:href` | `data:image/png;base64,`または`data:image/jpeg;base64,`で始まる。外部の読み込みと、スクリプトを含められるSVGの画像を防ぐ |
 | すべての属性 | `url(`（大文字・小文字を区別しない）を含む場合は、すべて`url(#<ID>)`の形で、同じ図の中に存在するIDを指す |
-| `style` | 宣言のプロパティ（大文字・小文字を区別しない）は、すべての要素の属性のうち`id`・`transform`・`style`以外のものと、`stop-color`・`stop-opacity`に限る。`\`（CSSのエスケープ）と`/*`（コメント）は書けない |
+| すべての属性 | `\`を含まない。ブラウザーは表示の属性の値もCSSとして解析し、エスケープ（`\75 rl(`など）を解決するため |
+| `style`と表示の属性（`fill`など、`style`に書けるプロパティと同じ名前の属性） | `/*`（コメント）と引用符（`"`・`'`）を含まない。関数は`url`・`var`・`rgb`・`rgba`・`hsl`・`hsla`に限る（`image-set("…")`などは`url(`を使わずに外部を読み込めるため） |
+| `style` | 宣言のプロパティ（大文字・小文字を区別しない）は、すべての要素の属性のうち`id`・`transform`・`style`以外のものと、`stop-color`・`stop-opacity`に限る |
 
 - 書けないものの例：`script`、`foreignObject`、`a`、`text`（文字はパスにする）、`animate`・`set`、`filter`、`style`（上記の除去を除く）、イベントハンドラーの属性、`data-*`、`class`、`aria-hidden`・`focusable`（remarkプラグインが付ける）
 - 要素名は構文木の要素名（HTMLの解析がSVGの名前に補正した`clipPath`などを含む）、属性名は構文木のプロパティ名を`property-information`で属性名に戻した名前で照合する。加工が付ける`currentColor`と`var(--bg)`は、値の条件に反しない
@@ -375,7 +379,9 @@ Pythonは、環境変数`OSLAF_PYTHON`、省略時は`PATH`の`python3`を使う
 | `use`の参照 | `The <属性> attribute of use must refer to an element in the figure` |
 | `image`の参照 | `The <属性> attribute of image must be a PNG or JPEG data: URL` |
 | `url(` | `The <属性> attribute of <要素> must not refer to anything outside the figure` |
-| `style`のエスケープ・コメント | `The style attribute of <要素> must not contain CSS escapes or comments` |
+| エスケープ・コメント | `The <属性> attribute of <要素> must not contain CSS escapes or comments` |
+| 引用符 | `The <属性> attribute of <要素> must not contain quotes` |
+| 関数 | `The <属性> attribute of <要素> must not use the <関数>() function` |
 | `style`のプロパティ | `The <プロパティ> property in the style attribute of <要素> is not allowed in figures` |
 
 ## 問題数

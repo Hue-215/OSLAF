@@ -5,6 +5,8 @@
 # Restricts this process with Landlock (file system, TCP, scopes) and seccomp (sockets, io_uring, keyrings),
 # then execs COMMAND. The restrictions are inherited by COMMAND and its child processes.
 # Exits with status 125 and a reason on stderr when the process cannot be isolated.
+# After the restrictions are applied, writes READY to file descriptor 3 (when it is open) and closes it before exec,
+# so that the caller can tell a failure of this script from the same exit status of the tool.
 # Comments are in English like the other Python sources of the framework (tests/unit/messages.test.ts).
 import ctypes
 import os
@@ -25,10 +27,41 @@ def fail(reason):
 if platform.system() != "Linux":
     fail(f"Landlock is only available on Linux (this system is {platform.system()})")
 
-# (AUDIT_ARCH, socket, io_uring_setup, add_key, request_key, keyctl, has x32 ABI)
+# (AUDIT_ARCH, denied system calls, has x32 ABI). Landlock does not restrict changes of file attributes
+# (mode, owner, extended attributes, times) outside the allowed paths, so they are denied here
 ARCHITECTURES = {
-    "x86_64": (0xC000003E, 41, 425, 248, 249, 250, True),
-    "aarch64": (0xC00000B7, 198, 425, 217, 218, 219, False),
+    "x86_64": (
+        0xC000003E,
+        {
+            # socket, io_uring_setup, add_key, request_key, keyctl
+            41: "EACCES", 425: "EACCES", 248: "EACCES", 249: "EACCES", 250: "EACCES",
+            # chmod, fchmod, fchmodat, fchmodat2
+            90: "EPERM", 91: "EPERM", 268: "EPERM", 452: "EPERM",
+            # chown, fchown, lchown, fchownat
+            92: "EPERM", 93: "EPERM", 94: "EPERM", 260: "EPERM",
+            # setxattr, lsetxattr, fsetxattr, removexattr, lremovexattr, fremovexattr, setxattrat, removexattrat
+            188: "EPERM", 189: "EPERM", 190: "EPERM", 197: "EPERM", 198: "EPERM", 199: "EPERM", 463: "EPERM", 466: "EPERM",
+            # utime, utimes, futimesat, utimensat
+            132: "EPERM", 235: "EPERM", 261: "EPERM", 280: "EPERM",
+        },
+        True,
+    ),
+    "aarch64": (
+        0xC00000B7,
+        {
+            # socket, io_uring_setup, add_key, request_key, keyctl
+            198: "EACCES", 425: "EACCES", 217: "EACCES", 218: "EACCES", 219: "EACCES",
+            # fchmod, fchmodat, fchmodat2
+            52: "EPERM", 53: "EPERM", 452: "EPERM",
+            # fchownat, fchown
+            54: "EPERM", 55: "EPERM",
+            # setxattr, lsetxattr, fsetxattr, removexattr, lremovexattr, fremovexattr, setxattrat, removexattrat
+            5: "EPERM", 6: "EPERM", 7: "EPERM", 14: "EPERM", 15: "EPERM", 16: "EPERM", 463: "EPERM", 466: "EPERM",
+            # utimensat
+            88: "EPERM",
+        },
+        False,
+    ),
 }
 MACHINE = platform.machine()
 if MACHINE not in ARCHITECTURES:
@@ -89,7 +122,8 @@ def landlock(reads, writes):
     def allow(path, rights):
         try:
             fd = os.open(path, os.O_PATH | os.O_CLOEXEC)
-        except FileNotFoundError:
+        except OSError:
+            # A path that does not exist or cannot be opened is not allowed (nothing to allow)
             return
         try:
             if not os.path.isdir(path):
@@ -115,7 +149,7 @@ def landlock(reads, writes):
 PR_SET_SECCOMP, SECCOMP_MODE_FILTER = 22, 2
 BPF_LD_W_ABS, BPF_JEQ_K, BPF_JGE_K, BPF_RET_K = 0x20, 0x15, 0x35, 0x06
 SECCOMP_RET_KILL_PROCESS, SECCOMP_RET_ALLOW, SECCOMP_RET_ERRNO = 0x80000000, 0x7FFF0000, 0x00050000
-EACCES = 13
+ERRNO = {"EPERM": 1, "EACCES": 13}
 X32_SYSCALL_BIT = 0x40000000
 OFFSET_NR, OFFSET_ARCH = 0, 4
 
@@ -125,7 +159,7 @@ class SockFprog(ctypes.Structure):
 
 
 def seccomp():
-    arch, *denied, has_x32 = ARCHITECTURES[MACHINE]
+    arch, denied, has_x32 = ARCHITECTURES[MACHINE]
     program = [
         # Kill system calls of other architectures (such as i386 on x86_64), whose numbers differ
         (BPF_LD_W_ABS, 0, 0, OFFSET_ARCH),
@@ -135,8 +169,8 @@ def seccomp():
     ]
     if has_x32:
         program += [(BPF_JGE_K, 0, 1, X32_SYSCALL_BIT), (BPF_RET_K, 0, 0, SECCOMP_RET_KILL_PROCESS)]
-    for number in denied:
-        program += [(BPF_JEQ_K, 0, 1, number), (BPF_RET_K, 0, 0, SECCOMP_RET_ERRNO | EACCES)]
+    for number, error in denied.items():
+        program += [(BPF_JEQ_K, 0, 1, number), (BPF_RET_K, 0, 0, SECCOMP_RET_ERRNO | ERRNO[error])]
     program.append((BPF_RET_K, 0, 0, SECCOMP_RET_ALLOW))
     raw = b"".join(struct.pack("=HBBI", *instruction) for instruction in program)
     raw_buffer = ctypes.create_string_buffer(raw, len(raw))
@@ -185,6 +219,18 @@ def parse(arguments):
     return reads, writes, command
 
 
+READY_FD = 3
+
+
+def signal_ready():
+    try:
+        os.write(READY_FD, b"READY")
+        os.close(READY_FD)
+    except OSError:
+        # The caller did not pass file descriptor 3
+        pass
+
+
 def main():
     reads, writes, command = parse(sys.argv[1:])
     reads += SYSTEM_READS
@@ -193,6 +239,7 @@ def main():
     reads += executable_directory(command[0]) + executable_directory("kpsewhich")
     landlock(reads, [*writes, "/dev/null"])
     seccomp()
+    signal_ready()
     try:
         os.execvp(command[0], command)
     except OSError as error:
