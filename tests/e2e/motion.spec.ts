@@ -60,7 +60,7 @@ const reduce = (page: Page) => page.emulateMedia({ reducedMotion: 'reduce' });
 
 /**
  * CSSのトランジション・アニメーションと Web Animations API の再生速度を 1 / factor にする。
- * 150〜250msのアニメーションが、操作の後に確認する前に終わらないようにするため
+ * 短いアニメーション（125〜400ms）が、操作の後に確認する前に終わらないようにするため
  */
 async function slowDown(page: Page, factor = 10) {
   const cdp = await page.context().newCDPSession(page);
@@ -181,6 +181,9 @@ test.describe('共通', () => {
     await expect(feedback(page)).toContainText('正解');
     await next(page, '結果を見る');
     await expect(page.getByTestId('score')).toHaveText(/^\s*2\s*\/\s*2\s*$/);
+    // 完了の記録は中間で始まる。記録を終えると「閉じる」が有効になる
+    await expect(mainButton(page)).toHaveText('閉じる');
+    await expect(mainButton(page)).toBeEnabled();
 
     await openLesson(page, `${server.url}${unitCircle.path}`);
     await next(page, '次へ');
@@ -591,6 +594,15 @@ test.describe('I: ページの切り替え', () => {
     await expect(page.locator('[data-lesson][data-switching]')).toHaveCount(0);
   });
 
+  test('画面を開いた後に reduce へ切り替えると、「次へ」で瞬時に次のページに切り替わる', async ({ page }) => {
+    await openLesson(page, `${server.url}${unitCircle.path}`);
+    await reduce(page);
+    await clearAnimated(page);
+    await press(page, '次へ');
+    await expect(progressBar(page)).toHaveAttribute('aria-valuenow', '2');
+    await expectNoAnimation(lessonMain(page));
+  });
+
   test('「結果を見る」で、本文の領域にアニメーションが付き、完了画面が表示される', async ({ page }) => {
     await openLesson(page, `${server.url}${graph.path}`);
     await next(page, '次へ');
@@ -646,6 +658,8 @@ test.describe('J: 完了画面', () => {
     const title = page.getByRole('heading', { name: 'レッスン完了' });
     await expect(title).toBeVisible();
     expect(await animationCount(title, 'js')).toBeGreaterThan(0);
+    // フォーカスの移動は中間（前半のアニメーションの終了後）に行う
+    await expect(title).toBeFocused();
     await expect(page.getByTestId('score')).toHaveText(/^\s*3\s*\/\s*3\s*$/);
     await expect.poll(() => scoreValues(page)).toContain('3 / 3');
     const values = await scoreValues(page);
@@ -726,12 +740,15 @@ test.describe('L: マップの強調', () => {
     expect(await animationCount(mapNode(page, 'mat/bmd'), 'js')).toBe(0);
   });
 
-  test('reduce では、枠にポインターを乗せてもアニメーションが付かない', async ({ page }) => {
-    await reduce(page);
-    await openMap(page);
-    const before = await highlightState(page);
-    await mapNode(page, 'phys/dim').hover();
-    await expect.poll(() => highlightState(page)).not.toEqual(before);
-    for (const element of [...(await mapNodes(page).all()), ...(await mapEdges(page).all())]) await expectNoAnimation(element);
-  });
+  for (const timing of ['開く前', '開いた後'] as const) {
+    test(`reduce では（${timing}に切り替え）、枠にポインターを乗せてもアニメーションが付かない`, async ({ page }) => {
+      if (timing === '開く前') await reduce(page);
+      await openMap(page);
+      if (timing === '開いた後') await reduce(page);
+      const before = await highlightState(page);
+      await mapNode(page, 'phys/dim').hover();
+      await expect.poll(() => highlightState(page)).not.toEqual(before);
+      for (const element of [...(await mapNodes(page).all()), ...(await mapEdges(page).all())]) await expectNoAnimation(element);
+    });
+  }
 });

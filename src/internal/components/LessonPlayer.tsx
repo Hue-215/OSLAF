@@ -122,7 +122,7 @@ const easeOut = () => motionToken('--ease-out') || 'ease-out';
 const FLIP_ID = 'oslaf-order-flip';
 /** 完了画面の正解数の数え上げ（J）の時間（ms） */
 const COUNT_UP_DURATION = 600;
-/** フィードバック・完了画面の見出しの出現（E・J） */
+/** 完了画面の見出しの出現（J）。フィードバック（E）の global.css の oslaf-enter と同じ動き */
 const ENTER_KEYFRAMES: Keyframe[] = [
   { opacity: 0, translate: '0 8px' },
   { opacity: 1, translate: '0 0' },
@@ -130,12 +130,14 @@ const ENTER_KEYFRAMES: Keyframe[] = [
 
 /** ドラッグ中の並び替えの項目（B） */
 interface DragState {
-  item: HTMLElement;
-  list: HTMLElement;
+  readonly item: HTMLElement;
+  readonly list: HTMLElement;
   /** 掴んだ時点のポインターのY座標と、項目の上端の差 */
-  grab: number;
-  /** 最後のポインターのY座標 */
+  readonly grab: number;
+  /** 最後のポインターのY座標（ポインターの移動のたびに更新する） */
   clientY: number;
+  /** ドラッグを終え、window に登録したリスナーを解除する */
+  readonly end: () => void;
 }
 
 /** ドラッグ中の項目を、最後のポインターのY座標に合わせて表示する。表示位置はリストの範囲に収める（レイアウト上の位置で計算する） */
@@ -313,8 +315,6 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
   const completeRef = useRef<HTMLHeadingElement>(null);
   /** ↑↓キーで移動した並び替えの項目（正解の位置）。DOM上の移動で外れたフォーカスを、移動後にハンドルへ戻す */
   const pendingFocusRef = useRef<number | null>(null);
-  /** ドラッグ中に window に登録したリスナーの解除 */
-  const dragCleanupRef = useRef<(() => void) | null>(null);
   /** ドラッグ中の項目（B） */
   const dragRef = useRef<DragState | null>(null);
   const lessonRef = useRef<HTMLDivElement>(null);
@@ -342,7 +342,7 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
     setReady(true);
   }, [pageTypes]);
 
-  useEffect(() => () => dragCleanupRef.current?.(), []);
+  useEffect(() => () => dragRef.current?.end(), []);
 
   const pageCount = pages.length || pageTypes.length;
   const page = pages[index];
@@ -588,7 +588,7 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
     if (!handle || !answering || event.button !== 0 || !page?.orderList) return;
     // テキストの選択を始めない
     event.preventDefault();
-    dragCleanupRef.current?.();
+    dragRef.current?.end();
     const item = handle.closest<HTMLElement>('[data-order-item]')!;
     const position = Number(item.dataset.position);
     const { pointerId } = event;
@@ -598,7 +598,7 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
     // B: 掴んだ項目をポインターに追従させる。入れ替えのアニメーションの途中なら、表示中の位置で止める
     const rect = item.getBoundingClientRect();
     for (const animation of item.getAnimations()) if (animation.id === FLIP_ID) animation.cancel();
-    const drag: DragState = { item, list, grab: event.clientY - rect.top, clientY: event.clientY };
+    const drag: DragState = { item, list, grab: event.clientY - rect.top, clientY: event.clientY, end: () => cleanup() };
     dragRef.current = drag;
     placeDragged(drag);
 
@@ -629,7 +629,6 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
       window.removeEventListener('pointercancel', onEnd);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('blur', cleanup);
-      dragCleanupRef.current = null;
       dragRef.current = null;
       // 表示位置から定位置へ戻す
       const from = item.style.transform;
@@ -648,13 +647,12 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
     window.addEventListener('scroll', onScroll, { passive: true });
     // ドラッグ中にウィンドウのフォーカスが外れると、pointerup が届かないことがあるため終える
     window.addEventListener('blur', cleanup);
-    dragCleanupRef.current = cleanup;
   };
 
   const judge = () => {
     if (!page) return;
     // ドラッグ中に主ボタンで判定された場合は、判定の後に順序が変わらないようドラッグを終える
-    dragCleanupRef.current?.();
+    dragRef.current?.end();
     const correct = isCorrect(page, answer);
     const attempts = judgement.attempts + 1;
     setJudgements((current) => ({
@@ -695,12 +693,17 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
       ],
       { duration: half, easing: 'ease-in', fill: 'forwards' },
     );
+    // 前半のアニメーションが取り消された場合（reject）も、切り替えを完了する
     const finish = () => {
-      // 次の表示をDOMに反映してから、後半のアニメーションを付ける
-      flushSync(advance);
-      switchingRef.current = false;
-      lesson.removeAttribute('data-switching');
-      out.cancel();
+      try {
+        // 次の表示をDOMに反映してから、後半のアニメーションを付ける
+        flushSync(advance);
+      } finally {
+        // 切り替えで例外が出ても、主ボタンの操作と本文の表示を戻す
+        switchingRef.current = false;
+        lesson.removeAttribute('data-switching');
+        out.cancel();
+      }
       main.animate(
         [
           { opacity: 0, translate: '24px 0' },

@@ -105,7 +105,7 @@ E2Eは、次の属性・ロール・文言で画面の要素を取得する。�
 
 アニメーション（[出題画面と学習フロー](lesson-screen.md#アニメーション)）のE2Eは`tests/e2e/motion.spec.ts`にまとめ、`no-preference`で実行する。
 
-- 150〜250msのアニメーションを確認の前に取り逃がさないよう、CDPの`Animation.setPlaybackRate`で再生速度を落としてから操作する（CSSのトランジション・アニメーションと、Web Animations APIのものの両方に効果がある）
+- 短いアニメーション（125〜400ms）を確認の前に取り逃がさないよう、CDPの`Animation.setPlaybackRate`で再生速度を落としてから操作する（CSSのトランジション・アニメーションと、Web Animations APIのものの両方に効果がある）
 - CSSのトランジション（`CSSTransition`）・アニメーション（`CSSAnimation`）の有無は、対象の要素の`getAnimations()`の実行中のもので確認する。Web Animations APIのものは、ページの読み込みの前に`Element.prototype.animate`を包み、呼び出しの対象を記録して確認する（確認の時点によらず、付いたかどうかを判定できるため）
 - 完了画面の数え上げは`requestAnimationFrame`で進み、再生速度の影響を受けないため、`MutationObserver`で表示の変化を記録して確認する
 - `reduce`の確認は`page.emulateMedia`で切り替える

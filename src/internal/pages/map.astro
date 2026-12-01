@@ -175,18 +175,19 @@ const sourceColumn = layout.columns.find((column) => column.subjectId === source
         (highlighted ? on : off).push(edge);
       }
       for (const { element, highlighted } of [...nodeChanges, ...edgeChanges]) {
-        for (const animation of element.getAnimations()) animation.cancel();
+        for (const animation of element.getAnimations()) if (animation.id === HIGHLIGHT_ID) animation.cancel();
         element.toggleAttribute('data-highlight', highlighted);
       }
       // 強調した矢印を前面に描く
       edgeLayer.append(...off, ...on);
       // 強調が変わった枠の枠線の色と、矢印の線の色・太さを移行する（docs/unit-list.md#マップ）。
-      // 並べ替えた矢印ではCSSのトランジションが働かず、枠のホバーの枠線はトランジションしないため、変わったものにのみJSで付ける
+      // 並べ替えた矢印ではCSSのトランジションが働かず、枠にCSSのトランジションを付けるとホバーの枠線も移行する（Kは不採用）ため、変わったものにのみJSで付ける
       if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
       const root = getComputedStyle(document.documentElement);
       // ビルド時のCSSの圧縮で、単位が ms から s に変わることがあるため、単位を解釈する
       const base = root.getPropertyValue('--motion-base').trim();
       const options = {
+        id: HIGHLIGHT_ID,
         duration: (Number.parseFloat(base) || 0) * (base.endsWith('ms') ? 1 : base.endsWith('s') ? 1000 : 1),
         easing: root.getPropertyValue('--ease-out').trim() || 'ease-out',
       };
@@ -194,6 +195,8 @@ const sourceColumn = layout.columns.find((column) => column.subjectId === source
       for (const { element, from } of edgeChanges) element.animate([from, styleOf(element, EDGE_PROPS)], options);
     }
 
+    /** 強調の移行のアニメーションの id。CSSのトランジションと区別して取り消すため */
+    const HIGHLIGHT_ID = 'oslaf-map-highlight';
     /** アニメーションで移行するプロパティ（Web Animations API のキーフレームの名前と、CSSのプロパティ名） */
     const NODE_PROPS = { borderColor: 'border-top-color' };
     const EDGE_PROPS = { stroke: 'stroke', strokeWidth: 'stroke-width' };
