@@ -1,0 +1,11 @@
+---
+// アイコン（docs/lesson-screen.md#デザイントークン）。属性は resolveIcon が組み立てる
+import { type IconSpec, resolveIcon } from '../icons.ts';
+
+type Props = IconSpec & { class?: astroHTML.JSX.HTMLAttributes['class:list'] };
+const { class: className, ...spec } = Astro.props;
+const { path, attributes } = resolveIcon(spec);
+---
+
+{/* aria-hidden はリンター（noSvgWithoutTitle）が読み上げない要素と判定できるよう、展開せずに書く */}
+<svg class:list={['icon', className]} aria-hidden="true" {...attributes}><path d={path}></path></svg>

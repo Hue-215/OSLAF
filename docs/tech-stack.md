@@ -33,13 +33,13 @@ OSLAF（Open-source learning application framework、仮称）の技術選定。
 | ライセンス | MIT | 配布物に含まれるnpm依存（フレームワークの`dependencies`と、その推移的な依存）はMIT・BSD・Apache-2.0・ISC・0BSD・パブリックドメイン（Unlicense、CC0-1.0）に限定し、license-checkerで確認（JSXGraphはMITを選択）。利用者が導入するAstroとアダプター（`@astrojs/node`、`@astrojs/cloudflare`）、`wrangler`、その依存は対象外とする。`OR`の式は、いずれかが許可されていれば可とする。フォント・アイコンのパッケージは例外とし、`@fontsource-variable/noto-sans-jp`（SIL OFL 1.1）と、rehype-mermaidの依存の`@fortawesome/fontawesome-free`（CC-BY-4.0、SIL OFL 1.1、MIT）を許可する。Font Awesomeのアイコンは表示義務があるため、教材のMermaidの図では使わない。ビルド専用ツール（TeX Live、mupdf-toolsなど）は対象外。図に埋め込む原ノ味角ゴシックはSIL OFL 1.1 |
 | フレームワーク | Astro + @astrojs/node（standalone）または@astrojs/cloudflare | 教材ページは静的生成。ユーザーの状態を扱うページのみ`prerender = false`。アダプターは利用者が選ぶ（[配布とリポジトリの構成](distribution.md#アダプター)） |
 | UI | React | 出題画面などをislandとして配置 |
-| アイコン | Material Symbols（Outlined） | Apache-2.0。可変ウェイトのため、本文のフォント（Noto Sans JP）に線の太さを合わせられる。使い方は[出題画面と学習フロー](lesson-screen.md) |
+| アイコン | Material Symbols（Outlined）のSVG（`@material-symbols/svg-400`、`@material-symbols/svg-600`） | Apache-2.0。使用するアイコンのみをビルド時にインラインのSVGとして埋め込む（全アイコンを含むフォント（約4.0MB）を配信しないため。[Issue #42](https://github.com/Hue-215/OSLAF/issues/42)で決定）。ウェイトは400と600の2種を使い分ける。パッケージのSVGは光学サイズ48pxの字形のため、24pxで表示すると、可変フォントを光学サイズ24pxで描画した場合より線が約2割細い。フォントから字形を生成する案、`svg-500`・`svg-700`で代用する案と比較し、この差を許容した。使い方は[出題画面と学習フロー](lesson-screen.md#デザイントークン) |
 | サーバーとの通信 | Astro Actions | |
 | ORM | Drizzle | SQLite・PostgreSQL・D1に対応 |
 | DB | SQLite（`node:sqlite`）、D1 | アダプターで切り替える（`@astrojs/node`はSQLite、`@astrojs/cloudflare`はD1）。D1は、Cloudflare Workersでの試運転のため[Issue #36](https://github.com/Hue-215/OSLAF/issues/36)で追加した。SQLite・D1とも、本番の公開に向けて再選定する。認証の導入前から進捗をユーザーIDに紐付けて保存。データモデルは[進捗のデータ](progress.md#進捗のデータ)、実装は[DBの実装](progress.md#dbの実装) |
 | 教材 | MDX + Content Collections | frontmatterをzodで検証。構成と書き方は[教材の構成](content-schema.md) |
 | 数式 | KaTeX | remark-math + rehype-katexでビルド時に変換。Astro 7.4の時点で標準のMarkdownの処理系（`satteri`）はremark・rehypeのプラグインを実行しないため、integrationが`markdown.processor`に`@astrojs/markdown-remark`の`unified()`を設定する。MDXもこの設定を引き継ぐ |
-| 図 | Mermaid | rehype-mermaidでビルド時にSVGへ変換 |
+| 図 | Mermaid | rehype-mermaidでビルド時にSVGへ変換。見た目はデザイントークンに合わせる（[教材の構成](content-schema.md#変換)） |
 | グラフ | matplotlib | せん断力図、応力ひずみ線図、P-V線図など座標上のグラフ。ビルド時にSVGを出力。スクリプトは科目のリポジトリで管理（配置は[教材の構成](content-schema.md#図)）。科目のスクリプトを信頼しないため、Linuxのカーネルの機能（Landlock・seccomp）で隔離して実行し、出力したSVGを検査する（[変換の隔離](content-schema.md#変換の隔離)、[図のSVGの検査](content-schema.md#図のsvgの検査)。[Issue #39](https://github.com/Hue-215/OSLAF/issues/39)で決定）。ビルドには、Landlockが有効なLinux 6.2以降が必要 |
 | インタラクティブな図 | JSXGraph | 方針の例外として、ブラウザ上で描画 |
 | 模式図 | TikZ + dvisvgm | 荷重図、断面図、工具形状など。TeX Liveでビルド時にSVGへ変換し、図のデザインを統一。`\directlua`で任意のLuaのコードを実行できるため、matplotlibと同じく隔離して実行する |

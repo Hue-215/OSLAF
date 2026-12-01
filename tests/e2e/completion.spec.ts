@@ -1,6 +1,6 @@
 // レッスンの完了の記録。docs/progress.md の確認項目のうち #6 の範囲
 import { expect, type Page, test } from '@playwright/test';
-import { answer, backLink, graph, icon, mainButton, openLesson, press, progressBar, waitReady } from '../helpers/lesson.ts';
+import { answer, backLink, expectIcon, graph, icon, mainButton, openLesson, press, progressBar, waitReady } from '../helpers/lesson.ts';
 import { blockExternal, startServer, type TestServer } from '../helpers/server.ts';
 import { exampleDirs } from './global-setup.ts';
 
@@ -129,6 +129,7 @@ test('失敗時に「保存に失敗しました」と「再試行」を表示�
 
   await press(page, '結果を見る');
   await expect(page.getByText('保存に失敗しました')).toBeVisible();
+  await expectIcon(icon(page.locator('main'), 'error'), 400);
   await expect(mainButton(page)).toBeEnabled();
   expect(server.rows()).toEqual([]);
 

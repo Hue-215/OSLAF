@@ -3,6 +3,7 @@
 import { getCollection } from 'astro:content';
 import curriculum from 'virtual:oslaf/curriculum';
 import { getDatabase } from 'virtual:oslaf/db';
+import Icon from '../components/Icon.astro';
 import Layout from '../components/Layout.astro';
 import { getCompletedLessonIds, LOCAL_USER_ID } from '../progress.ts';
 import { computeUnitProgress } from '../unit-status.ts';
@@ -50,7 +51,7 @@ const units = subject.units.map((unit) => {
   <header class="app-header">
     <div class="header-row">
       <a class="icon-button" href="/map/">
-        <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+        <Icon name="arrow_back" />
         <span class="visually-hidden">マップに戻る</span>
       </a>
       <div class="header-titles">
@@ -72,9 +73,7 @@ const units = subject.units.map((unit) => {
               {unit.name}
             </h2>
             {unit.state === 'done' && (
-              <span class="material-symbols-outlined unit-done" aria-hidden="true">
-                check_circle
-              </span>
+              <Icon name="check_circle" class="unit-done" />
             )}
             <span class="unit-progress" data-testid="unit-progress">
               {unit.done} / {unit.total}
@@ -99,12 +98,7 @@ const units = subject.units.map((unit) => {
             {unit.lessons.map((lesson) => (
               <li>
                 <a class="lesson-row" href={lesson.href} data-next={lesson.next ? '' : undefined}>
-                  <span
-                    class:list={['material-symbols-outlined', 'lesson-check', { hidden: !lesson.completed }]}
-                    aria-hidden="true"
-                  >
-                    check
-                  </span>
+                  <Icon name="check" class={['lesson-check', { hidden: !lesson.completed }]} />
                   <span class="lesson-title">
                     {lesson.title}
                     {lesson.completed && <span class="visually-hidden">（完了）</span>}
@@ -112,9 +106,7 @@ const units = subject.units.map((unit) => {
                   </span>
                   <span class="lesson-end" data-testid="lesson-end">
                     <span>{lesson.questionCount}問</span>
-                    <span class="material-symbols-outlined" aria-hidden="true">
-                      chevron_right
-                    </span>
+                    <Icon name="chevron_right" />
                   </span>
                 </a>
               </li>

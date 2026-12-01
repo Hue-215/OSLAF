@@ -1,6 +1,8 @@
 // 科目単体のプレビュー（examples/subject）。ユニット一覧、図と数式の変換、問題数
 // docs/distribution.md#確認項目、docs/content-schema.md#確認項目
-import { expect, test } from '@playwright/test';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, type Locator, test } from '@playwright/test';
 import { blockExternal, startServer, type TestServer } from '../helpers/server.ts';
 import { exampleDirs } from './global-setup.ts';
 
@@ -68,6 +70,81 @@ test('Mermaidの図が、ライトとダークの <picture> として含まれ�
   await expect(picture).toBeAttached();
   await expect(picture.locator('source[media*="prefers-color-scheme: dark"]')).toBeAttached();
   await expect(picture.locator('img')).toBeAttached();
+});
+
+/** Mermaidの図の <img> の src、または <source> の srcset のデータURIを、SVGの文字列（小文字）に戻す */
+async function mermaidSvg(locator: Locator, attribute: 'src' | 'srcset'): Promise<string> {
+  const uri = (await locator.getAttribute(attribute))!;
+  expect(uri.startsWith('data:image/svg+xml,')).toBe(true);
+  return decodeURIComponent(uri.slice('data:image/svg+xml,'.length)).toLowerCase();
+}
+
+// MermaidはSVGの中のCSSを、カンマの後の空白を省いて出力する
+const mermaidFont = /font-family:'noto sans jp',\s*'noto sans cjk jp',\s*sans-serif/;
+
+// docs/content-schema.md#mermaidの図の見た目。図の種類ごとの色とフォントは tests/unit/mermaid-theme.test.ts で確認する
+const mermaidThemes = [
+  {
+    scheme: 'ライト',
+    locator: 'main picture img',
+    attribute: 'src',
+    tokens: ['#e4dedb', '#6e6461', '#1f1b1a'],
+    // Mermaidの default テーマの色
+    defaults: ['#ececff', '#9370db'],
+  },
+  {
+    scheme: 'ダーク',
+    locator: 'main picture source[media*="prefers-color-scheme: dark"]',
+    attribute: 'srcset',
+    tokens: ['#2a2422', '#a0938e', '#ede7e4'],
+    // Mermaidの dark テーマの色
+    defaults: ['#1f2020', '#cccccc'],
+  },
+] as const;
+
+for (const theme of mermaidThemes) {
+  test(`Mermaidの図の${theme.scheme}テーマ版が、デザイントークンの色とフォントで描画される`, async ({ page }) => {
+    await page.goto(`${server.url}/math/calc/derivative/`);
+
+    const svg = await mermaidSvg(page.locator(theme.locator).first(), theme.attribute);
+    for (const color of theme.tokens) expect(svg, color).toContain(color);
+    for (const color of theme.defaults) expect(svg, color).not.toContain(color);
+    expect(svg).toMatch(mermaidFont);
+    expect(svg).not.toContain('arial');
+  });
+}
+
+/** ディレクトリの中のファイルのパス（再帰） */
+function filesIn(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+    entry.isDirectory() ? filesIn(join(dir, entry.name)) : [join(dir, entry.name)],
+  );
+}
+
+test('ビルドの成果物に、Material Symbolsのフォントのファイルと @font-face を含まない', () => {
+  // docs/tech-stack.md#決定（アイコン）
+  const files = filesIn(join(exampleDirs.subject, 'dist'));
+  expect(files.length).toBeGreaterThan(0);
+  expect(files.filter((file) => /material-symbols/i.test(file))).toEqual([]);
+  for (const file of files.filter((file) => file.endsWith('.css'))) {
+    expect(readFileSync(file, 'utf8'), file).not.toMatch(/Material Symbols/i);
+  }
+});
+
+test('ユニット一覧・マップ・出題画面で、Material Symbolsのフォントを要求・読み込みしない', async ({ page }) => {
+  const requested: string[] = [];
+  page.on('request', (request) => requested.push(request.url()));
+
+  for (const path of ['/math/', '/map/', '/math/trig/unit-circle/']) {
+    await page.goto(`${server.url}${path}`);
+    await page.evaluate(() => document.fonts.ready);
+    const families = await page.evaluate(() => [...document.fonts].map((font) => font.family));
+    expect(
+      families.filter((family) => /Material Symbols/i.test(family)),
+      path,
+    ).toEqual([]);
+  }
+  expect(requested.filter((url) => /material-symbols/i.test(url))).toEqual([]);
 });
 
 test('PNGの画像が、Astroの標準の処理で表示される', async ({ page }) => {

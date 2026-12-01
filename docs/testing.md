@@ -67,7 +67,7 @@ E2Eは、次の属性・ロール・文言で画面の要素を取得する。�
 | 画面 | 要素 | 取得方法 |
 | --- | --- | --- |
 | 共通 | ヘッダー、本文 | `header`、`main`（各1つ） |
-| 共通 | アイコン | `.material-symbols-outlined`の合字の文字列（`check`など）。表示されているもののみを数える |
+| 共通 | アイコン | `svg[data-icon]`のアイコン名（`check`など）。表示されているもののみを数える。ウェイトは`data-weight` |
 | ユニット一覧 | ユニット | ユニット名をアクセシブルな名前に持つ`region`（見出しは`h2`） |
 | ユニット一覧 | ユニットの完了数 | `data-testid="unit-progress"`（`完了数 / 総数`） |
 | ユニット一覧 | レッスンの行 | `link`（レッスン名と「n問」を含む） |
@@ -113,7 +113,7 @@ E2Eは、次の属性・ロール・文言で画面の要素を取得する。�
 
 ## 外部への通信
 
-E2Eは、外部への通信を遮断して実行する（開発サーバーでの監視のテストを含む）。`examples/cloudflare`のビルド、`astro preview`、`wrangler`は、`WRANGLER_SEND_METRICS=false`で実行し、wranglerのテレメトリを送らない。フォントとKaTeXは自己ホストのため、遮断しても表示は変わらない。
+E2Eは、外部への通信を遮断して実行する（開発サーバーでの監視のテストを含む）。`examples/cloudflare`のビルド、`astro preview`、`wrangler`は、`WRANGLER_SEND_METRICS=false`で実行し、wranglerのテレメトリを送らない。フォントとKaTeXは自己ホスト、アイコンはインラインのSVGのため、遮断しても表示は変わらない。
 
 ## CI
 

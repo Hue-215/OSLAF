@@ -4,7 +4,9 @@ import { expect, type Page, test } from '@playwright/test';
 import {
   answer,
   backLink,
+  expectIcon,
   expectNoHorizontalScroll,
+  expectNoLigatureText,
   feedback,
   feedbackResult,
   graph,
@@ -17,6 +19,7 @@ import {
   unitCircle,
 } from '../helpers/lesson.ts';
 import { blockExternal, startServer, type TestServer } from '../helpers/server.ts';
+import { styleOf, tokenColor } from '../helpers/unit-list.ts';
 import { exampleDirs } from './global-setup.ts';
 
 let server: TestServer;
@@ -333,6 +336,31 @@ test('正解と解説の表示で、正解の選択肢に check、誤って選�
   await expect(icon(options(page).nth(2), 'check')).toHaveCount(0);
   await expect(icon(options(page).nth(3), 'check')).toHaveCount(0);
   await expect(icon(options(page).nth(3), 'close')).toHaveCount(0);
+  // 正誤のアイコンはウェイト600で、正解・不正解の色
+  await expectIcon(icon(options(page).nth(0), 'check'), 600);
+  await expectIcon(icon(options(page).nth(2), 'close'), 600);
+  expect(await styleOf(icon(options(page).nth(0), 'check'), 'fill')).toBe(await tokenColor(page, '--correct'));
+  expect(await styleOf(icon(options(page).nth(2), 'close'), 'fill')).toBe(await tokenColor(page, '--incorrect'));
+});
+
+test('戻るボタンのアイコンがウェイト400、フィードバックのアイコンがウェイト600のインラインのSVGで、正誤の色で表示される', async ({
+  page,
+}) => {
+  await open(page);
+  await expectIcon(icon(backLink(page), 'arrow_back'), 400);
+  await press(page, '次へ');
+
+  // 1回目の不正解：フィードバックの close
+  await answer(page, unitCircle.wrong[2]);
+  await expectIcon(icon(feedback(page), 'close'), 600);
+  expect(await styleOf(icon(feedback(page), 'close'), 'fill')).toBe(await tokenColor(page, '--incorrect'));
+  await press(page, 'もう一度');
+  await answer(page, unitCircle.correct[2]);
+  // 正解：フィードバックの check と、正解の選択肢の check
+  await expectIcon(icon(feedback(page), 'check'), 600);
+  expect(await styleOf(icon(feedback(page), 'check'), 'fill')).toBe(await tokenColor(page, '--correct'));
+  await expectIcon(icon(options(page).nth(unitCircle.correct[2][0]), 'check'), 600);
+  await expectNoLigatureText(page.locator('body'));
 });
 
 test('完了画面に、1回目の判定で正解した問題数と問題の総数を表示する', async ({ page }) => {

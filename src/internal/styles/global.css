@@ -76,9 +76,12 @@ a {
   outline-offset: 2px;
 }
 
-.material-symbols-outlined {
-  font-variation-settings: 'wght' 400;
-  user-select: none;
+/* アイコン（docs/lesson-screen.md#デザイントークン）。色は文字色に従う */
+.icon {
+  display: inline-block;
+  flex: none;
+  width: 24px;
+  height: 24px;
 }
 
 .visually-hidden {
@@ -384,12 +387,12 @@ a {
   white-space: nowrap;
 }
 
-.map-node-state .material-symbols-outlined {
+.map-node-state .icon {
   color: var(--accent);
 }
 
 .map-node[aria-current='true'] .map-node-state,
-.map-node[aria-current='true'] .map-node-state .material-symbols-outlined {
+.map-node[aria-current='true'] .map-node-state .icon {
   color: var(--bg);
 }
 
@@ -535,10 +538,6 @@ a {
 .option-mark {
   display: inline-flex;
   flex: none;
-}
-
-.mark {
-  font-variation-settings: 'wght' 600;
 }
 
 .mark-correct {
@@ -756,10 +755,6 @@ a {
 
 .feedback-incorrect {
   color: var(--incorrect);
-}
-
-.feedback-icon {
-  font-variation-settings: 'wght' 600;
 }
 
 .explanation {

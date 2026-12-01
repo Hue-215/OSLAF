@@ -1,7 +1,7 @@
 // マップ（docs/unit-list.md#マップ、#画面遷移）
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { expectNoHorizontalScroll, icon } from '../helpers/lesson.ts';
+import { expectIcon, expectNoHorizontalScroll, expectNoLigatureText, icon } from '../helpers/lesson.ts';
 import { sampleCurriculum } from '../helpers/sample-map.ts';
 import { blockExternal, startServer, type TestServer } from '../helpers/server.ts';
 import {
@@ -150,6 +150,24 @@ test('枠の状態の表示が、未着手はなし、学習中は完了数、�
     if (/\d/.test(state)) await expect(node, id).toContainText(new RegExp(state.replace(/ /g, '\\s*')));
     else await expect(node, id).not.toContainText(/\d\s*\/\s*\d/);
   }
+});
+
+test('アイコンがウェイト400のインラインのSVGで表示され、完了の check_circle はアクセント、最後に選んだユニットの枠では背景色になる', async ({
+  page,
+}) => {
+  await seedSampleProgress(page, server);
+  await pickUnit(page, 'math/trig');
+  await openMap(page);
+  const accent = await tokenColor(page, '--accent');
+  const bg = await tokenColor(page, '--bg');
+
+  await expectIcon(icon(listLink(page), 'arrow_back'), 400);
+  await expectIcon(icon(mapNode(page, 'math/vec'), 'check_circle'), 400);
+  await expectNoLigatureText(page.locator('body'));
+
+  await expect(mapNode(page, 'math/trig')).toHaveAttribute('aria-current', 'true');
+  expect(await styleOf(icon(mapNode(page, 'math/vec'), 'check_circle'), 'fill')).toBe(accent);
+  expect(await styleOf(icon(mapNode(page, 'math/trig'), 'check_circle'), 'fill')).toBe(bg);
 });
 
 test('遷移元の科目名と下線がアクセントで表示され、幅400pxでその列が見える位置までスクロールする', async ({ page }) => {
