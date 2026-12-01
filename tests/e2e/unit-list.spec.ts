@@ -1,7 +1,7 @@
 // ユニット一覧（docs/unit-list.md#ユニット一覧、#用語、#画面遷移）と、次のレッスン・ユニットの状態（docs/progress.md#確認項目）
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { expectNoHorizontalScroll, icon, waitReady } from '../helpers/lesson.ts';
+import { expectIcon, expectNoHorizontalScroll, expectNoLigatureText, icon, waitReady } from '../helpers/lesson.ts';
 import { blockExternal, startServer, type TestServer } from '../helpers/server.ts';
 import {
   contrastRatio,
@@ -99,6 +99,29 @@ test('完了したレッスンに check が表示され、レッスン名の左�
     (await lessonRows(page).all()).map(async (row) => (await row.getByText(/のレッスン\d/).boundingBox())!.x),
   );
   expect(new Set(lefts.map(Math.round)).size).toBe(1);
+});
+
+test('アイコンが、ウェイト400のインラインのSVGとして24px×24pxで表示され、合字の文字列を含まない', async ({ page }) => {
+  await seedSampleProgress(page, server);
+  await open(page, 'math');
+
+  await expectIcon(icon(mapLink(page), 'arrow_back'), 400);
+  const trig = unitRegion(page, '三角関数');
+  await expectIcon(icon(trig, 'check_circle'), 400);
+  const row = trig.getByRole('link').first();
+  await expectIcon(icon(row, 'check'), 400);
+  await expectIcon(icon(row, 'chevron_right'), 400);
+  await expectNoLigatureText(page.locator('body'));
+});
+
+test('完了したレッスンの check と、完了したユニットの check_circle が、アクセントの色で表示される', async ({ page }) => {
+  await seedSampleProgress(page, server);
+  await open(page, 'math');
+  const accent = await tokenColor(page, '--accent');
+
+  const trig = unitRegion(page, '三角関数');
+  expect(await styleOf(icon(trig.getByRole('link').first(), 'check'), 'fill')).toBe(accent);
+  expect(await styleOf(icon(trig, 'check_circle'), 'fill')).toBe(accent);
 });
 
 test('次のレッスンが、学習中のユニットと、科目内で最初の未完了のユニットに表示される', async ({ page }) => {

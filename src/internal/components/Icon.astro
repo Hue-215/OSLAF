@@ -1,0 +1,18 @@
+---
+// アイコン（docs/lesson-screen.md#デザイントークン）。LessonPlayer.tsx の Icon と同じ要素を出力する
+import { ICON_VIEW_BOX, type IconSpec, iconPath } from '../icons.ts';
+
+type Props = IconSpec & { class?: string | Record<string, boolean> | (string | Record<string, boolean> | undefined)[] };
+const { name, weight = 400, class: className } = Astro.props;
+---
+
+<svg
+  class:list={['icon', className]}
+  data-icon={name}
+  data-weight={weight}
+  viewBox={ICON_VIEW_BOX}
+  width="24"
+  height="24"
+  fill="currentColor"
+  aria-hidden="true"
+  focusable="false"><path d={iconPath(name, weight)}></path></svg>

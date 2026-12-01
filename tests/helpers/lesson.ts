@@ -9,9 +9,30 @@ export const feedback = (page: Page): Locator => page.getByTestId('feedback');
 export const feedbackResult = (page: Page): Locator => page.getByTestId('feedback-result');
 export const progressBar = (page: Page): Locator => page.getByRole('progressbar');
 export const backLink = (page: Page): Locator => page.getByRole('link', { name: 'ユニット一覧に戻る' });
-/** 要素の中の、表示されているアイコン（Material Symbolsの合字の文字列が name のもの） */
-export const icon = (locator: Locator, name: string): Locator =>
-  locator.locator('.material-symbols-outlined', { hasText: new RegExp(`^\\s*${name}\\s*$`) }).filter({ visible: true });
+/** 要素の中の、表示されているアイコン（インラインのSVGの data-icon が name のもの。docs/testing.md#e2eが依存する画面の要素） */
+export const icon = (locator: Locator, name: string): Locator => locator.locator(`svg[data-icon="${name}"]`).filter({ visible: true });
+
+/** アイコンが、指定したウェイトのインラインのSVGとして24px×24pxで表示されている（docs/lesson-screen.md#デザイントークン） */
+export async function expectIcon(locator: Locator, weight: 400 | 600) {
+  await expect(locator).toHaveCount(1);
+  await expect(locator).toHaveAttribute('data-weight', String(weight));
+  await expect(locator).toHaveAttribute('aria-hidden', 'true');
+  await expect(locator).toHaveAttribute('viewBox', '0 -960 960 960');
+  await expect(locator).toHaveAttribute('fill', 'currentColor');
+  await expect(locator.locator('path')).toHaveAttribute('d', /\S/);
+  const box = (await locator.boundingBox())!;
+  expect([box.width, box.height]).toEqual([24, 24]);
+}
+
+/** 合字の文字列（Material Symbolsのフォントのアイコン名）が、要素の表示されている文字列に含まれない */
+export async function expectNoLigatureText(locator: Locator) {
+  // textContent はインラインのスクリプトの文字列も含むため、表示されている文字列（innerText）で確認する
+  // biome-ignore lint/performance/useDomNodeTextContent: 表示されている文字列のみを対象にするため
+  const text = await locator.innerText();
+  for (const name of ['arrow_back', 'check_circle', 'chevron_right', 'drag_indicator', 'check', 'close', 'error']) {
+    expect(text, name).not.toMatch(new RegExp(`(?<![\\w])${name}(?![\\w])`));
+  }
+}
 
 /** 出題画面を開き、islandのハイドレーションの完了（data-ready）を待つ */
 export async function openLesson(page: Page, url: string) {

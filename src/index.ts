@@ -12,6 +12,7 @@ import remarkMath from 'remark-math';
 import { resolveCurriculum } from './internal/curriculum.ts';
 import remarkFigures from './internal/figures/remark-figures.ts';
 import { hasLessonSourceIssues, lessonKey, validBody } from './internal/lesson-source.ts';
+import { mermaidConfigs } from './internal/mermaid-theme.ts';
 import remarkQuestions from './internal/questions/remark-questions.ts';
 
 export interface OslafOptions {
@@ -74,7 +75,11 @@ export default function oslaf(options: OslafOptions = {}): AstroIntegration {
                 // 並び替え・組み合わせの初期表示の構造を、レッスンのMDXに限って組み立てる
                 [remarkQuestions, { isLesson: (path: string) => lessonFiles.has(lessonKey(path)) }],
               ],
-              rehypePlugins: [rehypeKatex, [rehypeMermaid, { strategy: 'img-svg', dark: true }]],
+              rehypePlugins: [
+                rehypeKatex,
+                // 見た目はデザイントークンに合わせる（docs/content-schema.md#mermaidの図の見た目）
+                [rehypeMermaid, { strategy: 'img-svg', mermaidConfig: mermaidConfigs.light, dark: mermaidConfigs.dark }],
+              ],
             }),
             syntaxHighlight: { type: 'shiki', excludeLangs: ['math', 'mermaid'] },
           },

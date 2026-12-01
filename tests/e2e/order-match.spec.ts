@@ -2,7 +2,9 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import {
+  expectIcon,
   expectNoHorizontalScroll,
+  expectNoLigatureText,
   feedback,
   feedbackResult,
   icon,
@@ -217,6 +219,13 @@ test.describe('並び替え', () => {
     await expect(mainButton(page)).toBeEnabled();
   });
 
+  test('ドラッグハンドルのアイコンが、ウェイト400のインラインのSVGとして24px×24pxで表示され、合字の文字列を含まない', async ({ page }) => {
+    await openOrder(page);
+
+    for (const item of await orderItems(page).all()) await expectIcon(icon(orderHandle(item), 'drag_indicator'), 400);
+    await expectNoLigatureText(page.locator('main'));
+  });
+
   test('正解と解説の表示で、各項目に正誤のアイコンを表示し、誤った項目に正解の位置を併記する', async ({ page }) => {
     await openOrder(page);
     await moveByKeys(page, 1, 0); // [0, 2, 3, 1]
@@ -235,6 +244,9 @@ test.describe('並び替え', () => {
       await expect(icon(items.nth(i), 'close')).toHaveCount(1);
       await expect(icon(items.nth(i), 'check')).toHaveCount(0);
     }
+    // 正誤のアイコンはウェイト600
+    await expectIcon(icon(items.nth(0), 'check'), 600);
+    await expectIcon(icon(items.nth(1), 'close'), 600);
     await expect(items.nth(0).locator('[data-order-note]')).toBeHidden();
     await expect(items.nth(1).locator('[data-order-note]')).toHaveText('正解：3番目');
     await expect(items.nth(2).locator('[data-order-note]')).toHaveText('正解：4番目');

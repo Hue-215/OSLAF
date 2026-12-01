@@ -2,6 +2,7 @@
 // マップ（docs/unit-list.md#マップ）。配置は map-layout.ts、強調の初期描画はサーバー側で行う
 import curriculum from 'virtual:oslaf/curriculum';
 import { getDatabase } from 'virtual:oslaf/db';
+import Icon from '../components/Icon.astro';
 import Layout from '../components/Layout.astro';
 import { HEAD_HEIGHT, layoutMap, NODE_HEIGHT, NODE_WIDTH } from '../map-layout.ts';
 import { getCompletedLessonIds, LOCAL_USER_ID } from '../progress.ts';
@@ -59,7 +60,7 @@ const sourceColumn = layout.columns.find((column) => column.subjectId === source
   <header class="app-header">
     <div class="header-row">
       <a class="icon-button" href={`/${source.id}/?from=map`}>
-        <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+        <Icon name="arrow_back" />
         <span class="visually-hidden">ユニット一覧に戻る</span>
       </a>
       <div class="header-titles">
@@ -121,9 +122,7 @@ const sourceColumn = layout.columns.find((column) => column.subjectId === source
                 {node.progress.state === 'doing' && `${node.progress.done} / ${node.progress.total}`}
                 {node.progress.state === 'done' && (
                   <>
-                    <span class="material-symbols-outlined" aria-hidden="true">
-                      check_circle
-                    </span>
+                    <Icon name="check_circle" />
                     <span class="visually-hidden">完了</span>
                   </>
                 )}

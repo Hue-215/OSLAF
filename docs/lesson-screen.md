@@ -208,9 +208,20 @@
 
 フォントは見出し・ボタン・本文ともNoto Sans JPとし、見出しとボタンは太字（700）、本文は標準（400）とする。
 
-アイコンはMaterial Symbols（Outlined、Apache-2.0）とする。ウェイトは本文に合わせて400とし、正誤のアイコンのみ600とする。
+アイコンはMaterial Symbols（Outlined、Apache-2.0）とする。ウェイトは本文に合わせて400とし、正誤のアイコン（選択肢・項目の正誤と、フィードバック）のみ600とする。
 
-本実装では、フォントを自己ホストとする。Noto Sans JPは`@fontsource-variable/noto-sans-jp`、Material Symbolsは`material-symbols`、KaTeXのCSSとフォントは`katex`のパッケージから読み込む（外部への通信なしで表示できるようにするため）。
+本実装では、アイコンを`@material-symbols/svg-400`・`@material-symbols/svg-600`の`outlined/`のSVGから、ビルド時にインラインの`<svg>`として埋め込む（[Issue #42](https://github.com/Hue-215/OSLAF/issues/42)で決定。理由と線の太さの差は[技術選定](tech-stack.md#決定)を参照）。
+
+| 項目 | 内容 |
+| --- | --- |
+| 共通化 | `src/internal/icons.ts`が、使用するアイコン名とウェイトの組ごとにパスのデータを持つ。Astroの`Icon.astro`と、`LessonPlayer.tsx`の`Icon`は、この表から出力する。表にない組は型の検査で誤りにする |
+| 入力 | アイコン名（`name`）、ウェイト（`weight`。`400`が既定、または`600`）、追加のクラス |
+| 大きさ | 24px×24px |
+| 色 | `fill="currentColor"`。要素の文字色に従う |
+| 読み上げ | `aria-hidden="true"`。読み上げる場合は、別の要素で文言を添える |
+| 属性 | `class="icon"`、`data-icon`（アイコン名）、`data-weight`（ウェイト） |
+
+本実装では、フォントを自己ホストとする。Noto Sans JPは`@fontsource-variable/noto-sans-jp`、KaTeXのCSSとフォントは`katex`のパッケージから読み込む（外部への通信なしで表示できるようにするため）。
 
 テーマは`prefers-color-scheme`に従う。
 

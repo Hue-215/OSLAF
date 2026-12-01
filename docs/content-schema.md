@@ -269,7 +269,7 @@ remarkプラグインが`.tex`・`.py`の画像を、`<span class="oslaf-figure"
 | --- | --- | --- |
 | TikZ | `tikzpicture`環境。前に`\usetikzlibrary`を置ける | フレームワークの前文（`standalone`、`luatexja`、`tikz`）で包み、`lualatex -no-shell-escape --nosocket`でPDFにし、`dvisvgm --pdf --no-fonts --exact-bbox`でSVGにする |
 | matplotlib | pyplotで現在の図に描くスクリプト。`savefig`は呼ばない | フレームワークの実行用スクリプトが、フォント（TeX Liveに含まれる原ノ味角ゴシック）と既定のスタイルを設定してからスクリプトを実行し、文字をパスにした透明な背景のSVGを保存する |
-| Mermaid | コードブロック | rehype-mermaid（`img-svg`。ダークテーマ版も生成し、`<picture>`で切り替える） |
+| Mermaid | コードブロック | rehype-mermaid（`img-svg`。ダークテーマ版も生成し、`<picture>`で切り替える）。見た目は[Mermaidの図の見た目](#mermaidの図の見た目)を参照 |
 
 Pythonは、環境変数`OSLAF_PYTHON`、省略時は`PATH`の`python3`を使う。TikZの変換でも、[隔離](#変換の隔離)の起動スクリプトにPythonを使う。科目のスクリプトが使えるPythonのパッケージは、[配布とリポジトリの構成](distribution.md#フレームワークのリポジトリ)の`requirements.txt`のものに限る。
 
@@ -289,6 +289,34 @@ Pythonは、環境変数`OSLAF_PYTHON`、省略時は`PATH`の`python3`を使う
 - 隔離せずに変換したか（`OSLAF_UNSAFE_FIGURES=1`）
 
 変換に失敗した場合は、MDXと図のソースのパス、ツールのエラー出力を表示してビルドを失敗させる。1つの図の変換が120秒以内に終わらない場合、matplotlibの図で原ノ味角ゴシックが見つからない場合、変換を[隔離](#変換の隔離)できない場合、変換結果が[図のSVGの検査](#図のsvgの検査)に反する場合も、失敗とする。
+
+### Mermaidの図の見た目
+
+Mermaidの図は、出題画面の[デザイントークン](lesson-screen.md#デザイントークン)に合わせる（[Issue #34](https://github.com/Hue-215/OSLAF/issues/34)で決定）。変換方式は`img-svg`のまま、Mermaidの`base`テーマに、テーマごとの`themeVariables`を設定する。ライトテーマの設定はrehype-mermaidの`mermaidConfig`、ダークテーマの設定は`dark`に渡す（`dark: true`はMermaidの`dark`テーマになるため）。設定は`src/internal/mermaid-theme.ts`に置く。
+
+| 要素 | 見た目 |
+| --- | --- |
+| ノード | 背景は`--fg-faint`、枠線は1pxの`--fg-muted`。`--fg-faint`は背景とのコントラスト比が低く（ライト1.28:1、ダーク1.37:1）、塗りだけでは図形の境界が見えないため、背景に対して5.5:1（ライト）・7.06:1（ダーク）の`--fg-muted`で枠線を付ける |
+| サブグラフ | 背景は`--bg`、枠線は1pxの`--fg-muted` |
+| エッジ（矢印の線） | 1pxの`--fg-muted`。ラベルの背景は`--bg` |
+| 文字 | `--fg`。大きさはSVGの座標で16px（本文の`1rem`と同じ）。本文の幅より広い図は`max-width: 100%`で縮小され、表示上の文字も小さくなる |
+| フォント | `'Noto Sans JP', 'Noto Sans CJK JP', sans-serif`。`<img>`の中からはページのWebフォントを使えないため、閲覧環境のフォントを使う（Windows・macOSでは実質`sans-serif`）。設定の最上位の`fontFamily`と`themeVariables.fontFamily`の両方に指定する（`mermaid-isomorphic`は最上位の既定に`arial,sans-serif`を入れるため） |
+
+アクセント・正解・不正解の色は、操作の状態や正誤を表すため使わない。Mermaidの変数とトークンの対応は次のとおり。
+
+| Mermaidの変数 | トークン |
+| --- | --- |
+| `background`、`secondaryColor`、`tertiaryColor`、`clusterBkg`、`edgeLabelBackground` | `--bg` |
+| `primaryColor`、`mainBkg`、`noteBkgColor`、`actorBkg`、`labelBoxBkgColor` | `--fg-faint` |
+| `primaryBorderColor`、`nodeBorder`、`secondaryBorderColor`、`tertiaryBorderColor`、`clusterBorder`、`noteBorderColor`、`actorBorder`、`labelBoxBorderColor`、`lineColor`、`actorLineColor`、`signalColor` | `--fg-muted` |
+| `primaryTextColor`、`secondaryTextColor`、`tertiaryTextColor`、`textColor`、`titleColor`、`noteTextColor`、`actorTextColor`、`signalTextColor`、`labelTextColor`、`loopTextColor` | `--fg` |
+| `darkMode` | ダークテーマでのみ`true` |
+
+調整はフローチャート（`flowchart`）とシーケンス図（`sequenceDiagram`）で確認した。ほかの種類も同じ変数の色になるが、次は対象外とする。
+
+- 区別に多色を使う図（円グラフ、ガントチャートなど）の配色。デザイントークンに分類用の色がなく、`base`テーマの派生の色では背景と区別できない部分が出る
+- ノードの角丸（`--radius`）。`themeVariables`では指定できないため
+- 閲覧環境のフォントとビルド時の計測の差による、ラベルの幅のずれ（`img-svg`の制約）
 
 ### 変換の隔離
 

@@ -14,6 +14,7 @@ import {
   useState,
 } from 'react';
 import { createPortal, flushSync } from 'react-dom';
+import { ICON_VIEW_BOX, type IconSpec, iconPath } from '../icons.ts';
 import type { PageType } from '../lesson-body.ts';
 import {
   initialMatchState,
@@ -291,11 +292,24 @@ function PartnerContent({ content }: { content: HTMLElement }) {
   return <div className="prose" ref={fill} />;
 }
 
-const Icon = ({ name, className }: { name: string; className?: string }) => (
-  <span className={`material-symbols-outlined${className ? ` ${className}` : ''}`} aria-hidden="true">
-    {name}
-  </span>
-);
+/** アイコン（docs/lesson-screen.md#デザイントークン）。Icon.astro と同じ要素を出力する */
+function Icon({ name, weight = 400, className }: IconSpec & { className?: string }) {
+  return (
+    <svg
+      className={`icon${className ? ` ${className}` : ''}`}
+      data-icon={name}
+      data-weight={weight}
+      viewBox={ICON_VIEW_BOX}
+      width="24"
+      height="24"
+      fill="currentColor"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d={iconPath(name, weight)} />
+    </svg>
+  );
+}
 
 /** 正解と解説を表示する状態での、選択肢の正誤のアイコン */
 function OptionMark({ correct, selected }: { correct: boolean; selected: boolean }) {
@@ -303,7 +317,7 @@ function OptionMark({ correct, selected }: { correct: boolean; selected: boolean
   if (selected) {
     return (
       <>
-        <Icon name="close" className="mark mark-incorrect" />
+        <Icon name="close" weight={600} className="mark-incorrect" />
         <span className="visually-hidden">誤って選択</span>
       </>
     );
@@ -315,7 +329,7 @@ function OptionMark({ correct, selected }: { correct: boolean; selected: boolean
 function ResultMark({ correct }: { correct: boolean }) {
   return (
     <>
-      <Icon name={correct ? 'check' : 'close'} className={`mark ${correct ? 'mark-correct' : 'mark-incorrect'}`} />
+      <Icon name={correct ? 'check' : 'close'} weight={600} className={correct ? 'mark-correct' : 'mark-incorrect'} />
       <span className="visually-hidden">{correct ? '正解' : '不正解'}</span>
     </>
   );
@@ -806,7 +820,7 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
             className={`feedback ${judgement.correct ? 'feedback-correct' : 'feedback-incorrect'}`}
             data-testid="feedback"
           >
-            <Icon name={judgement.correct ? 'check' : 'close'} className="feedback-icon" />
+            <Icon name={judgement.correct ? 'check' : 'close'} weight={600} />
             <span className="feedback-result" data-testid="feedback-result">
               {judgement.correct ? '正解' : '不正解'}
             </span>
