@@ -154,3 +154,20 @@ test('PNGの画像が、Astroの標準の処理で表示される', async ({ pag
   await expect(image).toBeVisible();
   await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
 });
+
+test('図のみの段落の図とMermaidの図が、本文の幅の中央に表示される', async ({ page }) => {
+  /** 図の中心と本文（.prose）の中心の水平方向の差 */
+  const offset = (figure: Locator) =>
+    figure.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const prose = (element.closest('.prose') as HTMLElement).getBoundingClientRect();
+      return Math.abs(box.left + box.width / 2 - (prose.left + prose.width / 2));
+    });
+
+  await page.goto(`${server.url}/math/trig/unit-circle/`);
+  await expect.poll(() => offset(page.locator('main .oslaf-figure').first())).toBeLessThan(1);
+  await page.goto(`${server.url}/math/trig/graph/`);
+  await expect.poll(() => offset(page.getByRole('img', { name: '1周期分の波の模式図' }))).toBeLessThan(1);
+  await page.goto(`${server.url}/math/calc/derivative/`);
+  await expect.poll(() => offset(page.locator('main picture img').first())).toBeLessThan(1);
+});

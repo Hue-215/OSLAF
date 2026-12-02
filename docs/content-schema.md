@@ -290,6 +290,13 @@ Pythonは、環境変数`OSLAF_PYTHON`、省略時は`PATH`の`python3`を使う
 
 変換に失敗した場合は、MDXと図のソースのパス、ツールのエラー出力を表示してビルドを失敗させる。1つの図の変換が120秒以内に終わらない場合、matplotlibの図で原ノ味角ゴシックが見つからない場合、変換を[隔離](#変換の隔離)できない場合、変換結果が[図のSVGの検査](#図のsvgの検査)に反する場合も、失敗とする。
 
+### 図の配置
+
+図のみの段落とMermaidの図は、ブロックの数式と揃えるため、中央揃えで表示する（[Issue #50](https://github.com/Hue-215/OSLAF/issues/50)）。
+
+- 図のみの段落は、中身が前後の空白を除いて図（`.tex`・`.py`の図、画像）のみの段落とする。rehypeプラグイン（`src/internal/figures/rehype-figure-paragraphs.ts`）が`oslaf-figure-paragraph`クラスを付ける。CSSでは段落の中のテキストの有無を判定できないため
+- 文中に置いた図は、インラインのまま表示する
+
 ### Mermaidの図の見た目
 
 Mermaidの図は、出題画面の[デザイントークン](lesson-screen.md#デザイントークン)に合わせる（[Issue #34](https://github.com/Hue-215/OSLAF/issues/34)で決定）。変換方式は`img-svg`のまま、Mermaidの`base`テーマに、テーマごとの`themeVariables`を設定する。ライトテーマの設定はrehype-mermaidの`mermaidConfig`、ダークテーマの設定は`dark`に渡す（`dark: true`はMermaidの`dark`テーマになるため）。設定は`src/internal/mermaid-theme.ts`に置く。
