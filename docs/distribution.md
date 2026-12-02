@@ -353,6 +353,7 @@ wranglerは、使う設定ファイルの隣の`.dev.vars`を読む。`astro pre
 
 - ジョブは別の仮想マシンで実行されるため、`build`で動く科目の図のスクリプトと依存のコードは、トークンに直接は到達できない。`build`のジョブは、シークレットを参照しない
 - `build`は、[Dockerfile](#dockerfile)のビルド用のステージと同じベースのイメージとパッケージを使う。`tex-packages.txt`はDebianのパッケージ名のため、Ubuntuのランナーに直接導入しない。`tex-packages.txt`が空か読めない場合は失敗する。図の変換の隔離（Landlock）は、GitHub Actionsのランナーのカーネルで動作する（フレームワークのCIで、コンテナの中のビルドを実行している）
+- アクションは、コミットのSHAで固定する（[アクションの固定](repository.md#アクションの固定)）。利用者が雛形を複製したときに、固定も引き継がれるようにするため
 - artifactは`dist`のみとする。`actions/upload-artifact`は既定で`.`で始まるファイルを除くため、`include-hidden-files: true`を指定する（`dist/client/.assetsignore`を含めるため）。ファイルがなければ失敗させ（`if-no-files-found: error`）、保持期間は1日とする（公開にのみ使い、`dist`は再ビルドで作れるため）
 - `deploy`は、トークンを渡すステップでパッケージを取得しないよう、`package-lock.json`で固定した依存を別のステップで導入する。インストールスクリプトは、後に実行するwranglerを改ざんできるため実行しない（`npm ci --ignore-scripts`）。インストールスクリプトを実行せずに導入したwranglerで公開できることは、`wrangler deploy --dry-run`で手動で確認した（自動テストの対象外）。wranglerは`npx`でなく`node_modules/.bin/wrangler`で実行する（`npx`は、ない場合に取得するため）
 - `deploy`は、同じ名前のartifactを`dist`にのみ取得する。ワークスペースの直下に展開すると、artifactに含めたファイルが`node_modules`などを上書きできるためである

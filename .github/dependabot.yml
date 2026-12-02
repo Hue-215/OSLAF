@@ -1,0 +1,22 @@
+# 依存の定期の更新（docs/repository.md#dependabot）
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+        exclude-patterns: [better-auth, "@biomejs/biome"]
+  - package-ecosystem: github-actions
+    directories: [/, /examples/cloudflare]
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
