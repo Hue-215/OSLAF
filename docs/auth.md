@@ -2,7 +2,7 @@
 
 ログインの方法と、ログインの状態に応じた進捗の扱い。[Issue #38](https://github.com/Hue-215/OSLAF/issues/38)で決定した。用語は[ユニット一覧とマップ](unit-list.md#用語)、進捗のデータは[進捗と表示状態の保存](progress.md#進捗のデータ)に従う。
 
-モックは[mocks/auth-mock.html](mocks/auth-mock.html)を原本とし、確認用に<https://claude.ai/artifact/8gpMGeU6HoNjSrg6GSNhRc>で公開している。
+モックは[mocks/auth-mock.html](mocks/auth-mock.html)にある。
 
 ## 方式
 
