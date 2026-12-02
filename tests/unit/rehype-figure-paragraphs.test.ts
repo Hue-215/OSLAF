@@ -34,8 +34,16 @@ describe('rehypeFigureParagraphs', () => {
     expect((tree.children[0] as Element).properties.className).toEqual(['note', 'oslaf-figure-paragraph']);
   });
 
-  it('文中の図を含む段落と、図のない段落には付けない', () => {
+  it('コンポーネントの中の段落にも付ける', () => {
+    const tree = fromHtml(`<div class="prose"><p>${figure}</p></div>`, { fragment: true }) as Root;
+    rehypeFigureParagraphs()(tree);
+    const paragraph = (tree.children[0] as Element).children[0] as Element;
+    expect(paragraph.properties.className).toEqual(['oslaf-figure-paragraph']);
+  });
+
+  it('文中の図、リンクで包んだ画像を含む段落と、図のない段落には付けない', () => {
     expect(marked(`<p>次の${figure}を見てください。</p>`)).toBe(false);
+    expect(marked('<p><a href="https://example.com/"><img src="a.png" alt="図"></a></p>')).toBe(false);
     expect(marked('<p><span class="katex">x</span></p>')).toBe(false);
     expect(marked('<p></p>')).toBe(false);
   });

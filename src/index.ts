@@ -80,7 +80,7 @@ export default function oslaf(options: OslafOptions = {}): AstroIntegration {
                 rehypeKatex,
                 // 見た目はデザイントークンに合わせる（docs/content-schema.md#mermaidの図の見た目）
                 [rehypeMermaid, { strategy: 'img-svg', mermaidConfig: mermaidConfigs.light, dark: mermaidConfigs.dark }],
-                // 図のみの段落を中央揃えにする（docs/content-schema.md#図の配置）
+                // 図のみの段落にクラスを付ける（docs/content-schema.md#図の配置）
                 rehypeFigureParagraphs,
               ],
             }),
