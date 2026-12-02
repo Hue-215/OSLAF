@@ -62,7 +62,7 @@ updates:
         update-types: [minor, patch]
         exclude-patterns: [better-auth, "@biomejs/biome"]
   - package-ecosystem: github-actions
-    directories: [/, /examples/cloudflare]
+    directory: /
     schedule:
       interval: weekly
     cooldown:
@@ -74,19 +74,17 @@ updates:
 
 - npmは、ルートの`package-lock.json`のみを対象とする。`examples/`は、ロックファイルを管理せず（`.gitignore`で除外）、フレームワークを`file:`で参照するため対象外とする
 - npmは、minorとpatchを1つのPRにまとめ、majorは依存ごとのPRとする。版を固定した`better-auth`（[ログインの再現](testing.md#ログインの再現)がCookieの内部の形式に依存する）と`@biomejs/biome`は、グループから除外し、依存ごとのPRで変更点を確認してから取り込む
-- GitHub Actionsは、すべての更新を1つのPRにまとめる。雛形のワークフローは利用者が複製して使うため、`examples/`の下の`.github/workflows/`を持つディレクトリ（現在は`/examples/cloudflare`）も対象とする
+- GitHub Actionsは、すべての更新を1つのPRにまとめる。対象はルートのワークフローのみとし、雛形のワークフローは[雛形のアクションの更新](#雛形のアクションの更新)に従って手動で更新する
 - 待機（`cooldown`）は、公開直後に乗っ取られた版を取り込まないためである。ビルドで動く依存は信頼できるものに限る（[自動デプロイ](distribution.md#自動デプロイ)）。待機はバージョンの更新にのみ適用され、セキュリティの更新は待機しない。待機は全体の日数（`default-days`）のみを指定する
 - PRの宛先は既定のブランチ（`develop`）とし、`target-branch`を指定しない
 - コンテナのイメージ（ワークフローの`container`、Dockerfileの`FROM`）は、Dependabotと固定の対象外とする。Issue #61の対象をnpmとGitHub Actionsに限ったためで、必要になった時点で検討する
 
-### 導入後の確認
+### 雛形のアクションの更新
 
-GitHub Actionsの対象に`/`以外のディレクトリを指定した場合に、そのディレクトリの`.github/workflows/`が対象になるかは、GitHubの文書で確認できなかった。また、設定の誤りはCIでは検出されず、Dependabotの画面にのみ表示される。このため、次を確認する。
+雛形のワークフロー（`examples/*/.github/workflows/`）は、Dependabotの対象外とする。`/examples/cloudflare`を対象に加えて実行した際（2026-12-02）、ログに`/examples/cloudflare`の処理が出力されたが、確認されたアクションはルートと共通のものに限られ、雛形のみで使うアクションは確認されなかったため、Dependabotは`/`以外のディレクトリの`.github/workflows/`を読まないと判断した。
 
-- `develop`に取り込んだ後、リポジトリの「Insights」→「Dependency graph」→「Dependabot」で、npmとGitHub Actionsの両方にエラーがなく、GitHub Actionsのログで`/examples/cloudflare/.github/workflows/`のファイルが読まれている
-- 最初のGitHub Actionsの更新のPRで、SHAとともに版のコメントが更新され、`/`と`/examples/cloudflare`の更新が1つのPRにまとまる
-
-雛形のファイルが読まれない場合は、`/examples/cloudflare`を対象から除外する。以降は、雛形のみで使うアクション（現在は`actions/upload-artifact`と`actions/download-artifact`）の新しい版を毎月手動で確認し、更新する。また、Dependabotの更新のPRで[アクションの固定](#アクションの固定)の確認項目（同じアクションは同じ版）が失敗した場合は、同じPRで雛形を手動で同じ版に統一してから取り込む。
+- 雛形のみで使うアクション（現在は`actions/upload-artifact`と`actions/download-artifact`）は、新しい版を毎月手動で確認し、[アクションの固定](#アクションの固定)に従って更新する
+- Dependabotの更新のPRで、[アクションの固定](#アクションの固定)の確認項目（同じアクションは同じ版）が失敗した場合は、同じPRで雛形を手動で同じ版に統一してから取り込む
 
 ## アクションの固定
 
@@ -108,8 +106,7 @@ GitHub Actionsの対象に`/`以外のディレクトリを指定した場合に
 
 | 仕様 | 確認項目 |
 | --- | --- |
-| アクションの固定 | 検査の対象のワークフローに、`.github/workflows/ci.yml`と`examples/cloudflare/.github/workflows/deploy.yml`が含まれる |
-| アクションの固定・Dependabot | `examples/`の下の`.github/workflows/`を持つディレクトリが、すべて検査の対象で、`.github/dependabot.yml`のGitHub Actionsの`directories`が、`/`とそれらのディレクトリに一致する |
+| アクションの固定 | 検査の対象のワークフローが、`.github/workflows/`と、`examples/`の下の`.github/workflows/`を持つすべてのディレクトリのファイルで、`.github/workflows/ci.yml`と`examples/cloudflare/.github/workflows/deploy.yml`を含む |
 | アクションの固定 | 各ワークフローで、YAMLとして読んだステップとジョブの`uses`がすべて`<所有者>/<リポジトリ>[/<パス>]@<40桁の16進数>`の形で、行のテキストに`uses: <値> # v<メジャー>.<マイナー>.<パッチ>`の形で書かれ、両者の件数と値が一致する |
 | アクションの固定 | すべてのワークフローで、同じアクション（同じリポジトリのアクションは、パスが違っても同じとし、所有者とリポジトリの名前の大文字と小文字を区別しない）が同じSHAと版である |
 | Dependabot | `.github/dependabot.yml`の内容が、本書の[Dependabot](#dependabot)のYAMLのブロックと一致する（テストは本書からYAMLを読む） |
@@ -121,6 +118,8 @@ GitHub Actionsの対象に`/`以外のディレクトリを指定した場合に
 | アクションの固定 | 各SHAが、コメントの版のタグが指すコミットのSHA（`gh api repos/<所有者>/<リポジトリ>/commits/<タグ> --jq .sha`）と一致し、その版がリリースから7日以上経過している | 固定の作業時 |
 | アクションの固定 | 固定の必須化を有効にした後、`develop`のCIが成功する | 必須化の時 |
 | Dependabot | アラートとセキュリティの更新が有効である | 公開前 |
-| Dependabot | [導入後の確認](#導入後の確認)の各項目 | `develop`への取り込みの後と、最初の更新の時 |
+| Dependabot | リポジトリの「Insights」→「Dependency graph」→「Dependabot」で、npmとGitHub Actionsの両方にエラーがない | `.github/dependabot.yml`の変更の後 |
+| Dependabot | 最初のGitHub Actionsの更新のPRで、SHAとともに版のコメントが更新される | 最初の更新の時 |
+| 雛形のアクションの更新 | 雛形のみで使うアクションが、[アクションの固定](#アクションの固定)の条件を満たす最新の版である | 毎月 |
 | ブランチとタグの保護 | Rulesetが表のとおりで、`develop`への直接のpushと、CIが失敗したPRの取り込みが拒否される | 公開時 |
 | Secret scanningとPush protection | 両方が有効で、検出されたアラートを確認した | 公開時 |
