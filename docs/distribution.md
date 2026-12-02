@@ -370,7 +370,7 @@ wranglerは、使う設定ファイルの隣の`.dev.vars`を読む。`astro pre
 - ワークフローの`GITHUB_TOKEN`の権限は、`contents: read`のみとする。checkoutは、認証情報を残さない（`persist-credentials: false`）
 - `deploy`は、`CLOUDFLARE_API_TOKEN`か`CLOUDFLARE_ACCOUNT_ID`が空の場合、最初のステップで名前を表示して失敗する
 - `wrangler deploy`に`--env`を付けない（[環境の分け方](#環境の分け方)）。ステージングに公開するワークフローを作る場合は、`build`のジョブに`CLOUDFLARE_ENV=staging`を与える
-- アクションは、雛形の作成時点の最新のメジャーバージョンとする。`cloudflare/wrangler-action`は使わない。wranglerのバージョンを`package-lock.json`で固定し、サードパーティのアクションを増やさないためである
+- アクションの版と固定は、[アクションの固定](repository.md#アクションの固定)に従う。雛形でもコミットのSHAで固定し、利用者が雛形を複製したときに固定も引き継がれるようにする。`cloudflare/wrangler-action`は使わない。wranglerのバージョンを`package-lock.json`で固定し、サードパーティのアクションを増やさないためである
 - ビルドのキャッシュ（aptのパッケージ、図の変換のキャッシュ）は設けない。必要になった時点で検討する
 - 公開に失敗した場合と、公開後にテーブルの移行が失敗した場合は、[テーブルの移行](#テーブルの移行)に従う。`npx wrangler rollback`は、手元で実行する
 
