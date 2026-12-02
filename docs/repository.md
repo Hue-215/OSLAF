@@ -79,6 +79,17 @@ updates:
 - PRの宛先は既定のブランチ（`develop`）とし、`target-branch`を指定しない
 - コンテナのイメージ（ワークフローの`container`、Dockerfileの`FROM`）は、Dependabotと固定の対象外とする。Issue #61の対象をnpmとGitHub Actionsに限ったためで、必要になった時点で検討する
 
+### 間接依存の版の指定
+
+上位のパッケージの版の範囲のため、Dependabotがセキュリティの更新を作れない間接依存は、`package.json`の`overrides`で版を指定する。
+
+| 依存 | 指定 | 理由 |
+| --- | --- | --- |
+| `katex` | `$katex`（直接依存と同じ版） | rehype-katex、remark-math、rehype-mermaidが`^0.16`を要求し、脆弱性（プロトタイプ汚染、0.18.2で修正）のある0.16系が入るため（Issue #71）。描画のCSSは直接依存の版から読むため、HTMLとCSSの版も一致する |
+
+- `overrides`は、このリポジトリでの開発とテストにのみ適用され、フレームワークを依存に加えた利用者のプロジェクトには適用されない
+- 上位のパッケージが修正済みの版を要求するようになった時点で、指定を削除する
+
 ### 雛形のアクションの更新
 
 雛形のワークフロー（`examples/*/.github/workflows/`）は、Dependabotの対象外とする。`/examples/cloudflare`を対象に加えて実行した際（2026-12-02）、ログに`/examples/cloudflare`の処理が出力されたが、確認されたアクションはルートと共通のものに限られ、雛形のみで使うアクションは確認されなかったため、Dependabotは`/`以外のディレクトリの`.github/workflows/`を読まないと判断した。
