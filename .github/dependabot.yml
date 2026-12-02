@@ -1,4 +1,4 @@
-# 依存の定期の更新（docs/repository.md#dependabot）
+# 依存の定期更新（docs/repository.md#dependabot）
 version: 2
 updates:
   - package-ecosystem: npm
