@@ -11,11 +11,15 @@ const D1_BINDING = 'OSLAF_DB';
  * drizzle() の引数の型は、D1の型（@cloudflare/workers-types）を導入しないと any になるため、自前で宣言する
  */
 interface D1Binding {
-  prepare(sql: string): { run(): Promise<unknown> };
+  prepare(sql: string): unknown;
+  batch(statements: unknown[]): Promise<unknown>;
 }
 
-const isD1Binding = (value: unknown): value is D1Binding =>
-  typeof value === 'object' && value !== null && typeof (value as { prepare?: unknown }).prepare === 'function';
+function isD1Binding(value: unknown): value is D1Binding {
+  if (typeof value !== 'object' || value === null) return false;
+  const candidate = value as { prepare?: unknown; batch?: unknown };
+  return typeof candidate.prepare === 'function' && typeof candidate.batch === 'function';
+}
 
 /**
  * env の D1 を使う getDatabase を返す。テーブルは、成功するまで getDatabase のたびに作成を試みる。
@@ -32,7 +36,8 @@ export function openD1Database(env: Record<string, unknown>): GetDatabase {
     }
     if (!created) {
       try {
-        await binding.prepare(CREATE_TABLES).run();
+        // prepare は最初の文のみを実行するため、文ごとに prepare して batch で1回の要求として実行する
+        await binding.batch(CREATE_TABLES.map((statement) => binding.prepare(statement)));
       } catch (error) {
         throw new Error(`Cannot create the tables in D1 binding "${D1_BINDING}" (${causeMessage(error)})`, { cause: error });
       }

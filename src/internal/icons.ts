@@ -1,11 +1,13 @@
 // アイコンのパスのデータ（docs/lesson-screen.md#デザイントークン）。
 // Material Symbols（Outlined）の固定ウェイトのSVGパッケージから、使用するアイコン・ウェイトの組のみをビルド時に読み込む
+import accountCircle400 from '@material-symbols/svg-400/outlined/account_circle.svg?raw';
 import arrowBack400 from '@material-symbols/svg-400/outlined/arrow_back.svg?raw';
 import check400 from '@material-symbols/svg-400/outlined/check.svg?raw';
 import checkCircle400 from '@material-symbols/svg-400/outlined/check_circle.svg?raw';
 import chevronRight400 from '@material-symbols/svg-400/outlined/chevron_right.svg?raw';
 import dragIndicator400 from '@material-symbols/svg-400/outlined/drag_indicator.svg?raw';
 import error400 from '@material-symbols/svg-400/outlined/error.svg?raw';
+import info400 from '@material-symbols/svg-400/outlined/info.svg?raw';
 import check600 from '@material-symbols/svg-600/outlined/check.svg?raw';
 import close600 from '@material-symbols/svg-600/outlined/close.svg?raw';
 
@@ -27,6 +29,7 @@ function pathOf(name: string, weight: number, svg: string): string {
 
 /** アイコン名からウェイトごとのパスへの表。正誤のアイコンのみウェイト600を使う */
 export const icons = {
+  account_circle: { 400: pathOf('account_circle', 400, accountCircle400) },
   arrow_back: { 400: pathOf('arrow_back', 400, arrowBack400) },
   check: { 400: pathOf('check', 400, check400), 600: pathOf('check', 600, check600) },
   check_circle: { 400: pathOf('check_circle', 400, checkCircle400) },
@@ -34,6 +37,7 @@ export const icons = {
   close: { 600: pathOf('close', 600, close600) },
   drag_indicator: { 400: pathOf('drag_indicator', 400, dragIndicator400) },
   error: { 400: pathOf('error', 400, error400) },
+  info: { 400: pathOf('info', 400, info400) },
 } as const;
 
 export type IconName = keyof typeof icons;

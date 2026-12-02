@@ -64,6 +64,37 @@ describe('recordCompletion', () => {
     expect(rows(path)).toEqual([{ user_id: 'local', lesson_id: 'math/trig/a', completed_at: 1000 }]);
   });
 
+  it('記録した場合と、既に行がある場合は { saved: true } を返す', async () => {
+    const db = openDatabase(join(tempDir(), 'oslaf.db'));
+
+    const first = await recordCompletion(db, { userId: 'u-1', lessonId: 'math/trig/a', lessonIds, now: 1 });
+    const again = await recordCompletion(db, { userId: 'u-1', lessonId: 'math/trig/a', lessonIds, now: 2 });
+    db.close();
+
+    expect(first).toEqual({ saved: true });
+    expect(again).toEqual({ saved: true });
+  });
+
+  it('ユーザーが「なし」（未ログイン）では、行を追加せず { saved: false } を返す（docs/auth.md#未ログインでの学習）', async () => {
+    const path = join(tempDir(), 'oslaf.db');
+    const db = openDatabase(path);
+
+    const result = await recordCompletion(db, { userId: undefined, lessonId: 'math/trig/a', lessonIds, now: 1 });
+    db.close();
+
+    expect(result).toEqual({ saved: false });
+    expect(rows(path)).toEqual([]);
+  });
+
+  it('ユーザーが「なし」でも、教材にないレッスンでは NOT_FOUND の誤りになる', async () => {
+    const db = openDatabase(join(tempDir(), 'oslaf.db'));
+
+    const error = await recordCompletion(db, { userId: undefined, lessonId: 'math/trig/zzz', lessonIds, now: 1 }).catch((e: unknown) => e);
+    db.close();
+
+    expect(error).toBeInstanceOf(LessonNotFoundError);
+  });
+
   it('教材にないレッスンでは NOT_FOUND の誤りになり、行を追加しない', async () => {
     const path = join(tempDir(), 'oslaf.db');
     const db = openDatabase(path);

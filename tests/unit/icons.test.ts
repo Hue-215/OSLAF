@@ -9,6 +9,7 @@ const pairs = Object.entries(icons).flatMap(([name, weights]) => Object.keys(wei
 describe('icons', () => {
   it('使用するアイコンとウェイトの組を持つ', () => {
     expect(pairs.map(({ name, weight }) => `${name}/${weight}`).sort()).toEqual([
+      'account_circle/400',
       'arrow_back/400',
       'check/400',
       'check/600',
@@ -17,6 +18,7 @@ describe('icons', () => {
       'close/600',
       'drag_indicator/400',
       'error/400',
+      'info/400',
     ]);
   });
 

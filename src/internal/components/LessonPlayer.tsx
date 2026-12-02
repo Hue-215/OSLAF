@@ -100,7 +100,8 @@ interface Judgement {
 /** 1回目の判定で正解したか（2回目の判定では attempts が2になる） */
 const firstTry = (judgement: Judgement) => judgement.attempts === 1 && judgement.correct;
 
-type SaveState = 'saving' | 'saved' | 'failed';
+/** guest：認証ありのモードで未ログインのため、記録しなかった（docs/auth.md#未ログインでの学習） */
+type SaveState = 'saving' | 'saved' | 'failed' | 'guest';
 
 const initialJudgement: Judgement = { attempts: 0, status: 'answering', correct: false };
 
@@ -514,9 +515,15 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
   const saveCompletion = useCallback(async () => {
     setSave('saving');
     try {
-      const { error } = await actions.completeLesson({ lessonId });
-      if (error) console.error(`[oslaf] Failed to record the completion (${error.code})`, error.message);
-      setSave(error ? 'failed' : 'saved');
+      const { data, error } = await actions.completeLesson({ lessonId });
+      if (error) {
+        console.error(`[oslaf] Failed to record the completion (${error.code})`, error.message);
+        setSave('failed');
+      } else if (data.saved) {
+        setSave('saved');
+      } else {
+        setSave('guest');
+      }
     } catch (error) {
       console.error('[oslaf] Failed to record the completion', error);
       setSave('failed');
@@ -877,6 +884,18 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
                 <button type="button" className="secondary-button" onClick={() => void saveCompletion()}>
                   再試行
                 </button>
+              </div>
+            )}
+            {save === 'guest' && (
+              <div className="login-notice">
+                <p className="login-hint" data-testid="login-hint">
+                  <Icon name="info" />
+                  ログインすると、次回から進捗を保存できます
+                </p>
+                {/* ログインの後は、科目のユニット一覧へ戻る */}
+                <a className="secondary-button" href={`/login/?return=${encodeURIComponent(backHref)}`}>
+                  ログイン
+                </a>
               </div>
             )}
           </section>

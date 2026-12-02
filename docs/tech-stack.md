@@ -36,7 +36,8 @@ OSLAF（Open-source learning application framework、仮称）の技術選定。
 | アイコン | Material Symbols（Outlined）のSVG（`@material-symbols/svg-400`、`@material-symbols/svg-600`） | Apache-2.0。使用するアイコンのみをビルド時にインラインのSVGとして埋め込む（全アイコンを含むフォント（約4.0MB）を配信しないため。[Issue #42](https://github.com/Hue-215/OSLAF/issues/42)で決定）。ウェイトは400と600の2種を使い分ける。パッケージのSVGは光学サイズ48pxの字形のため、24pxで表示すると、可変フォントを光学サイズ24pxで描画した場合より線が約2割細い。フォントから字形を生成する案、`svg-500`・`svg-700`で代用する案と比較し、この差を許容した。使い方は[出題画面と学習フロー](lesson-screen.md#デザイントークン) |
 | サーバーとの通信 | Astro Actions | |
 | ORM | Drizzle | SQLite・PostgreSQL・D1に対応 |
-| DB | SQLite（`node:sqlite`）、D1 | アダプターで切り替える（`@astrojs/node`はSQLite、`@astrojs/cloudflare`はD1）。D1は、Cloudflare Workersでの試運転のため[Issue #36](https://github.com/Hue-215/OSLAF/issues/36)で追加した。SQLite・D1とも、本番の公開に向けて再選定する。認証の導入前から進捗をユーザーIDに紐付けて保存。データモデルは[進捗のデータ](progress.md#進捗のデータ)、実装は[DBの実装](progress.md#dbの実装) |
+| DB | SQLite（`node:sqlite`）、D1 | アダプターで切り替える（`@astrojs/node`はSQLite、`@astrojs/cloudflare`はD1）。D1は、Cloudflare Workersでの試運転のため[Issue #36](https://github.com/Hue-215/OSLAF/issues/36)で追加した。SQLite・D1とも、本番の公開に向けて再選定する。進捗をユーザーIDに紐付けて保存（[認証](auth.md#動作のモード)）。データモデルは[進捗のデータ](progress.md#進捗のデータ)、実装は[DBの実装](progress.md#dbの実装) |
+| 認証 | Better Auth（OAuthのGoogle・GitHubのみ） | [Issue #38](https://github.com/Hue-215/OSLAF/issues/38)で決定。MIT。セキュリティに関わるため、実績のあるライブラリから選んだ。Drizzleのアダプターで、進捗と同じDB（SQLiteの`sqlite-proxy`、D1）にユーザーとセッションを保存でき、推移的な依存もすべてMITで、ネイティブのビルドを要しない。OAuthのみとし、パスワードの保管とメールの送信のサービスを不要にした。比較した候補：Auth.js（auth-astro。2025年9月以降はセキュリティの修正のみで、新規の採用に不向き）、arcticなどによる自作（セキュリティに関わる実装を自前で保守することになる）、Cloudflare Access（Workersの構成に限られ、Node.jsの構成で動作しない）、ホスティング型のClerk・Auth0（外部のサービスへの依存と費用）。バージョンは固定する。仕様は[認証](auth.md) |
 | 教材 | MDX + Content Collections | frontmatterをzodで検証。構成と書き方は[教材の構成](content-schema.md) |
 | 数式 | KaTeX | remark-math + rehype-katexでビルド時に変換。Astro 7.4の時点で標準のMarkdownの処理系（`satteri`）はremark・rehypeのプラグインを実行しないため、integrationが`markdown.processor`に`@astrojs/markdown-remark`の`unified()`を設定する。MDXもこの設定を引き継ぐ |
 | 図 | Mermaid | rehype-mermaidでビルド時にSVGへ変換。見た目はデザイントークンに合わせる（[教材の構成](content-schema.md#変換)） |
@@ -51,11 +52,6 @@ OSLAF（Open-source learning application framework、仮称）の技術選定。
 | メッセージの言語 | 英語 | フレームワークが出力するメッセージ（ビルド時の検証の誤り、図の変換の失敗、例外、サーバーのログ）。日本語のフォントやロケールのない端末・CIのログでも読めるようにするため。科目名・パス・ツールのエラー出力など、教材やツールに由来する値はそのまま埋め込む。検証の誤りの見出しは`Content validation failed`。学習者が見る画面の文言は日本語 |
 | デプロイ | Docker、Cloudflare Workers（wrangler） | Dockerはマルチステージビルド。Python・TeX Live・Chromiumはビルド用ステージのみに導入。Dockerfileはカリキュラムのプロジェクトに置く（[Dockerfile](distribution.md#dockerfile)）。Cloudflare Workersは、ツールを導入した環境でビルドし、`wrangler deploy`で公開する（[Cloudflare](distribution.md#cloudflare)） |
 
-## 保留
-
-- 認証と、端末間の進捗同期。導入までは固定のローカルユーザーで動作
-
 ## 未決
 
-- 複数ユーザー対応の要件
 - 教材コンテンツのライセンス

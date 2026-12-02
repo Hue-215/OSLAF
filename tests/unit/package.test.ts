@@ -28,6 +28,26 @@ describe('フレームワークのパッケージ', () => {
     expect(pkg.peerDependenciesMeta?.['@astrojs/cloudflare']).toEqual({ optional: true });
   });
 
+  // テーブルの定義を Better Auth の定義と手書きで揃えるため（docs/auth.md#サーバーの構成）
+  it('better-auth のバージョンが、範囲でなく固定の値である', () => {
+    const pkg = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8'));
+
+    expect(pkg.dependencies['better-auth']).toMatch(/^\d+\.\d+\.\d+$/);
+  });
+
+  // ネイティブのビルドを要する依存を使わない（docs/progress.md#dbの実装）
+  // optional の依存（chokidar の fsevents など、特定のOSでのみ入るもの）は、なくても動作するため除く
+  it('package-lock.json で、開発用・省略可能でない依存にインストールスクリプトを持つものがない', () => {
+    const lock = JSON.parse(readFileSync(join(repoRoot, 'package-lock.json'), 'utf8')) as {
+      packages: Record<string, { dev?: boolean; optional?: boolean; hasInstallScript?: boolean }>;
+    };
+
+    const withScripts = Object.entries(lock.packages)
+      .filter(([path, entry]) => path !== '' && !entry.dev && !entry.optional && entry.hasInstallScript)
+      .map(([path]) => path);
+    expect(withScripts).toEqual([]);
+  });
+
   it('npm pack の結果に src・requirements.txt・tex-packages.txt があり、examples・docs・tests・docker がない', () => {
     const files = packedFiles(repoRoot);
 
