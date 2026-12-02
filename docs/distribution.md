@@ -342,7 +342,7 @@ wranglerは、使う設定ファイルの隣の`.dev.vars`を読む。`astro pre
 
 ### 自動デプロイ
 
-[Issue #59](https://github.com/Hue-215/OSLAF/issues/59)で決定した。
+[Issue #59](https://github.com/Hue-215/OSLAF/issues/59)で決定した。APIトークンの範囲は、[Issue #72](https://github.com/Hue-215/OSLAF/issues/72)で決定した。
 
 `examples/cloudflare/.github/workflows/deploy.yml`を雛形とし、GitHub Actionsで`main`へのpushのたびに公開する。Actionsの画面から手動でも実行できる（`workflow_dispatch`）。手動の実行は、`main`を選んだ場合のみ公開し、ほかのブランチでは何もしない。公開の手順（ビルドの環境にトークンを渡さない）に合わせ、ビルドと公開を別のジョブに分ける。
 
@@ -356,15 +356,16 @@ wranglerは、使う設定ファイルの隣の`.dev.vars`を読む。`astro pre
 - artifactは`dist`のみとする。`actions/upload-artifact`は既定で`.`で始まるファイルを除くため、`include-hidden-files: true`を指定する（`dist/client/.assetsignore`を含めるため）。ファイルがなければ失敗させ（`if-no-files-found: error`）、保持期間は1日とする（公開にのみ使い、`dist`は再ビルドで作れるため）
 - `deploy`は、トークンを渡すステップでパッケージを取得しないよう、`package-lock.json`で固定した依存を別のステップで導入する。インストールスクリプトは、後に実行するwranglerを改ざんできるため実行しない（`npm ci --ignore-scripts`）。インストールスクリプトを実行せずに導入したwranglerで公開できることは、`wrangler deploy --dry-run`で手動で確認した（自動テストの対象外）。wranglerは`npx`でなく`node_modules/.bin/wrangler`で実行する（`npx`は、ない場合に取得するため）
 - `deploy`は、同じ名前のartifactを`dist`にのみ取得する。ワークスペースの直下に展開すると、artifactに含めたファイルが`node_modules`などを上書きできるためである
-- `build`のジョブで動く依存のコードは、`dist/server/wrangler.json`を書き換えられる。`wrangler deploy`は、設定に従ってコマンドを実行し（`build.command`、`containers`のDockerfileのビルド）、ファイルを読んでWorkerに同梱する（`text_blobs`、`wasm_modules`など）。また、`name`とバインディングで、同じアカウントのほかのWorkerとリソースを指せる。そのため、改ざんした設定から、トークンを持つステップでトークンを持ち出し、ほかのWorkerを上書きできる。`deploy`は、トークンを渡さないステップで、`.github/scripts/check-artifact.mjs`により次を確認し、違反すれば失敗させる
+- `build`のジョブで動く依存のコードは、`dist/server/wrangler.json`を書き換えられる。`wrangler deploy`は、設定に従ってコマンドを実行し（`build.command`、`containers`のDockerfileのビルド）、ファイルを読んでWorkerに同梱する（`text_blobs`、`wasm_modules`など）。また、`name`とバインディングで、同じアカウントのほかのWorkerとリソースを指せる。そのため、改ざんした設定から、トークンを持つステップでトークンを持ち出し、トークンの権限が及ぶほかのWorkerを上書きしたり、同じアカウントのほかのリソースをバインディングで読み書きしたりできる。`deploy`は、トークンを渡さないステップで、`.github/scripts/check-artifact.mjs`により次を確認し、違反すれば失敗させる
   - `dist/server/wrangler.json`と`dist/client/.assetsignore`がある
   - `@astrojs/cloudflare`が加える項目（`main`、`assets`、`rules`、`no_bundle`など）が、ビルドが生成する値と一致する
   - それ以外のすべての項目（`name`、`account_id`、`routes`、バインディングなど）が、コミットした`wrangler.jsonc`をwranglerが正規化した値（`unstable_readConfig`）と一致する。環境は、ビルドと同じ`CLOUDFLARE_ENV`で選ぶ
   - `dist/server`のモジュールの`sourceMappingURL`が、同じディレクトリの`.map`のファイルを指す（wranglerは、このファイルを読んで送るため）
 - 確認した設定を`--config dist/server/wrangler.json`で直接指定して公開する。ビルドが書き出す`.wrangler/deploy/config.json`は、artifactに含めない
 - アダプターが加える項目は、`@astrojs/cloudflare` 14.4.9とwrangler 4.169.1で確認した。どちらかの更新で項目が増えると公開が失敗するため、増えた項目がコマンドの実行やファイルの読み取りに使われないことを確認してから、スクリプトの`ADAPTER_KEYS`に加える。`unstable_readConfig`はwranglerの安定版でないAPIのため、wranglerの更新で動作しなくなった場合も公開が失敗する
-- 確認は、既知の経路を塞ぐものである。確認の後も、wranglerはトークンを持って`dist`を処理するため、wranglerの未知の挙動からトークンに到達される可能性は残る。Workers Scripts の権限はアカウント全体に及ぶため、公開には専用のCloudflareのアカウント（このカリキュラムのWorkerとD1のみを置く）を使うことを標準とする。トークンでできることが、`build`のジョブを乗っ取った時点でできること（このWorkerの改ざん）に限られ、トークンが漏れても被害が増えない
-- `build`のジョブで悪意のあるコードが動くと、トークンがなくても公開するWorkerを改ざんできる。これは確認でも専用のアカウントでも防げないため、依存と科目は信頼できるものに限る
+- 確認は、既知の経路を塞ぐものである。確認の後も、wranglerはトークンを持って`dist`を処理するため、wranglerの未知の挙動からトークンに到達される可能性は残る。トークンの範囲は公開するWorkerのみとし（下記）、トークンが漏れても、ほかのWorkerを上書きできないようにする
+- バインディングを持つWorkerの公開には、バインディング先のリソースの権限が不要である（[Workers roles and permissions](https://developers.cloudflare.com/workers/authorization/workers/#bindings)）。そのため、漏れたトークンで、同じアカウントのほかのリソース（D1、KV、R2など）をバインディングに指定して公開し、Workerを経由して読み書きできる。同じアカウントにほかの重要なデータを置く場合は、公開用の専用のアカウント（このカリキュラムのWorkerとD1のみを置く）を使う。専用のアカウントでは、トークンが漏れた場合の被害が、このWorkerとそのD1に限られる
+- `build`のジョブで悪意のあるコードが動くと、トークンがなくても公開するWorkerを改ざんできる。これは確認でもトークンの範囲でも専用のアカウントでも防げないため、依存と科目は信頼できるものに限る
 - 同じブランチの実行を、同時に1つのみ実行する（`concurrency`の`group`を`deploy-${{ github.ref }}`とし、`cancel-in-progress: false`）。ブランチごとに分けるのは、`main`以外を選んだ手動の実行（何もしない）が、待機中の`main`の実行を取り消さないためである。実行中の公開は中断しない。待機できる実行は1つのみで、さらに後のpushがあると、待機中の古い実行は取り消される。古い内容が新しい内容の後に公開されることはなく、最後のpushの内容が公開される
 - 過去の実行を再実行すると、その実行のコミットの内容が公開され、新しい内容が古い内容に戻る。公開に失敗した場合の再実行は、最新の実行に対してのみ行う
 - ワークフローの`GITHUB_TOKEN`の権限は、`contents: read`のみとする。checkoutは、認証情報を残さない（`persist-credentials: false`）
@@ -381,22 +382,27 @@ GitHubのリポジトリには、次の値を設定する。認証のシーク�
 | `CLOUDFLARE_API_TOKEN` | リポジトリのシークレット | CloudflareのAPIトークン |
 | `CLOUDFLARE_ACCOUNT_ID` | リポジトリの変数（Variables） | CloudflareのアカウントID。秘密情報ではない。指定すると、wranglerがアカウントの一覧（`/accounts`と`/memberships`）を取得しないため、トークンにその取得の権限が不要となる |
 
-APIトークンは、公開用の専用のアカウントで、Cloudflareのダッシュボードの「Custom token」から作成し、次の権限のみを与える。「Account Resources」は対象のアカウントのみとする。
+APIトークンは、Cloudflareのダッシュボードの「Manage Account」→「Account API Tokens」で、アカウント所有のトークンとして作成し、次の権限のみを与える。範囲を個々のWorkerに限る方法は、Cloudflareの文書がアカウント所有のトークンで案内している（[Workers roles and permissions](https://developers.cloudflare.com/workers/authorization/workers/)）。
 
-| 権限 | 用途 |
-| --- | --- |
-| Account / Workers Scripts / Edit | Workerと静的なファイルの公開 |
+| 権限 | 範囲 | 用途 |
+| --- | --- | --- |
+| Workers / Editor | 「Specified Workers」で、`wrangler.jsonc`の`name`のWorkerのみ | Workerと静的なファイルの公開 |
 
-D1の権限は与えない。テーブルの作成と移行はWorkerが実行時に行い（[テーブルの移行](#テーブルの移行)）、`wrangler deploy`はD1を操作しないためである。上記の権限で`workers.dev`のサブドメインに公開できることを、Cloudflareのアカウントを使って手動で確認する（Cloudflareの文書に`wrangler deploy`の最小の権限の記載がないため）。カスタムドメインかルートを使う場合は、Zoneの権限（Workers Routesなど）を対象のゾーンに限って追加する。必要な権限は、エラーの内容に従って利用者が判断する。
+- Editorは、既存のWorkerの更新・公開・名前の変更と、シークレットとバージョンの管理を許し、作成と削除を許さない。そのため、トークンの作成の前にWorkerを作成する（下記の初回の準備）。漏れたトークンで、シークレットの上書きと過去のバージョンへの切り替えもできる
+- Workerを削除して再作成した場合は、トークンの範囲に再作成したWorkerが含まれることを確認し、含まれない場合は範囲を設定し直す
+- D1の権限は与えない。テーブルの作成と移行はWorkerが実行時に行い（[テーブルの移行](#テーブルの移行)）、`wrangler deploy`はD1を操作しないためである
+- 上記の権限で、D1のバインディングと静的なファイルを含むWorkerを`workers.dev`のサブドメインに公開できることを、Cloudflareのアカウントを使って手動で確認する。`wrangler deploy`がアカウント単位のAPI（`workers.dev`のサブドメインの取得など）を呼ぶ場合に、Worker単位のEditorで足りるかを文書から判断できないためである。画面の項目名（「Specified Workers」など）も、同時に確認する
+- ルートを使う場合は、Zone / Workers Routes / Write を対象のゾーンに限って追加する。カスタムドメインは、Worker単位のロールに未対応である（2026年12月時点の[Cloudflareの文書](https://developers.cloudflare.com/workers/authorization/workers/#limitations)）。`wrangler.jsonc`でカスタムドメインを管理するとトークンの範囲を広げることになり、ほかのWorkerの上書きを防げなくなる。そのため、カスタムドメインはダッシュボードで設定する。設定したカスタムドメインが、`wrangler.jsonc`に記載のない状態の公開で外れないことを、手動で確認する
 
 初回の準備は、次の順に行う。
 
 1. `examples/cloudflare`を、`.github`（`.`で始まるため、コピーで漏れやすい）を含めてコピーし、依存の`file:`の参照をgitのタグに書き換える（[フレームワークのリポジトリ](#フレームワークのリポジトリ)）
 2. `npm install`で`package-lock.json`を生成し、コミットする（ワークフローの`npm ci`が使う。フレームワークのリポジトリは、`examples`のロックファイルを管理しない）
-3. 公開用の専用のCloudflareのアカウントを用意し、`npx wrangler d1 create oslaf`でD1を作成し、`database_id`を`wrangler.jsonc`に書く。認証を使う場合は、`vars`に`OSLAF_AUTH_URL`とクライアントIDを書く
+3. 公開に使うCloudflareのアカウントを決める（専用のアカウントの要否は[自動デプロイ](#自動デプロイ)に従う）。`npx wrangler d1 create oslaf`でD1を作成し、`database_id`を`wrangler.jsonc`に書く。認証を使う場合は、`vars`に`OSLAF_AUTH_URL`とクライアントIDを書く
 4. 認証を使う場合は、`npx wrangler secret put`でシークレットを設定する。Workerがまだない場合は、wranglerがシークレットのみのWorkerを作成する
-5. APIトークンを作成し、GitHubのリポジトリに`CLOUDFLARE_API_TOKEN`と`CLOUDFLARE_ACCOUNT_ID`を設定する
-6. `main`にpushする
+5. Workerがまだない場合（認証を使わない場合）は、Cloudflareのダッシュボードの「Workers & Pages」で、`wrangler.jsonc`の`name`と同じ名前のWorkerを「Hello World」のテンプレートで作成する。内容は最初の公開で置き換わる
+6. APIトークンを作成し、GitHubのリポジトリに`CLOUDFLARE_API_TOKEN`と`CLOUDFLARE_ACCOUNT_ID`を設定する
+7. `main`にpushする
 
 ### 設定値の保管場所
 
@@ -409,8 +415,8 @@ D1の権限は与えない。テーブルの作成と移行はWorkerが実行時
 | `OSLAF_AUTH_SECRET`、クライアントのシークレット | Workersのシークレット（`npx wrangler secret put`） |
 | CloudflareのAPIトークン | デプロイを実行する環境のみ（GitHub Actionsでは、リポジトリのシークレット） |
 
-- 認証のシークレットは、Workersのみに保管し、GitHubなどのデプロイの環境に置かない。デプロイの環境から漏えいしても、認証のシークレットが流出しないようにするためである。Workersのシークレットは`wrangler deploy`の後も残るため、Workerを削除して再作成した場合のみ再設定する
-- APIトークンは、対象のアカウントに限り、デプロイに必要な権限のみとする。必要な権限と、GitHub Actionsでの設定は[自動デプロイ](#自動デプロイ)に従う
+- 認証のシークレットは、Workersのみに保管し、GitHubなどのデプロイの環境に置かない。デプロイの環境から、認証のシークレットの値を直接読み取れないようにするためである。ただし、公開の権限があれば、シークレットを読んで外部に送るコードを公開できる。そのため、APIトークンが漏えいした場合は、`OSLAF_AUTH_SECRET`とクライアントのシークレットも変更する。Workersのシークレットは`wrangler deploy`の後も残るため、Workerを削除して再作成した場合のみ再設定する
+- APIトークンは、公開するWorkerに限り、デプロイに必要な権限のみとする。必要な権限と、GitHub Actionsでの設定は[自動デプロイ](#自動デプロイ)に従う
 - `OSLAF_AUTH_SECRET`を変更すると、すべてのセッションが無効になる。漏えいした場合に変更する
 
 ### テーブルの移行
@@ -430,6 +436,7 @@ D1のテーブルの作成と移行は、Workerが実行時に行う（[DBの実
 本番の環境のみを標準とし、雛形の`wrangler.jsonc`も本番の1組のみとする。移行は追加のみのため（[マイグレーション](auth.md#マイグレーション)）、デプロイの前に検証する必要性が低い。ステージングの環境を作る場合は、次のとおりとする。
 
 - `wrangler.jsonc`の`env.staging`に、本番と別のWorkerの名前、D1、`vars`、ドメインを書く
+- ステージングのWorkerも事前に作成し、ステージング用のAPIトークンをそのWorkerに限って作成する（[自動デプロイ](#自動デプロイ)）。本番と同じアカウントに置くと、ステージングのトークンが漏れた場合に、バインディングで本番のD1を読み書きできる。避ける場合は、ステージングを別のアカウントに置く
 - OAuthのクライアントは、リダイレクトURIが異なるため、本番と別に作成する
 - 環境は、ビルド時の環境変数`CLOUDFLARE_ENV=staging`で選択する。`@astrojs/cloudflare`は、選択した環境の設定を`dist/server/wrangler.json`に書き出し、`wrangler deploy`はその設定で公開する。`wrangler deploy`の`--env`は無視され、最後にビルドした環境に公開されるため、付けない
 - `wrangler secret put`・`wrangler tail`・`wrangler rollback`・`wrangler d1`は、ルートの`wrangler.jsonc`を読むため、`--env staging`を付ける

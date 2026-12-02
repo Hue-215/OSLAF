@@ -1,7 +1,7 @@
 // 自動デプロイ（.github/workflows/deploy.yml）で、build のジョブのartifactを、トークンを渡す前に確認する。
 // build のジョブでは依存のコードが動くため、生成された設定（dist/server/wrangler.json）を信頼しない。改ざんした設定から、
 // wrangler deploy がコマンドを実行し（build.command、containers）、ファイルを読んでWorkerに同梱し（text_blobs など）、
-// 同じアカウントのほかのWorkerを上書きする（name、バインディング）ことを防ぐため、次を確認する。
+// ほかのWorkerを上書きし（name）、同じアカウントのほかのリソースを読み書きする（バインディング）ことを防ぐため、次を確認する。
 // - @astrojs/cloudflare が加える項目は、ビルドが生成する値と一致する
 // - それ以外の項目は、コミットした wrangler.jsonc を wrangler が正規化した値と一致する
 // 確認した版: @astrojs/cloudflare 14.4.9、wrangler 4.169.1。アダプターが加える項目が増えると失敗するため、
