@@ -2,7 +2,7 @@
 
 学習するレッスンを選ぶ画面（ユニット一覧）と、科目を移動する画面（マップ）。[Issue #8](https://github.com/Hue-215/OSLAF/issues/8)のモックで決定した。Issueの「ユニット選択画面」が本書の2画面に、「構造図」がマップにあたる。デザイントークン、フォント、アイコンは[出題画面と学習フロー](lesson-screen.md)に従う。
 
-モックは[mocks/unit-list-mock.html](mocks/unit-list-mock.html)を原本とし、確認用に<https://claude.ai/artifact/P2LT5aoAAG6qzL3EA1vM6G>で公開している。
+モックは[mocks/unit-list-mock.html](mocks/unit-list-mock.html)にある。
 
 ## 用語
 

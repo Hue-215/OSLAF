@@ -2,7 +2,7 @@
 
 1レッスン分の画面構成と操作。[問題タイプ](question-types.md)を前提とし、[Issue #3](https://github.com/Hue-215/OSLAF/issues/3)のモックで決定した。
 
-モックは[mocks/lesson-mock.html](mocks/lesson-mock.html)を原本とし、確認用に<https://claude.ai/artifact/CVN6mT12K63zgViQm4BNq5>で公開している。
+モックは[mocks/lesson-mock.html](mocks/lesson-mock.html)にある。
 
 ユニット一覧とマップは[ユニット一覧とマップ](unit-list.md)で扱う。レッスン内の進捗バーは、学習フローの一部として扱う。
 
