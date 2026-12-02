@@ -1,8 +1,7 @@
 ---
 // アカウント画面（docs/auth.md#アカウント画面）。認証なしのモードでは404、未ログインはログイン画面へリダイレクトする
-import { getDatabase } from 'virtual:oslaf/db';
-import { getSession, linkedProviderLabels, resolveReturnPath } from '../auth.ts';
-import { appendSetCookies, loadAuthConfig } from '../auth-runtime.ts';
+import { linkedProviderLabels, resolveReturnPath } from '../auth.ts';
+import { appendSetCookies, resolveRequestAuth } from '../auth-runtime.ts';
 import Icon from '../components/Icon.astro';
 import Layout from '../components/Layout.astro';
 
@@ -11,18 +10,16 @@ export const prerender = false;
 // メールアドレスを含むため、キャッシュさせない
 Astro.response.headers.set('Cache-Control', 'no-store');
 
-const config = loadAuthConfig();
+const { config, db, user, setCookies } = await resolveRequestAuth(Astro.request, { refresh: true });
 if (!config.enabled) {
   return new Response(null, { status: 404 });
 }
 const returnPath = resolveReturnPath(Astro.url.searchParams.get('return'), config.url);
-const db = await getDatabase();
-const { user, setCookies } = await getSession(config, db, Astro.request.headers, { refresh: true });
 appendSetCookies(Astro.response.headers, setCookies);
 if (!user) {
   return Astro.redirect(`/login/?return=${encodeURIComponent(returnPath)}`);
 }
-const providers = (await linkedProviderLabels(db, user.id)).join('・');
+const providerLabels = (await linkedProviderLabels(db, user.id)).join('・');
 ---
 
 <Layout title="アカウント">
@@ -56,7 +53,7 @@ const providers = (await linkedProviderLabels(db, user.id)).join('・');
       </span>
       <span class="account-name" data-testid="account-name">{user.name}</span>
       <span class="account-sub" data-testid="account-email">{user.email}</span>
-      {providers && <span class="account-sub" data-testid="account-providers">{`${providers}と連携中`}</span>}
+      {providerLabels && <span class="account-sub" data-testid="account-providers">{`${providerLabels}と連携中`}</span>}
     </div>
     <div class="auth-actions">
       <button type="button" class="secondary-button auth-wide" data-logout>ログアウト</button>

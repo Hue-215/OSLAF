@@ -1,5 +1,4 @@
 // Better Auth のエンドポイント（/api/auth/*。docs/auth.md#サーバーの構成）。認証なしのモードでは404とする
-
 import { getDatabase } from 'virtual:oslaf/db';
 import type { APIRoute } from 'astro';
 import { createAuth } from '../auth.ts';

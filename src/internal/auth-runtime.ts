@@ -2,9 +2,8 @@
 // （@astrojs/node は process.env、@astrojs/cloudflare は Workers の env（vars とシークレット）を返す）
 import { getSecret } from 'astro:env/server';
 import { getDatabase } from 'virtual:oslaf/db';
-import { AUTH_ENV_KEYS, type AuthConfig, getSession, resolveAuthConfig, warnAuthDisabledOnce } from './auth.ts';
+import { AUTH_ENV_KEYS, type AuthConfig, type RequestUser, resolveAuthConfig, resolveUser, warnAuthDisabledOnce } from './auth.ts';
 import type { Database } from './db/schema.ts';
-import { LOCAL_USER_ID } from './progress.ts';
 
 /** 実行時の環境変数から認証の設定を解決する。設定の誤りは例外とする（ページは500、Actionはサーバーのログに残る） */
 export function loadAuthConfig(): AuthConfig {
@@ -13,13 +12,9 @@ export function loadAuthConfig(): AuthConfig {
   return config;
 }
 
-export interface RequestAuth {
+export interface RequestAuth extends RequestUser {
   config: AuthConfig;
   db: Database;
-  /** 認証なしのモードでは local、未ログインでは undefined */
-  userId: string | undefined;
-  /** セッションを延長した場合の Set-Cookie。ページの応答に加える */
-  setCookies: string[];
 }
 
 /**
@@ -29,9 +24,7 @@ export interface RequestAuth {
 export async function resolveRequestAuth(request: Request, options: { refresh: boolean }): Promise<RequestAuth> {
   const config = loadAuthConfig();
   const db = await getDatabase();
-  if (!config.enabled) return { config, db, userId: LOCAL_USER_ID, setCookies: [] };
-  const { user, setCookies } = await getSession(config, db, request.headers, options);
-  return { config, db, userId: user?.id, setCookies };
+  return { config, db, ...(await resolveUser(config, db, request.headers, options)) };
 }
 
 /** 延長したセッションの Set-Cookie を、ページの応答のヘッダーに加える */

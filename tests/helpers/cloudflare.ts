@@ -28,8 +28,11 @@ export interface PreviewOptions {
 }
 
 /** SQL の値のリテラル（wrangler d1 execute --command は値の束縛を受け付けないため、テストの固定値を埋め込む） */
-const literal = (value: string | number | null) =>
-  value === null ? 'NULL' : typeof value === 'number' ? String(value) : `'${value.replaceAll("'", "''")}'`;
+function literal(value: string | number | null): string {
+  if (value === null) return 'NULL';
+  if (typeof value === 'number') return String(value);
+  return `'${value.replaceAll("'", "''")}'`;
+}
 
 /** projectDir のローカルのD1の状態（.wrangler/state）を消してから、astro preview で起動する */
 export async function startPreview(projectDir: string, options: PreviewOptions = {}): Promise<PreviewServer> {
@@ -38,6 +41,10 @@ export async function startPreview(projectDir: string, options: PreviewOptions =
   const devVarsPath = join(projectDir, 'dist/server/.dev.vars');
   // 手動の確認で置いた本物のシークレットを消さないよう、既存の .dev.vars があれば止める
   if (existsSync(devVarsPath)) throw new Error(`${devVarsPath} がすでにあります。E2Eの前に退避してください`);
+  /** テストが書いた .dev.vars のみを消す */
+  const removeDevVars = () => {
+    if (options.devVars) rmSync(devVarsPath, { force: true });
+  };
   const port = await freePort();
   if (options.devVars) {
     const vars = options.devVars(`http://127.0.0.1:${port}`);
@@ -58,7 +65,7 @@ export async function startPreview(projectDir: string, options: PreviewOptions =
       timeoutMs: 60_000,
     });
   } catch (error) {
-    if (options.devVars) rmSync(devVarsPath, { force: true });
+    removeDevVars();
     throw error;
   }
 
@@ -79,8 +86,7 @@ export async function startPreview(projectDir: string, options: PreviewOptions =
     ...server,
     stop: async () => {
       await server.stop();
-      // テストが書いた .dev.vars のみを消す
-      if (options.devVars) rmSync(devVarsPath, { force: true });
+      removeDevVars();
     },
     rows: async () => {
       try {

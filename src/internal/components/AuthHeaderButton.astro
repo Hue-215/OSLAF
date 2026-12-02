@@ -10,18 +10,22 @@ interface Props {
 }
 const { auth, returnPath } = Astro.props;
 const query = `?return=${encodeURIComponent(returnPath)}`;
+const showLogin = auth.config.enabled && auth.userId === undefined;
+const showAccount = auth.config.enabled && auth.userId !== undefined;
 ---
 
 {
-  auth.config.enabled &&
-    (auth.userId === undefined ? (
-      <a class="secondary-button header-login" href={`/login/${query}`}>
-        ログイン
-      </a>
-    ) : (
-      <a class="icon-button header-account" href={`/account/${query}`}>
-        <Icon name="account_circle" />
-        <span class="visually-hidden">アカウント</span>
-      </a>
-    ))
+  showLogin && (
+    <a class="secondary-button header-login" href={`/login/${query}`}>
+      ログイン
+    </a>
+  )
+}
+{
+  showAccount && (
+    <a class="icon-button header-account" href={`/account/${query}`}>
+      <Icon name="account_circle" />
+      <span class="visually-hidden">アカウント</span>
+    </a>
+  )
 }

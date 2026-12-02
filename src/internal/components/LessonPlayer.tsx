@@ -516,8 +516,14 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
     setSave('saving');
     try {
       const { data, error } = await actions.completeLesson({ lessonId });
-      if (error) console.error(`[oslaf] Failed to record the completion (${error.code})`, error.message);
-      setSave(error ? 'failed' : data.saved ? 'saved' : 'guest');
+      if (error) {
+        console.error(`[oslaf] Failed to record the completion (${error.code})`, error.message);
+        setSave('failed');
+      } else if (data.saved) {
+        setSave('saved');
+      } else {
+        setSave('guest');
+      }
     } catch (error) {
       console.error('[oslaf] Failed to record the completion', error);
       setSave('failed');

@@ -796,23 +796,8 @@ a {
   font-weight: 700;
 }
 
-.save-error {
-  display: grid;
-  justify-items: center;
-  gap: 12px;
-  margin-top: 16px;
-}
-
-.save-error-message {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin: 0;
-  color: var(--incorrect);
-  font-weight: 700;
-}
-
-/* 未ログインの完了画面の案内（docs/auth.md#未ログインでの学習）。配置は保存の失敗と同じ */
+/* 完了画面の保存の失敗と、未ログインの案内（docs/auth.md#未ログインでの学習） */
+.save-error,
 .login-notice {
   display: grid;
   justify-items: center;
@@ -820,11 +805,23 @@ a {
   margin-top: 16px;
 }
 
-.login-hint {
+/* アイコンと文言の1行の表示（保存の失敗、未ログインの案内、ログイン・ログアウトの失敗） */
+.save-error-message,
+.login-hint,
+.auth-error {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   margin: 0;
+}
+
+.save-error-message,
+.auth-error {
+  color: var(--incorrect);
+  font-weight: 700;
+}
+
+.login-hint {
   color: var(--fg-muted);
 }
 
@@ -928,13 +925,7 @@ a.secondary-button {
 }
 
 .auth-error {
-  display: inline-flex;
   justify-self: center;
-  align-items: center;
-  gap: 4px;
-  margin: 0;
-  color: var(--incorrect);
-  font-weight: 700;
 }
 
 .account-profile {

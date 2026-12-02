@@ -42,7 +42,8 @@ export interface TestServer {
   insert(row: CompletionRow): void;
 }
 
-function withDb<T>(path: string, fn: (db: DatabaseSync) => T): T {
+/** DBを開いて fn を実行し、閉じる */
+export function withDb<T>(path: string, fn: (db: DatabaseSync) => T): T {
   const db = new DatabaseSync(path);
   db.exec('PRAGMA busy_timeout = 5000');
   try {
@@ -125,8 +126,8 @@ export async function startServer(projectDir: string, options: StartServerOption
   });
 
   // テーブルの作成は実装に任せる（テスト側で作ると、実装のテーブルの作成を通らなくなるため）
-  const hasTable = (db: DatabaseSync) =>
-    db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'lesson_completions'").get() !== undefined;
+  const hasTable = (db: DatabaseSync, table = 'lesson_completions') =>
+    db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) !== undefined;
 
   return {
     url,
@@ -147,8 +148,7 @@ export async function startServer(projectDir: string, options: StartServerOption
     clearAuth: () =>
       withDb(dbPath, (db) => {
         for (const table of ['auth_session', 'auth_account', 'auth_verification', 'auth_user']) {
-          const exists = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) !== undefined;
-          if (exists) db.exec(`DELETE FROM ${table}`);
+          if (hasTable(db, table)) db.exec(`DELETE FROM ${table}`);
         }
       }),
     insert: (row) =>

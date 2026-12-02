@@ -7,19 +7,19 @@ import { eq } from 'drizzle-orm';
 import { authAccount, authSchema, type Database } from './db/schema.ts';
 import { LOCAL_USER_ID } from './progress.ts';
 
-export type ProviderId = 'google' | 'github';
+/** プロバイダーの表示名と、クライアントの環境変数の名前。表示の順もこの順とする */
+export const PROVIDERS = [
+  { id: 'google', label: 'Google', idKey: 'OSLAF_GOOGLE_CLIENT_ID', secretKey: 'OSLAF_GOOGLE_CLIENT_SECRET' },
+  { id: 'github', label: 'GitHub', idKey: 'OSLAF_GITHUB_CLIENT_ID', secretKey: 'OSLAF_GITHUB_CLIENT_SECRET' },
+] as const;
 
-/** プロバイダーの、環境変数の名前の一部と表示名。表示の順もこの順とする */
-export const PROVIDERS: readonly { id: ProviderId; env: string; label: string }[] = [
-  { id: 'google', env: 'GOOGLE', label: 'Google' },
-  { id: 'github', env: 'GITHUB', label: 'GitHub' },
-];
+export type ProviderId = (typeof PROVIDERS)[number]['id'];
 
 /** 認証の設定に使う環境変数の名前 */
 export const AUTH_ENV_KEYS: readonly string[] = [
   'OSLAF_AUTH_URL',
   'OSLAF_AUTH_SECRET',
-  ...PROVIDERS.flatMap((provider) => [`OSLAF_${provider.env}_CLIENT_ID`, `OSLAF_${provider.env}_CLIENT_SECRET`]),
+  ...PROVIDERS.flatMap((provider) => [provider.idKey, provider.secretKey]),
 ];
 
 export interface OAuthClient {
@@ -47,13 +47,11 @@ export function resolveAuthConfig(env: Record<string, string | undefined>): Auth
   const value = (key: string) => (env[key] === '' ? undefined : env[key]);
 
   const providers: Partial<Record<ProviderId, OAuthClient>> = {};
-  for (const provider of PROVIDERS) {
-    const idKey = `OSLAF_${provider.env}_CLIENT_ID`;
-    const secretKey = `OSLAF_${provider.env}_CLIENT_SECRET`;
+  for (const { id, idKey, secretKey } of PROVIDERS) {
     const clientId = value(idKey);
     const clientSecret = value(secretKey);
     if ((clientId === undefined) !== (clientSecret === undefined)) throw new Error(`${idKey} and ${secretKey} must be set together`);
-    if (clientId !== undefined && clientSecret !== undefined) providers[provider.id] = { clientId, clientSecret };
+    if (clientId !== undefined && clientSecret !== undefined) providers[id] = { clientId, clientSecret };
   }
   if (Object.keys(providers).length === 0) {
     // URL やシークレットがあるのにプロバイダーがない場合は、登録の漏れや変数名の誤りとみなす（黙って認証なしのモードにしない）
@@ -163,12 +161,25 @@ export function createAuth(db: Database, config: EnabledAuthConfig) {
   });
 }
 
-export type Auth = ReturnType<typeof createAuth>;
+export interface RequestUser {
+  /** 認証なしのモードでは local、未ログインでは undefined */
+  userId: string | undefined;
+  /** ログイン中のユーザー。認証なしのモードと未ログインでは undefined */
+  user: SessionUser | undefined;
+  /** セッションを延長した場合の Set-Cookie。ページの応答に加える */
+  setCookies: string[];
+}
+
+/** 要求のユーザー。認証なしのモードでは local とし、認証ありのモードではセッションから取得する */
+export async function resolveUser(config: AuthConfig, db: Database, headers: Headers, options: { refresh: boolean }): Promise<RequestUser> {
+  if (!config.enabled) return { userId: LOCAL_USER_ID, user: undefined, setCookies: [] };
+  const { user, setCookies } = await getSession(config, db, headers, options);
+  return { userId: user?.id, user, setCookies };
+}
 
 /** ログイン中のユーザーのID。認証なしのモードでは local、未ログインでは undefined。セッションは延長しない */
 export async function getUserId(config: AuthConfig, db: Database, headers: Headers): Promise<string | undefined> {
-  if (!config.enabled) return LOCAL_USER_ID;
-  return (await getSession(config, db, headers, { refresh: false })).user?.id;
+  return (await resolveUser(config, db, headers, { refresh: false })).userId;
 }
 
 export interface SessionUser {
@@ -195,24 +206,21 @@ export async function getSession(
   headers: Headers,
   options: { refresh: boolean },
 ): Promise<SessionResult> {
-  let result: Awaited<ReturnType<typeof getSessionWithHeaders>>;
-  try {
-    result = await getSessionWithHeaders(createAuth(db, config), headers, options.refresh);
-  } catch (error) {
-    // 延長の途中で、別の要求（別のタブのログアウトなど）がセッションの行を消した場合は、未ログインとする。
-    // DBの誤りなど、ほかの例外はそのまま投げる（未ログインとして扱わない）
-    if (isAPIError(error) && error.status === 'UNAUTHORIZED') return { user: undefined, setCookies: [] };
-    throw error;
-  }
+  const result = await createAuth(db, config)
+    .api.getSession({ headers, query: { disableRefresh: !options.refresh }, returnHeaders: true })
+    .catch((error: unknown) => {
+      // 延長の途中で、別の要求（別のタブのログアウトなど）がセッションの行を消した場合は、未ログインとする。
+      // DBの誤りなど、ほかの例外はそのまま投げる（未ログインとして扱わない）
+      if (isAPIError(error) && error.status === 'UNAUTHORIZED') return undefined;
+      throw error;
+    });
+  if (result === undefined) return { user: undefined, setCookies: [] };
   const { headers: responseHeaders, response } = result;
   const setCookies = responseHeaders.getSetCookie();
   if (!response) return { user: undefined, setCookies };
   const { id, name, email, image } = response.user;
   return { user: { id, name, email, image: image ?? null }, setCookies };
 }
-
-const getSessionWithHeaders = (auth: Auth, headers: Headers, refresh: boolean) =>
-  auth.api.getSession({ headers, query: { disableRefresh: !refresh }, returnHeaders: true });
 
 /** ユーザーに紐付いたプロバイダーの表示名（PROVIDERS の順） */
 export async function linkedProviderLabels(db: Database, userId: string): Promise<string[]> {

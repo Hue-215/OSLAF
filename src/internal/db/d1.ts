@@ -15,11 +15,11 @@ interface D1Binding {
   batch(statements: unknown[]): Promise<unknown>;
 }
 
-const isD1Binding = (value: unknown): value is D1Binding =>
-  typeof value === 'object' &&
-  value !== null &&
-  typeof (value as { prepare?: unknown }).prepare === 'function' &&
-  typeof (value as { batch?: unknown }).batch === 'function';
+function isD1Binding(value: unknown): value is D1Binding {
+  if (typeof value !== 'object' || value === null) return false;
+  const candidate = value as { prepare?: unknown; batch?: unknown };
+  return typeof candidate.prepare === 'function' && typeof candidate.batch === 'function';
+}
 
 /**
  * env の D1 を使う getDatabase を返す。テーブルは、成功するまで getDatabase のたびに作成を試みる。
