@@ -154,3 +154,70 @@ test('PNGの画像が、Astroの標準の処理で表示される', async ({ pag
   await expect(image).toBeVisible();
   await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
 });
+
+// docs/content-schema.md#画像の表示
+/** 要素の台紙に関わる計算値 */
+const plateOf = (locator: Locator) =>
+  locator.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { background: style.backgroundColor, padding: style.padding, radius: style.borderRadius };
+  });
+const noPlate = { background: 'rgba(0, 0, 0, 0)', padding: '0px', radius: '0px' };
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`${colorScheme}で、PNGの画像の台紙がダークテーマでのみ付き、画像の表示の大きさは変わらない`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme });
+    await page.goto(`${server.url}/math/trig/graph/`);
+
+    const image = page.getByRole('img', { name: '1周期分の波の模式図' });
+    await expect(image).toBeVisible();
+    const plate = colorScheme === 'dark' ? { background: 'rgb(250, 250, 250)', padding: '8px', radius: '10px' } : noPlate;
+    expect(await plateOf(image)).toEqual(plate);
+    // 余白を除いた画像の表示の大きさ
+    const content = await image.evaluate((img: HTMLImageElement) => {
+      const style = getComputedStyle(img);
+      const box = img.getBoundingClientRect();
+      return {
+        width: box.width - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight),
+        height: box.height - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom),
+      };
+    });
+    expect(content).toEqual({ width: 240, height: 80 });
+  });
+}
+
+test('darkで、Mermaidの図と .tex・.py の図には台紙が付かない', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  for (const [path, selector] of [
+    ['/math/calc/derivative/', 'main picture img'],
+    ['/math/trig/unit-circle/', 'main .oslaf-figure'],
+  ] as const) {
+    await page.goto(`${server.url}${path}`);
+    const figures = page.locator(selector);
+    expect(await figures.count(), path).toBeGreaterThan(0);
+    for (const figure of await figures.all()) {
+      expect(await plateOf(figure), path).toEqual(noPlate);
+    }
+  }
+});
+
+test('darkで、本文の幅が足りない場合は、PNGの画像が余白を保ったまま縮小され、本文の幅を超えない', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto(`${server.url}/math/trig/graph/`);
+
+  const image = page.getByRole('img', { name: '1周期分の波の模式図' });
+  await expect(image).toBeVisible();
+  // wave.png（240px）と余白（16px）の和より狭い本文を作る
+  const result = await image.evaluate((img: HTMLImageElement) => {
+    const prose = img.closest('.prose') as HTMLElement;
+    prose.style.width = '200px';
+    return {
+      width: img.getBoundingClientRect().width,
+      proseWidth: prose.clientWidth,
+      padding: getComputedStyle(img).padding,
+    };
+  });
+  expect(result.width).toBeLessThanOrEqual(result.proseWidth);
+  expect(result.width).toBeLessThan(256);
+  expect(result.padding).toBe('8px');
+});

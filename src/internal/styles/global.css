@@ -461,6 +461,20 @@ a {
   height: auto;
 }
 
+/*
+ * ダークテーマでは、PNGなどの画像に明るい台紙を付け、透明な背景に暗い色で描いた画像も読めるようにする（docs/content-schema.md#画像の表示）。
+ * Mermaidの図（<picture>）はダークテーマ版を持つため除く。余白は画像の外側に加え、画像の表示の大きさを変えない
+ */
+@media (prefers-color-scheme: dark) {
+  .prose img:not(picture img) {
+    box-sizing: content-box;
+    max-width: calc(100% - 16px);
+    padding: 8px;
+    border-radius: var(--radius);
+    background: #fafafa;
+  }
+}
+
 /* 選択（docs/lesson-screen.md#選択） */
 .choice {
   grid-template-columns: minmax(0, 1fr);
