@@ -363,7 +363,7 @@ D1のテーブルの作成と移行は、Workerが実行時に行う（[DBの実
 2. `npx wrangler rollback`で直前のバージョンに戻す。直前のバージョンも、テーブルと列を追加した後のDBで動作する（[マイグレーション](auth.md#マイグレーション)）。Workersのバージョンは作成時点のシークレットを含むため、漏えいにより`OSLAF_AUTH_SECRET`を変更した後は、変更前のバージョンに戻さない（wranglerは、シークレットが変更されている場合に確認を求める）
 3. 原因を修正して、デプロイする
 
-D1のデータの復元の手順は、[Issue #60](https://github.com/Hue-215/OSLAF/issues/60)で決める。
+データが失われた場合は、[バックアップと復元](#バックアップと復元)に従う。
 
 ### 環境の分け方
 
@@ -372,7 +372,27 @@ D1のデータの復元の手順は、[Issue #60](https://github.com/Hue-215/OSL
 - `wrangler.jsonc`の`env.staging`に、本番と別のWorkerの名前、D1、`vars`、ドメインを書く
 - OAuthのクライアントは、リダイレクトURIが異なるため、本番と別に作成する
 - 環境は、ビルド時の環境変数`CLOUDFLARE_ENV=staging`で選択する。`@astrojs/cloudflare`は、選択した環境の設定を`dist/server/wrangler.json`に書き出し、`wrangler deploy`はその設定で公開する。`wrangler deploy`の`--env`は無視され、最後にビルドした環境に公開されるため、付けない
-- `wrangler secret put`・`wrangler tail`・`wrangler rollback`は、ルートの`wrangler.jsonc`を読むため、`--env staging`を付ける
+- `wrangler secret put`・`wrangler tail`・`wrangler rollback`・`wrangler d1`は、ルートの`wrangler.jsonc`を読むため、`--env staging`を付ける
+
+### バックアップと復元
+
+[Issue #60](https://github.com/Hue-215/OSLAF/issues/60)で決定した。
+
+D1のバックアップは、Time Travelのみとする。Time Travelは設定なしで常に有効である。過去7日（Workers Free）または30日（Workers Paid）以内の任意の時刻（分単位）に復元できる。
+
+- 定期的なエクスポートは、標準としない。DBに保存する値は、進捗と、プロバイダーから再取得できるユーザーの情報のみで、失った場合の影響が学習の記録に限られ、エクスポートには保管場所・保管期間と個人情報の複製の管理が必要となるためである
+- 保持期間を過ぎてから発見した破損は復元できない。DBを削除した場合も、削除後の履歴の有無がCloudflareの文書に記載されていないため、復元できないものとして扱う
+- 長期の保管が必要な場合は、利用者が`npx wrangler d1 export OSLAF_DB --remote --output=<ファイル>`でSQLのファイルに書き出す。実行中は、DBへの他の要求が待機する。ファイルには、個人情報とセッションのトークン（[保存する個人情報](auth.md#保存する個人情報)）が含まれるため、リポジトリやGitHub Actionsのartifactに置かない
+
+`wrangler d1`のコマンドは、プロジェクトのルートで、バインディングの名前`OSLAF_DB`を指定して実行する。DBの名前を指定すると、設定にない名前はアカウントから検索されるため、`--env staging`を付けても本番のDBを操作するおそれがある。
+
+復元は、DBを直接上書きし、実行中のクエリを中断する。手順は次のとおりとする。
+
+1. `npx wrangler d1 time-travel restore OSLAF_DB --timestamp=<時刻>`で復元する。時刻は、Unix時間（秒）かRFC 3339の形式とする。出力された復元前のブックマークを記録する
+2. 戻した時刻より後に、テーブルか列を追加したバージョンをデプロイしていた場合は、`npx wrangler deploy`で再デプロイする。既存のisolateは、テーブルの作成と移行に成功済みのため、再実行しない（[DBの実装](progress.md#dbの実装)）
+3. 誤った時刻に復元した場合は、`npx wrangler d1 time-travel restore OSLAF_DB --bookmark=<記録したブックマーク>`で元に戻す
+
+戻した時刻より後の進捗とセッションは失われ、その間にログインしたユーザーは再ログインが必要となる。その間にログアウトしたセッションは、期限まで再び有効になる。
 
 ## 認証の設定
 
