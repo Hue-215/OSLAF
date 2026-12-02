@@ -12,7 +12,7 @@ updates:
         update-types: [minor, patch]
         exclude-patterns: [better-auth, "@biomejs/biome"]
   - package-ecosystem: github-actions
-    directories: [/, /examples/cloudflare]
+    directory: /
     schedule:
       interval: weekly
     cooldown:

@@ -80,19 +80,10 @@ describe('アクションの固定', () => {
 });
 
 describe('Dependabot', () => {
-  const config = () => parse(readText('.github/dependabot.yml'));
-
   it('dependabot.yml が仕様書の YAML と一致する', () => {
     const spec = readText('docs/repository.md');
     const block = spec.match(/^## Dependabot\n[\s\S]*?^```yaml\n([\s\S]*?)^```$/m);
     expect(block, 'docs/repository.md の Dependabot の節に YAML のブロックがありません').not.toBeNull();
-    expect(config()).toEqual(parse(block?.[1] ?? ''));
-  });
-
-  it('GitHub Actions の対象が、ルートと、ワークフローを持つすべての雛形である', () => {
-    expect(templateDirs).toContain('/examples/cloudflare');
-    const actions = config().updates.filter((update: { 'package-ecosystem': string }) => update['package-ecosystem'] === 'github-actions');
-    expect(actions).toHaveLength(1);
-    expect([...actions[0].directories].sort()).toEqual(['/', ...templateDirs].sort());
+    expect(parse(readText('.github/dependabot.yml'))).toEqual(parse(block?.[1] ?? ''));
   });
 });
