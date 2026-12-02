@@ -455,6 +455,13 @@ a {
   height: auto;
 }
 
+/* 図のみの段落と Mermaid の図は中央揃え（docs/content-schema.md#図の配置） */
+.oslaf-figure-paragraph,
+.prose > picture {
+  display: block;
+  text-align: center;
+}
+
 .prose img,
 .prose picture img {
   max-width: 100%;
