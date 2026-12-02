@@ -287,6 +287,8 @@ curriculum.yaml
 src/content.config.ts
 src/actions/index.ts
 .gitignore
+.github/workflows/deploy.yml
+.github/scripts/check-artifact.mjs
 ```
 
 ```js
@@ -338,6 +340,63 @@ wranglerは、使う設定ファイルの隣の`.dev.vars`を読む。`astro pre
 
 認証を設定しない場合、進捗は固定のユーザー`local`に保存する（[動作のモード](auth.md#動作のモード)）。公開したURLを共有すると、開いた全員の進捗が1つにまとまる。
 
+### 自動デプロイ
+
+[Issue #59](https://github.com/Hue-215/OSLAF/issues/59)で決定した。
+
+`examples/cloudflare/.github/workflows/deploy.yml`を雛形とし、GitHub Actionsで`main`へのpushのたびに公開する。Actionsの画面から手動でも実行できる（`workflow_dispatch`）。手動の実行は、`main`を選んだ場合のみ公開し、ほかのブランチでは何もしない。公開の手順（ビルドの環境にトークンを渡さない）に合わせ、ビルドと公開を別のジョブに分ける。
+
+| ジョブ | 環境 | 内容 | シークレット |
+| --- | --- | --- | --- |
+| `build` | `ubuntu-latest`の上の`node:22-trixie`のコンテナ | `npm ci`、`node_modules/oslaf`の`tex-packages.txt`と`requirements.txt`のパッケージと、Chromium（`npx playwright install --with-deps chromium`）の導入、`astro build`。`dist`をartifactとして保存する | なし |
+| `deploy` | `ubuntu-latest` | 設定の確認、`npm ci --ignore-scripts`、artifactの取得と確認、`node_modules/.bin/wrangler deploy --config dist/server/wrangler.json` | `CLOUDFLARE_API_TOKEN`（設定の確認と`wrangler deploy`のステップのみ） |
+
+- ジョブは別の仮想マシンで実行されるため、`build`で動く科目の図のスクリプトと依存のコードは、トークンに直接は到達できない。`build`のジョブは、シークレットを参照しない
+- `build`は、[Dockerfile](#dockerfile)のビルド用のステージと同じベースのイメージとパッケージを使う。`tex-packages.txt`はDebianのパッケージ名のため、Ubuntuのランナーに直接導入しない。`tex-packages.txt`が空か読めない場合は失敗する。図の変換の隔離（Landlock）は、GitHub Actionsのランナーのカーネルで動作する（フレームワークのCIで、コンテナの中のビルドを実行している）
+- artifactは`dist`のみとする。`actions/upload-artifact`は既定で`.`で始まるファイルを除くため、`include-hidden-files: true`を指定する（`dist/client/.assetsignore`を含めるため）。ファイルがなければ失敗させ（`if-no-files-found: error`）、保持期間は1日とする（公開にのみ使い、`dist`は再ビルドで作れるため）
+- `deploy`は、トークンを渡すステップでパッケージを取得しないよう、`package-lock.json`で固定した依存を別のステップで導入する。インストールスクリプトは、後に実行するwranglerを改ざんできるため実行しない（`npm ci --ignore-scripts`）。インストールスクリプトを実行せずに導入したwranglerで公開できることは、`wrangler deploy --dry-run`で手動で確認した（自動テストの対象外）。wranglerは`npx`でなく`node_modules/.bin/wrangler`で実行する（`npx`は、ない場合に取得するため）
+- `deploy`は、同じ名前のartifactを`dist`にのみ取得する。ワークスペースの直下に展開すると、artifactに含めたファイルが`node_modules`などを上書きできるためである
+- `build`のジョブで動く依存のコードは、`dist/server/wrangler.json`を書き換えられる。`wrangler deploy`は、設定に従ってコマンドを実行し（`build.command`、`containers`のDockerfileのビルド）、ファイルを読んでWorkerに同梱する（`text_blobs`、`wasm_modules`など）。そのため、改ざんした設定から、トークンを持つステップでトークンを持ち出せる。`deploy`は、トークンを渡さないステップで、`.github/scripts/check-artifact.mjs`により次を確認し、違反すれば失敗させる
+  - `dist/server/wrangler.json`と`dist/client/.assetsignore`がある
+  - `dist/server/wrangler.json`の最上位のキーが、許可した項目（`@astrojs/cloudflare`が生成する項目と、`routes`など利用者が書くファイルを読まない項目）に限られる
+  - ファイルのパスに関わる項目が、ビルドが生成する値と一致する（`main`が`entry.mjs`、`assets.directory`が`../client`、`rules`がESModuleの既定の値、`no_bundle`が`true`）
+  - `dist/server`のモジュールの`sourceMappingURL`が、同じディレクトリの`.map`のファイルを指す（wranglerは、このファイルを読んで送るため）
+- 確認した設定を`--config dist/server/wrangler.json`で直接指定して公開する。ビルドが書き出す`.wrangler/deploy/config.json`は、artifactに含めない
+- 許可した項目は、`@astrojs/cloudflare` 14.4.9とwrangler 4.169.1で確認した。どちらかの更新で項目が増えると公開が失敗するため、増えた項目がコマンドの実行やファイルの読み取りに使われないことを確認してから、スクリプトの許可の一覧に加える
+- Workerのコードと静的なファイルは、ビルドの結果をそのまま公開する。`build`のジョブで悪意のあるコードが動くと、トークンがなくても公開するWorkerを改ざんできる。トークンを分けるのは、同じアカウントのほかのWorkerと、持ち出したトークンでの後からの公開を守るためである。被害の範囲を限るため、公開用に専用のCloudflareのアカウントを使うことを推奨する
+- 同じブランチの実行を、同時に1つのみ実行する（`concurrency`の`group`を`deploy-${{ github.ref }}`とし、`cancel-in-progress: false`）。ブランチごとに分けるのは、`main`以外を選んだ手動の実行（何もしない）が、待機中の`main`の実行を取り消さないためである。実行中の公開は中断しない。待機できる実行は1つのみで、さらに後のpushがあると、待機中の古い実行は取り消される。古い内容が新しい内容の後に公開されることはなく、最後のpushの内容が公開される
+- 過去の実行を再実行すると、その実行のコミットの内容が公開され、新しい内容が古い内容に戻る。公開に失敗した場合の再実行は、最新の実行に対してのみ行う
+- ワークフローの`GITHUB_TOKEN`の権限は、`contents: read`のみとする。checkoutは、認証情報を残さない（`persist-credentials: false`）
+- `deploy`は、`CLOUDFLARE_API_TOKEN`か`CLOUDFLARE_ACCOUNT_ID`が空の場合、最初のステップで名前を表示して失敗する
+- `wrangler deploy`に`--env`を付けない（[環境の分け方](#環境の分け方)）。ステージングに公開するワークフローを作る場合は、`build`のジョブに`CLOUDFLARE_ENV=staging`を与える
+- アクションは、雛形の作成時点の最新のメジャーバージョンとする。`cloudflare/wrangler-action`は使わない。wranglerのバージョンを`package-lock.json`で固定し、サードパーティのアクションを増やさないためである
+- ビルドのキャッシュ（aptのパッケージ、図の変換のキャッシュ）は設けない。必要になった時点で検討する
+- 公開に失敗した場合と、公開後にテーブルの移行が失敗した場合は、[テーブルの移行](#テーブルの移行)に従う。`npx wrangler rollback`は、手元で実行する
+
+GitHubのリポジトリには、次の値を設定する。認証のシークレットは、[設定値の保管場所](#設定値の保管場所)のとおりWorkersのみに置き、GitHubに置かない。
+
+| 名前 | 種類 | 値 |
+| --- | --- | --- |
+| `CLOUDFLARE_API_TOKEN` | リポジトリのシークレット | CloudflareのAPIトークン |
+| `CLOUDFLARE_ACCOUNT_ID` | リポジトリの変数（Variables） | CloudflareのアカウントID。秘密情報ではない。指定すると、wranglerがアカウントの一覧（`/accounts`と`/memberships`）を取得しないため、トークンにその取得の権限が不要となる |
+
+APIトークンは、Cloudflareのダッシュボードの「Custom token」で作成し、次の権限のみを与える。「Account Resources」は対象のアカウントのみとする。
+
+| 権限 | 用途 |
+| --- | --- |
+| Account / Workers Scripts / Edit | Workerと静的なファイルの公開 |
+
+D1の権限は与えない。テーブルの作成と移行はWorkerが実行時に行い（[テーブルの移行](#テーブルの移行)）、`wrangler deploy`はD1を操作しないためである。上記の権限で`workers.dev`のサブドメインに公開できることを、Cloudflareのアカウントを使って手動で確認する（Cloudflareの文書に`wrangler deploy`の最小の権限の記載がないため）。カスタムドメインかルートを使う場合は、Zoneの権限（Workers Routesなど）を対象のゾーンに限って追加する。必要な権限は、エラーの内容に従って利用者が判断する。
+
+初回の準備は、次の順に行う。
+
+1. `examples/cloudflare`を、`.github`（`.`で始まるため、コピーで漏れやすい）を含めてコピーし、依存の`file:`の参照をgitのタグに書き換える（[フレームワークのリポジトリ](#フレームワークのリポジトリ)）
+2. `npm install`で`package-lock.json`を生成し、コミットする（ワークフローの`npm ci`が使う。フレームワークのリポジトリは、`examples`のロックファイルを管理しない）
+3. `npx wrangler d1 create oslaf`でD1を作成し、`database_id`を`wrangler.jsonc`に書く。認証を使う場合は、`vars`に`OSLAF_AUTH_URL`とクライアントIDを書く
+4. 認証を使う場合は、`npx wrangler secret put`でシークレットを設定する。Workerがまだない場合は、wranglerがシークレットのみのWorkerを作成する
+5. APIトークンを作成し、GitHubのリポジトリに`CLOUDFLARE_API_TOKEN`と`CLOUDFLARE_ACCOUNT_ID`を設定する
+6. `main`にpushする
+
 ### 設定値の保管場所
 
 この項と[テーブルの移行](#テーブルの移行)、[環境の分け方](#環境の分け方)は、[Issue #58](https://github.com/Hue-215/OSLAF/issues/58)で決定した。
@@ -350,7 +409,7 @@ wranglerは、使う設定ファイルの隣の`.dev.vars`を読む。`astro pre
 | CloudflareのAPIトークン | デプロイを実行する環境のみ（GitHub Actionsでは、リポジトリのシークレット） |
 
 - 認証のシークレットは、Workersのみに保管し、GitHubなどのデプロイの環境に置かない。デプロイの環境から漏えいしても、認証のシークレットが流出しないようにするためである。Workersのシークレットは`wrangler deploy`の後も残るため、Workerを削除して再作成した場合のみ再設定する
-- APIトークンは、対象のアカウントに限り、デプロイに必要な権限のみとする。必要な権限と、GitHub Actionsでの設定は[Issue #59](https://github.com/Hue-215/OSLAF/issues/59)で決める
+- APIトークンは、対象のアカウントに限り、デプロイに必要な権限のみとする。必要な権限と、GitHub Actionsでの設定は[自動デプロイ](#自動デプロイ)に従う
 - `OSLAF_AUTH_SECRET`を変更すると、すべてのセッションが無効になる。漏えいした場合に変更する
 
 ### テーブルの移行
@@ -411,9 +470,9 @@ D1のバックアップは、Time Travelのみとする。Time Travelは設定�
 
 ## 確認項目
 
-次の確認項目は、[Issue #6](https://github.com/Hue-215/OSLAF/issues/6)（Astroの雛形作成と問題タイプ1種の実装）で自動テストとして実装する。アダプターとCloudflareの確認項目は[Issue #36](https://github.com/Hue-215/OSLAF/issues/36)で実装する。テストの基盤は[テスト](testing.md)に従う。
+次の確認項目は、[Issue #6](https://github.com/Hue-215/OSLAF/issues/6)（Astroの雛形作成と問題タイプ1種の実装）で自動テストとして実装する。アダプターとCloudflareの確認項目は[Issue #36](https://github.com/Hue-215/OSLAF/issues/36)、自動デプロイの確認項目は[Issue #59](https://github.com/Hue-215/OSLAF/issues/59)で実装する。テストの基盤は[テスト](testing.md)に従う。
 
-Cloudflareへの公開（[公開の手順](#cloudflare)）と本番のD1での動作は、Cloudflareのアカウントが必要なため自動テストの対象外とし、手動で確認する。
+Cloudflareへの公開（[公開の手順](#cloudflare)）、[自動デプロイ](#自動デプロイ)のワークフローのGitHub Actions上での実行とAPIトークンの権限、本番のD1での動作は、Cloudflareのアカウントが必要なため自動テストの対象外とし、手動で確認する。
 
 `examples/`のプロジェクトは、`npm install --install-links`でインストールしてテストする。`file:`の依存を`npm pack`と同じ内容で取り込み、gitのタグで取得した場合と揃えるためである。
 
@@ -440,3 +499,16 @@ Dockerfileの確認項目は、Dockerを必要とするため、通常のテス�
 | アダプター | フレームワークの`package.json`の`peerDependencies`に`@astrojs/node`と`@astrojs/cloudflare`があり、`peerDependenciesMeta`で両方が省略可能である |
 | Cloudflare | ローカルのD1の状態を消して、認証なしの`examples/cloudflare`を`astro preview`で起動し、レッスンを完了画面まで進めると、D1に`user_id`が`local`、`lesson_id`がそのレッスンの行が追加され、ユニット一覧で完了と表示される。workerdで静的生成したレッスンのページで、数式がKaTeXで変換され、出題画面が操作できる |
 | Dockerfile | `examples/curriculum`の`docker build`が成功し、起動したコンテナでユニット一覧を表示する。レッスンを完了画面まで進めると、ユニット一覧で完了と表示される（実行用のステージでDBが動作する） |
+| 自動デプロイ | 雛形のワークフローが、`main`へのpushと`workflow_dispatch`でのみ実行され、両方のジョブが`main`以外のブランチでは実行されない（`if`） |
+| 自動デプロイ | 雛形のワークフローの`permissions`が`contents: read`のみで（ジョブごとの`permissions`を指定しない）、`concurrency`の`group`が`github.ref`を含み、`cancel-in-progress: false`である |
+| 自動デプロイ | すべての`actions/checkout`が`persist-credentials: false`である |
+| 自動デプロイ | 雛形のワークフローが参照するシークレットは`CLOUDFLARE_API_TOKEN`のみで、`deploy`のジョブの設定の確認と`wrangler deploy`のステップのみが参照する。`build`のジョブはシークレットを参照しない |
+| 自動デプロイ | `CLOUDFLARE_API_TOKEN`を参照するステップは、`npm`と`npx`を実行せず、`GITHUB_ENV`などで後続のステップに値を渡さない |
+| 自動デプロイ | 設定の確認のステップが、トークンとアカウントIDの両方があれば成功し、どちらかが空なら名前を表示して失敗する |
+| 自動デプロイ | 依存は、`wrangler deploy`より前の別のステップで、`--ignore-scripts`を付けて`npm ci`で導入する |
+| 自動デプロイ | `build`のジョブが`node:22-trixie`のコンテナで実行され、artifactに`dist`を保存し、`include-hidden-files: true`、`if-no-files-found: error`、`retention-days: 1`を指定する |
+| 自動デプロイ | `deploy`のジョブが、`build`と同じ名前のartifactを`dist`にのみ取得し、`wrangler deploy`の前に、シークレットを参照しないステップで`check-artifact.mjs`により確認する |
+| 自動デプロイ | `deploy`のジョブが`build`に依存し、`wrangler deploy`を`--config dist/server/wrangler.json`で、`--env`なしで実行し、`CLOUDFLARE_ACCOUNT_ID`を変数から与える |
+| 自動デプロイ | ワークフローとジョブに`defaults`がなく、両方のジョブとそのすべてのステップが失敗を無視しない |
+| 自動デプロイ | `check-artifact.mjs`が、ビルドが生成する形の`dist`では成功し、許可しない項目（`build`、`containers`、`env`、`text_blobs`など）、ファイルのパスに関わる項目の異なる値、同じディレクトリの`.map`でない`sourceMappingURL`、`dist/server/wrangler.json`か`dist/client/.assetsignore`の欠落で、理由を表示して失敗する |
+| 自動デプロイ | `examples/cloudflare`のビルドの`dist`のみを、`wrangler.jsonc`と`.github`を置いた別のディレクトリにコピーし、`check-artifact.mjs`と`wrangler deploy --dry-run --config dist/server/wrangler.json`が成功し、出力に`OSLAF_DB`を含む |

@@ -7,8 +7,8 @@ import { seedStatements, signedSessionToken, type TestUser, tokenOf } from './au
 import { type CompletionRow, freePort, type SpawnedServer, spawnServer } from './server.ts';
 
 const execFileAsync = promisify(execFile);
-/** wranglerのテレメトリを送らない（docs/testing.md#外部への通信） */
-const env = { ...process.env, ASTRO_TELEMETRY_DISABLED: '1', WRANGLER_SEND_METRICS: 'false', NO_COLOR: '1' };
+/** wranglerとAstroのテレメトリを送らず、出力の色を付けない（docs/testing.md#外部への通信） */
+export const wranglerEnv = { ...process.env, ASTRO_TELEMETRY_DISABLED: '1', WRANGLER_SEND_METRICS: 'false', NO_COLOR: '1' };
 
 export interface PreviewServer extends SpawnedServer {
   /** ローカルのD1の lesson_completions の全行。テーブルがなければ空 */
@@ -60,7 +60,7 @@ export async function startPreview(projectDir: string, options: PreviewOptions =
   try {
     server = await spawnServer(['node_modules/astro/bin/astro.mjs', 'preview', '--host', '127.0.0.1', '--port', String(port)], {
       cwd: projectDir,
-      env,
+      env: wranglerEnv,
       port,
       timeoutMs: 60_000,
     });
@@ -74,7 +74,7 @@ export async function startPreview(projectDir: string, options: PreviewOptions =
     const { stdout } = await execFileAsync(
       process.execPath,
       ['node_modules/wrangler/bin/wrangler.js', 'd1', 'execute', 'OSLAF_DB', '--local', '--json', '--command', sql],
-      { cwd: projectDir, env },
+      { cwd: projectDir, env: wranglerEnv },
     );
     const results = JSON.parse(stdout) as { results?: T[] }[];
     const last = results.at(-1);
