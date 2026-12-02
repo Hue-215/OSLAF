@@ -2,7 +2,7 @@
 // docs/distribution.md#確認項目、docs/content-schema.md#確認項目
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, type Locator, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { blockExternal, startServer, type TestServer } from '../helpers/server.ts';
 import { exampleDirs } from './global-setup.ts';
 
@@ -153,6 +153,82 @@ test('PNGの画像が、Astroの標準の処理で表示される', async ({ pag
   const image = page.getByRole('img', { name: '1周期分の波の模式図' });
   await expect(image).toBeVisible();
   await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+});
+
+// docs/content-schema.md#画像の表示
+/** 要素の台紙に関わる計算値 */
+const plateOf = (locator: Locator) =>
+  locator.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { background: style.backgroundColor, padding: style.padding, radius: style.borderRadius };
+  });
+/** 余白を除いた要素の表示の大きさ */
+const contentSizeOf = (locator: Locator) =>
+  locator.evaluate((element) => {
+    const style = getComputedStyle(element);
+    const box = element.getBoundingClientRect();
+    return {
+      width: box.width - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight),
+      height: box.height - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom),
+    };
+  });
+const noPlate = { background: 'rgba(0, 0, 0, 0)', padding: '0px', radius: '0px' };
+const platePadding = 8;
+/** examples/subject の trig/figures/wave.png の大きさ */
+const waveSize = { width: 240, height: 80 };
+const wave = (page: Page) => page.getByRole('img', { name: '1周期分の波の模式図' });
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`${colorScheme}で、PNGの画像の台紙がダークテーマでのみ付き、画像の表示の大きさは変わらない`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme });
+    await page.goto(`${server.url}/math/trig/graph/`);
+
+    const image = wave(page);
+    await expect(image).toBeVisible();
+    if (colorScheme === 'dark') {
+      const radius = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--radius').trim());
+      expect(await plateOf(image)).toEqual({ background: 'rgb(250, 250, 250)', padding: `${platePadding}px`, radius });
+    } else {
+      expect(await plateOf(image)).toEqual(noPlate);
+    }
+    expect(await contentSizeOf(image)).toEqual(waveSize);
+  });
+}
+
+// 台紙のセレクターを広げた場合（.prose :is(img, svg) など）の退行を防ぐ
+test('darkで、Mermaidの図と .tex・.py の図には台紙が付かない', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  for (const [path, selector] of [
+    ['/math/calc/derivative/', 'main .prose picture img'],
+    ['/math/trig/unit-circle/', 'main .prose .oslaf-figure'],
+    ['/math/trig/unit-circle/', 'main .prose .oslaf-figure svg'],
+  ] as const) {
+    await page.goto(`${server.url}${path}`);
+    const figures = page.locator(selector);
+    expect(await figures.count(), path).toBeGreaterThan(0);
+    for (const figure of await figures.all()) {
+      expect(await plateOf(figure), path).toEqual(noPlate);
+    }
+  }
+});
+
+test('darkで、本文の幅が足りない場合は、PNGの画像が余白を保ったまま縮小され、本文の幅を超えない', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto(`${server.url}/math/trig/graph/`);
+
+  const image = wave(page);
+  await expect(image).toBeVisible();
+  // 画像と両側の余白の和より狭い本文を作る
+  const proseWidth = await image.evaluate((img) => {
+    const prose = img.closest('.prose') as HTMLElement;
+    prose.style.width = '200px';
+    return prose.clientWidth;
+  });
+  // 余白を含めて本文の幅に収まり、余白を除いた画像が縦横比を保って縮小される
+  expect((await image.boundingBox())?.width).toBeLessThanOrEqual(proseWidth);
+  const content = await contentSizeOf(image);
+  expect(content.width).toBeCloseTo(proseWidth - 2 * platePadding, 0);
+  expect(content.height).toBeCloseTo((content.width * waveSize.height) / waveSize.width, 0);
 });
 
 test('図のみの段落の図とMermaidの図が、本文の幅の中央に表示される', async ({ page }) => {

@@ -468,6 +468,22 @@ a {
   height: auto;
 }
 
+/*
+ * ダークテーマで、PNGなどの画像に明るい台紙を付ける（docs/content-schema.md#画像の表示）。
+ * 余白を画像の外側に加えるため content-box とし、max-width から両側の余白を引く
+ */
+@media (prefers-color-scheme: dark) {
+  .prose img:not(picture img) {
+    --plate-padding: 8px;
+    box-sizing: content-box;
+    max-width: calc(100% - 2 * var(--plate-padding));
+    padding: var(--plate-padding);
+    border-radius: var(--radius);
+    /* ダークテーマの --bg は使えないため、ライトテーマの --bg と同じ値を直接書く */
+    background: #fafafa;
+  }
+}
+
 /* 選択（docs/lesson-screen.md#選択） */
 .choice {
   grid-template-columns: minmax(0, 1fr);
