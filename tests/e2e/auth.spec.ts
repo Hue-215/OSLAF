@@ -344,6 +344,77 @@ test.describe('認証ありのモード（Google・GitHub）', () => {
     }
   });
 
+  test('ヘッダーのアカウントのボタンは、画像を読み込めれば no-referrer の画像を表示し、URLがない場合と読み込みの失敗では account_circle とする', async ({
+    page,
+    context,
+  }) => {
+    // 1x1 の透明な PNG
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+    const okImage = 'https://lh3.googleusercontent.com/a/header-ok';
+    const brokenImage = 'https://lh3.googleusercontent.com/a/header-broken';
+    // 最初の要求の応答を保留し、読み込みの途中の表示を確認できるようにする
+    let release: () => void = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let held = false;
+    await page.route(okImage, async (route) => {
+      if (!held) {
+        held = true;
+        await released;
+      }
+      await route.fulfill({ status: 200, contentType: 'image/png', body: png });
+    });
+    await page.route(brokenImage, (route) => route.abort());
+    // ボタンの名前が「アカウント」であることも、名前で取得できることで確認する
+    const account = headerLink(page, 'アカウント');
+    const image = account.locator('img');
+    const fallback = icon(account, 'account_circle');
+    /** 画像の読み込みが終わる（成功・失敗）まで待つ */
+    const settled = (path: string) =>
+      expect.poll(() => image.evaluate((img: HTMLImageElement) => img.complete), { message: path }).toBe(true);
+
+    const users = {
+      ok: { ...hanako, id: 'u-hd-ok', email: 'hd-ok@example.com', token: 'token-hd-ok-0123456789abcde', image: okImage },
+      broken: { ...hanako, id: 'u-hd-ng', email: 'hd-ng@example.com', token: 'token-hd-ng-0123456789abcde', image: brokenImage },
+      none: { ...hanako, id: 'u-hd-none', email: 'hd-none@example.com', token: 'token-hd-none-0123456789abc', image: null },
+    } satisfies Record<string, TestUser>;
+
+    await loginAs(context, server, users.ok);
+    // 読み込みの途中は、画像を隠して account_circle を表示する
+    await page.goto(`${server.url}/math/`, { waitUntil: 'domcontentloaded' });
+    await expect(image, '読み込みの途中').toHaveCount(1);
+    await expect(image, '読み込みの途中').toBeHidden();
+    await expect(fallback, '読み込みの途中').toHaveCount(1);
+    release();
+
+    for (const path of ['/math/', '/map/']) {
+      if (path !== '/math/') await page.goto(`${server.url}${path}`);
+      await expect(image, path).toBeVisible();
+      await expect(image, path).toHaveAttribute('src', okImage);
+      await expect(image, path).toHaveAttribute('referrerpolicy', 'no-referrer');
+      await expect(image, path).toHaveAttribute('alt', '');
+      await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth), { message: path }).toBe(1);
+      await expect(fallback, path).toHaveCount(0);
+    }
+
+    for (const [state, user, imageCount] of [
+      ['読み込みの失敗', users.broken, 1],
+      ['URLなし', users.none, 0],
+    ] as const) {
+      await context.clearCookies();
+      await loginAs(context, server, user);
+      for (const path of ['/math/', '/map/']) {
+        await page.goto(`${server.url}${path}`);
+        // 失敗の後の状態を確認するため、読み込みが終わるまで待つ（初期状態と失敗の後の表示は同じため）
+        if (imageCount > 0) await settled(`${state} ${path}`);
+        await expect(fallback, `${state} ${path}`).toHaveCount(1);
+        await expect(image, `${state} ${path}`).toHaveCount(imageCount);
+        if (imageCount > 0) await expect(image, `${state} ${path}`).toBeHidden();
+      }
+    }
+  });
+
   test('「ログアウト」を押すと戻り先へ移り、ヘッダーに「ログイン」が表示され、セッションの行が削除される', async ({ page, context }) => {
     await loginAs(context, server, hanako);
     await page.goto(`${server.url}/account/?return=/map/`);
