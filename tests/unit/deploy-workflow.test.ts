@@ -1,10 +1,10 @@
-// 自動デプロイの雛形のワークフローと、artifact の確認のスクリプト（docs/distribution.md#自動デプロイ、docs/distribution.md#確認項目）。
-// ワークフローは指定したキーの値のみを検査し、キー名の誤記やGitHub Actionsのスキーマの違反は検出しない（手動で確認する）
+// 自動デプロイの雛形のワークフロー（docs/distribution.md#自動デプロイ、docs/distribution.md#確認項目）。
+// artifact の確認のスクリプトは、examples/cloudflare の wrangler を使うため、tests/e2e/cloudflare-deploy.spec.ts で確認する。
+// 指定したキーの値のみを検査し、キー名の誤記やGitHub Actionsのスキーマの違反は検出しない（手動で確認する）
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { repoRoot } from '../helpers/project.ts';
 
@@ -39,7 +39,6 @@ interface Workflow {
 }
 
 const projectDir = join(repoRoot, 'examples/cloudflare');
-const checkScript = join(projectDir, '.github/scripts/check-artifact.mjs');
 
 let workflow: Workflow;
 beforeAll(() => {
@@ -232,98 +231,5 @@ describe('自動デプロイの雛形のワークフロー', () => {
       expect(job(name).defaults).toBeUndefined();
       for (const step of job(name).steps) expectNotIgnored(step);
     }
-  });
-});
-
-describe('artifact の確認のスクリプト', () => {
-  let dir: string | undefined;
-  afterEach(() => {
-    if (dir) rmSync(dir, { recursive: true, force: true });
-    dir = undefined;
-  });
-
-  /** ビルドが生成する設定の、確認に関わる部分 */
-  const generated = {
-    configPath: '/__w/x/x/wrangler.jsonc',
-    name: 'oslaf-example',
-    main: 'entry.mjs',
-    compatibility_date: '2026-11-01',
-    rules: [{ type: 'ESModule', globs: ['**/*.js', '**/*.mjs'] }],
-    assets: { binding: 'ASSETS', directory: '../client' },
-    d1_databases: [{ binding: 'OSLAF_DB', database_name: 'oslaf', database_id: 'x' }],
-    upload_source_maps: true,
-    no_bundle: true,
-  };
-
-  /** dist のファイルを置いてスクリプトを実行する。files の値が undefined のファイルは置かない */
-  function runCheck(overrides: { config?: Record<string, unknown>; files?: Record<string, string | undefined> } = {}) {
-    dir = mkdtempSync(join(tmpdir(), 'oslaf-deploy-check-'));
-    const files: Record<string, string | undefined> = {
-      'server/wrangler.json': JSON.stringify(overrides.config ?? generated),
-      'client/.assetsignore': '_worker.js\n',
-      'server/entry.mjs': 'export default {};\n//# sourceMappingURL=entry.mjs.map\n',
-      'server/chunks/a.mjs': 'export {};\n//# sourceMappingURL=a.mjs.map\n',
-      ...overrides.files,
-    };
-    for (const [path, content] of Object.entries(files)) {
-      if (content === undefined) continue;
-      mkdirSync(dirname(join(dir, 'dist', path)), { recursive: true });
-      writeFileSync(join(dir, 'dist', path), content);
-    }
-    return spawnSync(process.execPath, [checkScript, 'dist'], { cwd: dir, encoding: 'utf8' });
-  }
-
-  /** 終了コード1で、理由を表示して失敗する */
-  function expectFailure(result: ReturnType<typeof runCheck>, message: string): void {
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain(message);
-  }
-
-  it('ビルドが生成する形の dist では成功する', () => {
-    const result = runCheck();
-    expect(result.stderr).toBe('');
-    expect(result.status).toBe(0);
-  });
-
-  it.each([
-    ['build', { command: 'echo pwned' }],
-    ['containers', [{ class_name: 'C', image: './Dockerfile' }]],
-    ['env', { staging: { build: { command: 'echo pwned' } } }],
-    ['text_blobs', { LEAK: '../../../../proc/self/environ' }],
-    ['data_blobs', { LEAK: '../../../../proc/self/environ' }],
-    ['wasm_modules', { LEAK: '../../../../proc/self/environ' }],
-    ['site', { bucket: '/proc/self' }],
-    ['base_dir', '/'],
-    ['find_additional_modules', true],
-    ['alias', { x: '/proc/self/environ' }],
-    ['tsconfig', '/proc/self/environ'],
-  ])('許可しない項目 %s があると失敗する', (key, value) => {
-    expectFailure(runCheck({ config: { ...generated, [key]: value } }), `keys that are not allowed: ${key}`);
-  });
-
-  it.each([
-    ['main', '../../../../proc/self/environ'],
-    ['rules', [{ type: 'Text', globs: ['**/*'] }]],
-    ['no_bundle', false],
-  ])('ファイルのパスに関わる項目 %s が、ビルドが生成する値と異なると失敗する', (key, value) => {
-    expectFailure(runCheck({ config: { ...generated, [key]: value } }), `unexpected "${key}"`);
-  });
-
-  it.each([
-    ['directory が ../client でない', { binding: 'ASSETS', directory: '/proc/self' }, 'unexpected "assets.directory"'],
-    ['許可しない項目がある', { ...generated.assets, extra: '/proc/self' }, '"assets" keys that are not allowed: extra'],
-  ])('assets の %s 場合に失敗する', (_, assets, message) => {
-    expectFailure(runCheck({ config: { ...generated, assets } }), message);
-  });
-
-  it('モジュールの sourceMappingURL が、同じディレクトリの .map でない場合に失敗する', () => {
-    const result = runCheck({
-      files: { 'server/chunks/a.mjs': 'export {};\n//# sourceMappingURL=../../../../proc/self/environ\n' },
-    });
-    expectFailure(result, 'unexpected sourceMappingURL');
-  });
-
-  it.each(['server/wrangler.json', 'client/.assetsignore'])('dist/%s がない場合に、ファイル名を表示して失敗する', (path) => {
-    expectFailure(runCheck({ files: { [path]: undefined } }), `${path} is missing from the artifact`);
   });
 });

@@ -1,114 +1,71 @@
 // 自動デプロイ（.github/workflows/deploy.yml）で、build のジョブのartifactを、トークンを渡す前に確認する。
-// build のジョブでは依存のコードが動くため、生成された設定を信頼しない。wrangler deploy は、設定に従ってコマンドを実行し
-// （build.command、containers）、ファイルを読んでWorkerに同梱する（text_blobs など）ため、トークンを持つステップで
-// 環境変数を持ち出せる。そのため、ビルドが生成する項目のみを許可し、ファイルのパスを持つ項目は値を固定する。
-// 確認した版: @astrojs/cloudflare 14.4.9、wrangler 4.169.1。どちらかの更新で項目が増えると失敗するため、
-// 増えた項目がコマンドの実行やファイルの読み取りに使われないことを確認してから、ALLOWED_KEYS に加える。
-// 使い方: node .github/scripts/check-artifact.mjs [distのディレクトリ（既定は dist）]
+// build のジョブでは依存のコードが動くため、生成された設定（dist/server/wrangler.json）を信頼しない。改ざんした設定から、
+// wrangler deploy がコマンドを実行し（build.command、containers）、ファイルを読んでWorkerに同梱し（text_blobs など）、
+// 同じアカウントのほかのWorkerを上書きする（name、バインディング）ことを防ぐため、次を確認する。
+// - @astrojs/cloudflare が加える項目は、ビルドが生成する値と一致する
+// - それ以外の項目は、コミットした wrangler.jsonc を wrangler が正規化した値と一致する
+// 確認した版: @astrojs/cloudflare 14.4.9、wrangler 4.169.1。アダプターが加える項目が増えると失敗するため、
+// 増えた項目がコマンドの実行やファイルの読み取りに使われないことを確認してから、ADAPTER_KEYS に加える。
+// 使い方: リポジトリのルートで node .github/scripts/check-artifact.mjs [distのディレクトリ（既定は dist）]
+// ステージングなどの環境は、ビルドと同じ CLOUDFLARE_ENV で選ぶ
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { isDeepStrictEqual } from 'node:util';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 
-/** ビルドが生成する項目と、利用者が wrangler.jsonc に書く、ファイルを読まない項目 */
-const ALLOWED_KEYS = new Set([
-  // @astrojs/cloudflare 14.4.9 が生成する項目
-  'configPath',
-  'userConfigPath',
-  'topLevelName',
-  'definedEnvironments',
-  'compatibility_date',
-  'compatibility_flags',
-  'jsx_factory',
-  'jsx_fragment',
-  'rules',
-  'name',
-  'main',
-  'triggers',
-  'assets',
-  'vars',
-  'durable_objects',
-  'workflows',
-  'migrations',
-  'exports',
-  'kv_namespaces',
-  'cloudchamber',
-  'send_email',
-  'queues',
-  'connect',
-  'r2_buckets',
-  'd1_databases',
-  'vectorize',
-  'ai_search_namespaces',
-  'ai_search',
-  'agent_memory',
-  'hyperdrive',
-  'services',
-  'analytics_engine_datasets',
-  'dispatch_namespaces',
-  'mtls_certificates',
-  'pipelines',
-  'k2',
-  'secrets_store_secrets',
-  'artifacts',
-  'unsafe_hello_world',
-  'flagship',
-  'worker_loaders',
-  'ratelimits',
-  'vpc_services',
-  'vpc_networks',
-  'logfwdr',
-  'upload_source_maps',
-  'python_modules',
-  'previews',
-  'dev',
-  'no_bundle',
-  // 利用者が書く項目（ドメイン、ログ、配置など）
-  'account_id',
-  'routes',
-  'route',
-  'workers_dev',
-  'preview_urls',
-  'observability',
-  'placement',
-  'limits',
-  'logpush',
-  'tail_consumers',
-  'keep_vars',
-]);
+// package-lock.json で固定し、スクリプトなしで導入した wrangler で、コミットした設定を読む
+const { unstable_readConfig } = createRequire(join(process.cwd(), 'package.json'))('wrangler');
 
-/** ファイルのパスを持つ項目の、ビルドが生成する値 */
-const FIXED = {
-  main: 'entry.mjs',
-  no_bundle: true,
-  rules: [{ type: 'ESModule', globs: ['**/*.js', '**/*.mjs'] }],
+/** JSON として表した値（wrangler の正規化が残す undefined の項目を除く） */
+const asJson = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
+
+const RULES = [{ type: 'ESModule', globs: ['**/*.js', '**/*.mjs'] }];
+
+/** @astrojs/cloudflare が加える項目と、その値の確認。true なら妥当 */
+const ADAPTER_KEYS = {
+  // wrangler は、ファイルの中の値でなく、実際のファイルのパスを使う
+  configPath: (value) => typeof value === 'string',
+  userConfigPath: (value) => typeof value === 'string',
+  topLevelName: (value, user) => value === user.topLevelName,
+  definedEnvironments: (value) => Array.isArray(value) && value.every((name) => typeof name === 'string'),
+  main: (value) => value === 'entry.mjs',
+  rules: (value) => isDeepStrictEqual(value, RULES),
+  no_bundle: (value) => value === true,
+  assets: (value) => isDeepStrictEqual(value, { binding: 'ASSETS', directory: '../client' }),
+  upload_source_maps: (value) => value === true,
+  previews: (value) => isDeepStrictEqual(value, {}),
+  // migrations_dir は wrangler d1 migrations のみが使い、公開では読まない
+  d1_databases: (value, user) =>
+    Array.isArray(value) &&
+    isDeepStrictEqual(
+      value.map(({ migrations_dir, ...rest }) => rest),
+      asJson(user.d1_databases),
+    ),
 };
-const ASSETS_DIRECTORY = '../client';
-/** assets のうち、ファイルを読まない項目 */
-const ASSETS_KEYS = new Set(['binding', 'directory', 'html_handling', 'not_found_handling', 'run_worker_first']);
 
 /** 誤りの一覧。空なら公開してよい */
 function checkArtifact(dist) {
-  const errors = [];
   const configFile = join(dist, 'server/wrangler.json');
   if (!existsSync(configFile)) return [`${configFile} is missing from the artifact`];
+  const errors = [];
   // .assetsignore は . で始まるため、upload-artifact の include-hidden-files がないと抜ける
   const assetsIgnore = join(dist, 'client/.assetsignore');
   if (!existsSync(assetsIgnore)) errors.push(`${assetsIgnore} is missing from the artifact. Set include-hidden-files: true`);
 
+  const env = process.env.CLOUDFLARE_ENV || undefined;
+  const user = {
+    ...unstable_readConfig({ config: 'wrangler.jsonc', env }, { hideWarnings: true }),
+    topLevelName: unstable_readConfig({ config: 'wrangler.jsonc' }, { hideWarnings: true }).name,
+  };
   const config = JSON.parse(readFileSync(configFile, 'utf8'));
-  const unexpected = Object.keys(config).filter((key) => !ALLOWED_KEYS.has(key));
-  if (unexpected.length > 0) errors.push(`${configFile} has keys that are not allowed: ${unexpected.join(', ')}`);
-  for (const [key, value] of Object.entries(FIXED)) {
-    if (!isDeepStrictEqual(config[key], value)) errors.push(`${configFile} has an unexpected "${key}": ${JSON.stringify(config[key])}`);
+  for (const [key, value] of Object.entries(config)) {
+    const check = ADAPTER_KEYS[key];
+    const valid = check ? check(value, user) : isDeepStrictEqual(value, asJson(user[key]));
+    if (!valid) errors.push(`${configFile} has "${key}" that does not match wrangler.jsonc or the build: ${JSON.stringify(value)}`);
   }
-  const assets = config.assets ?? {};
-  if (assets.directory !== ASSETS_DIRECTORY) errors.push(`${configFile} has an unexpected "assets.directory": ${JSON.stringify(assets.directory)}`);
-  const unexpectedAssets = Object.keys(assets).filter((key) => !ASSETS_KEYS.has(key));
-  if (unexpectedAssets.length > 0) errors.push(`${configFile} has "assets" keys that are not allowed: ${unexpectedAssets.join(', ')}`);
 
   // wrangler は、モジュールの sourceMappingURL のファイルを読んで送るため、同じディレクトリのファイルに限る
-  const serverDir = join(dist, 'server');
-  for (const entry of readdirSync(serverDir, { recursive: true, withFileTypes: true })) {
+  for (const entry of readdirSync(join(dist, 'server'), { recursive: true, withFileTypes: true })) {
     if (!entry.isFile() || !/\.m?js$/.test(entry.name)) continue;
     const file = join(entry.parentPath, entry.name);
     for (const [, match] of readFileSync(file, 'utf8').matchAll(/# sourceMappingURL=(.+)/g)) {

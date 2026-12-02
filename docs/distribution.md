@@ -356,14 +356,15 @@ wranglerは、使う設定ファイルの隣の`.dev.vars`を読む。`astro pre
 - artifactは`dist`のみとする。`actions/upload-artifact`は既定で`.`で始まるファイルを除くため、`include-hidden-files: true`を指定する（`dist/client/.assetsignore`を含めるため）。ファイルがなければ失敗させ（`if-no-files-found: error`）、保持期間は1日とする（公開にのみ使い、`dist`は再ビルドで作れるため）
 - `deploy`は、トークンを渡すステップでパッケージを取得しないよう、`package-lock.json`で固定した依存を別のステップで導入する。インストールスクリプトは、後に実行するwranglerを改ざんできるため実行しない（`npm ci --ignore-scripts`）。インストールスクリプトを実行せずに導入したwranglerで公開できることは、`wrangler deploy --dry-run`で手動で確認した（自動テストの対象外）。wranglerは`npx`でなく`node_modules/.bin/wrangler`で実行する（`npx`は、ない場合に取得するため）
 - `deploy`は、同じ名前のartifactを`dist`にのみ取得する。ワークスペースの直下に展開すると、artifactに含めたファイルが`node_modules`などを上書きできるためである
-- `build`のジョブで動く依存のコードは、`dist/server/wrangler.json`を書き換えられる。`wrangler deploy`は、設定に従ってコマンドを実行し（`build.command`、`containers`のDockerfileのビルド）、ファイルを読んでWorkerに同梱する（`text_blobs`、`wasm_modules`など）。そのため、改ざんした設定から、トークンを持つステップでトークンを持ち出せる。`deploy`は、トークンを渡さないステップで、`.github/scripts/check-artifact.mjs`により次を確認し、違反すれば失敗させる
+- `build`のジョブで動く依存のコードは、`dist/server/wrangler.json`を書き換えられる。`wrangler deploy`は、設定に従ってコマンドを実行し（`build.command`、`containers`のDockerfileのビルド）、ファイルを読んでWorkerに同梱する（`text_blobs`、`wasm_modules`など）。また、`name`とバインディングで、同じアカウントのほかのWorkerとリソースを指せる。そのため、改ざんした設定から、トークンを持つステップでトークンを持ち出し、ほかのWorkerを上書きできる。`deploy`は、トークンを渡さないステップで、`.github/scripts/check-artifact.mjs`により次を確認し、違反すれば失敗させる
   - `dist/server/wrangler.json`と`dist/client/.assetsignore`がある
-  - `dist/server/wrangler.json`の最上位のキーが、許可した項目（`@astrojs/cloudflare`が生成する項目と、`routes`など利用者が書くファイルを読まない項目）に限られる
-  - ファイルのパスに関わる項目が、ビルドが生成する値と一致する（`main`が`entry.mjs`、`assets.directory`が`../client`、`rules`がESModuleの既定の値、`no_bundle`が`true`）
+  - `@astrojs/cloudflare`が加える項目（`main`、`assets`、`rules`、`no_bundle`など）が、ビルドが生成する値と一致する
+  - それ以外のすべての項目（`name`、`account_id`、`routes`、バインディングなど）が、コミットした`wrangler.jsonc`をwranglerが正規化した値（`unstable_readConfig`）と一致する。環境は、ビルドと同じ`CLOUDFLARE_ENV`で選ぶ
   - `dist/server`のモジュールの`sourceMappingURL`が、同じディレクトリの`.map`のファイルを指す（wranglerは、このファイルを読んで送るため）
 - 確認した設定を`--config dist/server/wrangler.json`で直接指定して公開する。ビルドが書き出す`.wrangler/deploy/config.json`は、artifactに含めない
-- 許可した項目は、`@astrojs/cloudflare` 14.4.9とwrangler 4.169.1で確認した。どちらかの更新で項目が増えると公開が失敗するため、増えた項目がコマンドの実行やファイルの読み取りに使われないことを確認してから、スクリプトの許可の一覧に加える
-- Workerのコードと静的なファイルは、ビルドの結果をそのまま公開する。`build`のジョブで悪意のあるコードが動くと、トークンがなくても公開するWorkerを改ざんできる。トークンを分けるのは、同じアカウントのほかのWorkerと、持ち出したトークンでの後からの公開を守るためである。被害の範囲を限るため、公開用に専用のCloudflareのアカウントを使うことを推奨する
+- アダプターが加える項目は、`@astrojs/cloudflare` 14.4.9とwrangler 4.169.1で確認した。どちらかの更新で項目が増えると公開が失敗するため、増えた項目がコマンドの実行やファイルの読み取りに使われないことを確認してから、スクリプトの`ADAPTER_KEYS`に加える。`unstable_readConfig`はwranglerの安定版でないAPIのため、wranglerの更新で動作しなくなった場合も公開が失敗する
+- 確認は、既知の経路を塞ぐものである。確認の後も、wranglerはトークンを持って`dist`を処理するため、wranglerの未知の挙動からトークンに到達される可能性は残る。Workers Scripts の権限はアカウント全体に及ぶため、公開には専用のCloudflareのアカウント（このカリキュラムのWorkerとD1のみを置く）を使うことを標準とする。トークンでできることが、`build`のジョブを乗っ取った時点でできること（このWorkerの改ざん）に限られ、トークンが漏れても被害が増えない
+- `build`のジョブで悪意のあるコードが動くと、トークンがなくても公開するWorkerを改ざんできる。これは確認でも専用のアカウントでも防げないため、依存と科目は信頼できるものに限る
 - 同じブランチの実行を、同時に1つのみ実行する（`concurrency`の`group`を`deploy-${{ github.ref }}`とし、`cancel-in-progress: false`）。ブランチごとに分けるのは、`main`以外を選んだ手動の実行（何もしない）が、待機中の`main`の実行を取り消さないためである。実行中の公開は中断しない。待機できる実行は1つのみで、さらに後のpushがあると、待機中の古い実行は取り消される。古い内容が新しい内容の後に公開されることはなく、最後のpushの内容が公開される
 - 過去の実行を再実行すると、その実行のコミットの内容が公開され、新しい内容が古い内容に戻る。公開に失敗した場合の再実行は、最新の実行に対してのみ行う
 - ワークフローの`GITHUB_TOKEN`の権限は、`contents: read`のみとする。checkoutは、認証情報を残さない（`persist-credentials: false`）
@@ -380,7 +381,7 @@ GitHubのリポジトリには、次の値を設定する。認証のシーク�
 | `CLOUDFLARE_API_TOKEN` | リポジトリのシークレット | CloudflareのAPIトークン |
 | `CLOUDFLARE_ACCOUNT_ID` | リポジトリの変数（Variables） | CloudflareのアカウントID。秘密情報ではない。指定すると、wranglerがアカウントの一覧（`/accounts`と`/memberships`）を取得しないため、トークンにその取得の権限が不要となる |
 
-APIトークンは、Cloudflareのダッシュボードの「Custom token」で作成し、次の権限のみを与える。「Account Resources」は対象のアカウントのみとする。
+APIトークンは、公開用の専用のアカウントで、Cloudflareのダッシュボードの「Custom token」から作成し、次の権限のみを与える。「Account Resources」は対象のアカウントのみとする。
 
 | 権限 | 用途 |
 | --- | --- |
@@ -392,7 +393,7 @@ D1の権限は与えない。テーブルの作成と移行はWorkerが実行時
 
 1. `examples/cloudflare`を、`.github`（`.`で始まるため、コピーで漏れやすい）を含めてコピーし、依存の`file:`の参照をgitのタグに書き換える（[フレームワークのリポジトリ](#フレームワークのリポジトリ)）
 2. `npm install`で`package-lock.json`を生成し、コミットする（ワークフローの`npm ci`が使う。フレームワークのリポジトリは、`examples`のロックファイルを管理しない）
-3. `npx wrangler d1 create oslaf`でD1を作成し、`database_id`を`wrangler.jsonc`に書く。認証を使う場合は、`vars`に`OSLAF_AUTH_URL`とクライアントIDを書く
+3. 公開用の専用のCloudflareのアカウントを用意し、`npx wrangler d1 create oslaf`でD1を作成し、`database_id`を`wrangler.jsonc`に書く。認証を使う場合は、`vars`に`OSLAF_AUTH_URL`とクライアントIDを書く
 4. 認証を使う場合は、`npx wrangler secret put`でシークレットを設定する。Workerがまだない場合は、wranglerがシークレットのみのWorkerを作成する
 5. APIトークンを作成し、GitHubのリポジトリに`CLOUDFLARE_API_TOKEN`と`CLOUDFLARE_ACCOUNT_ID`を設定する
 6. `main`にpushする
@@ -510,5 +511,6 @@ Dockerfileの確認項目は、Dockerを必要とするため、通常のテス�
 | 自動デプロイ | `deploy`のジョブが、`build`と同じ名前のartifactを`dist`にのみ取得し、`wrangler deploy`の前に、シークレットを参照しないステップで`check-artifact.mjs`により確認する |
 | 自動デプロイ | `deploy`のジョブが`build`に依存し、`wrangler deploy`を`--config dist/server/wrangler.json`で、`--env`なしで実行し、`CLOUDFLARE_ACCOUNT_ID`を変数から与える |
 | 自動デプロイ | ワークフローとジョブに`defaults`がなく、両方のジョブとそのすべてのステップが失敗を無視しない |
-| 自動デプロイ | `check-artifact.mjs`が、ビルドが生成する形の`dist`では成功し、許可しない項目（`build`、`containers`、`env`、`text_blobs`など）、ファイルのパスに関わる項目の異なる値、同じディレクトリの`.map`でない`sourceMappingURL`、`dist/server/wrangler.json`か`dist/client/.assetsignore`の欠落で、理由を表示して失敗する |
-| 自動デプロイ | `examples/cloudflare`のビルドの`dist`のみを、`wrangler.jsonc`と`.github`を置いた別のディレクトリにコピーし、`check-artifact.mjs`と`wrangler deploy --dry-run --config dist/server/wrangler.json`が成功し、出力に`OSLAF_DB`を含む |
+| 自動デプロイ | `examples/cloudflare`のビルドの`dist`を、リポジトリのファイル（`wrangler.jsonc`、`package.json`、`.github`、依存）を置いた別のディレクトリにコピーすると、`check-artifact.mjs`と`wrangler deploy --dry-run --config dist/server/wrangler.json`が成功し、出力に`OSLAF_DB`を含む |
+| 自動デプロイ | `check-artifact.mjs`が、ビルドの成果物の`dist/server/wrangler.json`に、コマンドを実行させる項目（`build`、`containers`、`env`）、ファイルを読ませる項目（`text_blobs`、`wasm_modules`、`site`、`base_dir`、`find_additional_modules`）を加えた場合、アダプターが加える項目（`main`、`rules`、`no_bundle`、`assets`、`topLevelName`）を書き換えた場合、`wrangler.jsonc`由来の項目（`name`、`account_id`、`routes`、`services`、`kv_namespaces`、`d1_databases`）を書き換えた場合に、項目の名前を表示して失敗する |
+| 自動デプロイ | `check-artifact.mjs`が、同じディレクトリの`.map`でない`sourceMappingURL`と、`dist/server/wrangler.json`か`dist/client/.assetsignore`の欠落で、理由を表示して失敗する |
