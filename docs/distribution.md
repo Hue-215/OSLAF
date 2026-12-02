@@ -415,7 +415,7 @@ APIトークンは、Cloudflareのダッシュボードの「Manage Account」�
 | `OSLAF_AUTH_SECRET`、クライアントのシークレット | Workersのシークレット（`npx wrangler secret put`） |
 | CloudflareのAPIトークン | デプロイを実行する環境のみ（GitHub Actionsでは、リポジトリのシークレット） |
 
-- 認証のシークレットは、Workersのみに保管し、GitHubなどのデプロイの環境に置かない。デプロイの環境から漏えいしても、認証のシークレットが流出しないようにするためである。Workersのシークレットは`wrangler deploy`の後も残るため、Workerを削除して再作成した場合のみ再設定する
+- 認証のシークレットは、Workersのみに保管し、GitHubなどのデプロイの環境に置かない。デプロイの環境から、認証のシークレットの値を直接読み取れないようにするためである。ただし、公開の権限があれば、シークレットを読んで外部に送るコードを公開できる。そのため、APIトークンが漏えいした場合は、`OSLAF_AUTH_SECRET`とクライアントのシークレットも変更する。Workersのシークレットは`wrangler deploy`の後も残るため、Workerを削除して再作成した場合のみ再設定する
 - APIトークンは、公開するWorkerに限り、デプロイに必要な権限のみとする。必要な権限と、GitHub Actionsでの設定は[自動デプロイ](#自動デプロイ)に従う
 - `OSLAF_AUTH_SECRET`を変更すると、すべてのセッションが無効になる。漏えいした場合に変更する
 
