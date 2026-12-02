@@ -1,5 +1,5 @@
 ---
-// ユニット一覧とマップのヘッダーの右端の、ログイン・アカウントのボタン（docs/auth.md#ヘッダー）。認証なしのモードでは何も出さない
+// ユニット一覧とマップのヘッダーの右端の、ログイン・アカウントのボタン（docs/auth.md#ヘッダー）。認証なしのモードではボタンを出さない
 import type { RequestAuth } from '../auth-runtime.ts';
 import Icon from './Icon.astro';
 
@@ -39,16 +39,18 @@ const image = auth.user?.image;
 }
 {/* バンドルしないスクリプトとする（unit-list.astro と同じ理由） */}
 <script is:inline>
-  // 画像の読み込みが完了したら、account_circle から画像に切り替える（docs/auth.md#ヘッダー）。画像がない場合は何もしない
+  // 画像の読み込みが完了したら、account_circle から画像に切り替える（docs/auth.md#ヘッダー）。
+  // 画像の <img> がない場合（URLなし、未ログイン、認証なしのモード）は何もしない
   {
     const image = document.querySelector('.header-account-image');
-    const fallback = document.querySelector('.header-account-fallback');
-    const showImage = () => {
-      image.hidden = false;
-      fallback.hidden = true;
-    };
-    // スクリプトの実行より前に読み込みが完了していた場合も、画像にする
-    if (image?.complete && image.naturalWidth > 0) showImage();
-    else image?.addEventListener('load', showImage);
+    // decode は、スクリプトの実行の前に読み込みが終わっていた場合も、成功と失敗を判定できる。
+    // 失敗は account_circle のままとする仕様上の表示のため、エラーとして扱わない
+    image?.decode().then(
+      () => {
+        image.hidden = false;
+        document.querySelector('.header-account-fallback').hidden = true;
+      },
+      () => {},
+    );
   }
 </script>

@@ -900,6 +900,7 @@ a.secondary-button {
   object-fit: cover;
 }
 
+/* アイコンの下に行の余白を出さず、ボタンの中央に揃える。[hidden] は !important のため、非表示は保たれる */
 .header-account-fallback {
   display: inline-flex;
 }
