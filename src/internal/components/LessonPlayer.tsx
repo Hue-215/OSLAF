@@ -284,7 +284,11 @@ function PartnerContent({ content }: { content: HTMLElement }) {
     (target: HTMLDivElement | null) => {
       if (!target) return;
       const clone = content.cloneNode(true) as HTMLElement;
-      for (const figure of clone.querySelectorAll('.oslaf-figure')) figure.replaceWith(figure.getAttribute('aria-label') ?? '');
+      for (const figure of clone.querySelectorAll('.oslaf-figure')) {
+        // 代替テキストに置き換えた段落は、図のみの段落として中央揃えにしない（docs/content-schema.md#図の配置）
+        figure.closest('.oslaf-figure-paragraph')?.classList.remove('oslaf-figure-paragraph');
+        figure.replaceWith(figure.getAttribute('aria-label') ?? '');
+      }
       for (const element of clone.querySelectorAll('[id]')) element.removeAttribute('id');
       target.replaceChildren(...clone.childNodes);
     },

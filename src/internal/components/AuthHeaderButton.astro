@@ -1,5 +1,5 @@
 ---
-// ユニット一覧とマップのヘッダーの右端の、ログイン・アカウントのボタン（docs/auth.md#ヘッダー）。認証なしのモードでは何も出さない
+// ユニット一覧とマップのヘッダーの右端の、ログイン・アカウントのボタン（docs/auth.md#ヘッダー）。認証なしのモードではボタンを出さない
 import type { RequestAuth } from '../auth-runtime.ts';
 import Icon from './Icon.astro';
 
@@ -12,6 +12,7 @@ const { auth, returnPath } = Astro.props;
 const query = `?return=${encodeURIComponent(returnPath)}`;
 const showLogin = auth.config.enabled && auth.userId === undefined;
 const showAccount = auth.config.enabled && auth.userId !== undefined;
+const image = auth.user?.image;
 ---
 
 {
@@ -24,8 +25,32 @@ const showAccount = auth.config.enabled && auth.userId !== undefined;
 {
   showAccount && (
     <a class="icon-button header-account" href={`/account/${query}`}>
-      <Icon name="account_circle" />
+      {image && (
+        // プロバイダーの画像は、例外としてブラウザが外部から読み込む。表示中のURLを送らない（docs/auth.md#アカウント画面）。
+        // 読み込みの途中に空白の円を見せないよう、読み込みが完了するまで隠す
+        <img class="header-account-image" src={image} alt="" width="32" height="32" referrerpolicy="no-referrer" hidden />
+      )}
+      <span class="header-account-fallback">
+        <Icon name="account_circle" />
+      </span>
       <span class="visually-hidden">アカウント</span>
     </a>
   )
 }
+{/* バンドルしないスクリプトとする（unit-list.astro と同じ理由） */}
+<script is:inline>
+  // 画像の読み込みが完了したら、account_circle から画像に切り替える（docs/auth.md#ヘッダー）。
+  // 画像の <img> がない場合（URLなし、未ログイン、認証なしのモード）は何もしない
+  {
+    const image = document.querySelector('.header-account-image');
+    // decode は、スクリプトの実行の前に読み込みが終わっていた場合も、成功と失敗を判定できる。
+    // 失敗は account_circle のままとする仕様上の表示のため、エラーとして扱わない
+    image?.decode().then(
+      () => {
+        image.hidden = false;
+        document.querySelector('.header-account-fallback').hidden = true;
+      },
+      () => {},
+    );
+  }
+</script>

@@ -230,3 +230,23 @@ test('darkで、本文の幅が足りない場合は、PNGの画像が余白を�
   expect(content.width).toBeCloseTo(proseWidth - 2 * platePadding, 0);
   expect(content.height).toBeCloseTo((content.width * waveSize.height) / waveSize.width, 0);
 });
+
+test('図のみの段落の図とMermaidの図が、本文の幅の中央に表示される', async ({ page }) => {
+  /** 図の中心と本文（.prose）の中心の水平方向の差。図が本文より狭い場合のみ、左寄せと区別できる */
+  const offset = (figure: Locator) =>
+    figure.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const prose = (element.closest('.prose') as HTMLElement).getBoundingClientRect();
+      if (box.width > prose.width - 100) return Number.POSITIVE_INFINITY;
+      return Math.abs(box.left + box.width / 2 - (prose.left + prose.width / 2));
+    });
+
+  await page.goto(`${server.url}/math/trig/unit-circle/`);
+  await expect.poll(() => offset(page.locator('main .oslaf-figure').first())).toBeLessThan(1);
+  const text = page.locator('main p', { hasText: '原点を中心とする半径1の円' });
+  await expect(text).toHaveCSS('text-align', 'start');
+  await page.goto(`${server.url}/math/trig/graph/`);
+  await expect.poll(() => offset(page.getByRole('img', { name: '1周期分の波の模式図' }))).toBeLessThan(1);
+  await page.goto(`${server.url}/math/calc/derivative/`);
+  await expect.poll(() => offset(page.locator('main picture img').first())).toBeLessThan(1);
+});
