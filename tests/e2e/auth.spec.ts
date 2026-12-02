@@ -344,6 +344,86 @@ test.describe('認証ありのモード（Google・GitHub）', () => {
     }
   });
 
+  test('ヘッダーのアカウントのボタンは、画像を読み込めれば no-referrer の画像を表示し、URLがない場合と読み込みの失敗では account_circle とする', async ({
+    page,
+    context,
+  }) => {
+    // 1x1 の透明な PNG
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+    const okImage = 'https://lh3.googleusercontent.com/a/header-ok';
+    const brokenImage = 'https://lh3.googleusercontent.com/a/header-broken';
+    // release() まで応答を保留し、読み込みの途中の表示を確認できるようにする
+    const { promise: released, resolve: release } = Promise.withResolvers<void>();
+    // 表示中のページのURLを送らないことを、画像の要求の Referer で確認する
+    const referers: (string | undefined)[] = [];
+    await page.route(okImage, async (route) => {
+      referers.push(route.request().headers().referer);
+      await released;
+      await route.fulfill({ status: 200, contentType: 'image/png', body: png });
+    });
+    await page.route(brokenImage, (route) => route.abort());
+    const errors: Error[] = [];
+    page.on('pageerror', (error) => errors.push(error));
+    // ボタンの名前が「アカウント」であることも、名前で取得できることで確認する
+    const account = headerLink(page, 'アカウント');
+    const image = account.locator('img');
+    const fallback = icon(account, 'account_circle');
+    const naturalWidth = () => image.evaluate((img: HTMLImageElement) => img.naturalWidth);
+
+    const users = {
+      ok: { ...hanako, id: 'u-hd-ok', email: 'hd-ok@example.com', token: 'token-hd-ok-0123456789abcde', image: okImage },
+      broken: { ...hanako, id: 'u-hd-ng', email: 'hd-ng@example.com', token: 'token-hd-ng-0123456789abcde', image: brokenImage },
+      none: { ...hanako, id: 'u-hd-none', email: 'hd-none@example.com', token: 'token-hd-none-0123456789abc', image: null },
+    } satisfies Record<string, TestUser>;
+
+    await loginAs(context, server, users.ok);
+    // 読み込みの途中は、画像を隠して account_circle を表示する
+    try {
+      await page.goto(`${server.url}/math/`, { waitUntil: 'domcontentloaded' });
+      await expect(image, '読み込みの途中').toHaveCount(1);
+      await expect(image, '読み込みの途中').toBeHidden();
+      await expect(fallback, '読み込みの途中').toHaveCount(1);
+    } finally {
+      // 確認が失敗しても、保留した応答を返して後片付けを妨げない
+      release();
+    }
+
+    for (const path of ['/math/', '/map/']) {
+      if (path !== '/math/') await page.goto(`${server.url}${path}`);
+      await expect(image, path).toBeVisible();
+      await expect(image, path).toHaveAttribute('src', okImage);
+      await expect(image, path).toHaveAttribute('referrerpolicy', 'no-referrer');
+      await expect(image, path).toHaveAttribute('alt', '');
+      await expect.poll(naturalWidth, { message: path }).toBe(1);
+      await expect(fallback, path).toHaveCount(0);
+      expect(await image.boundingBox(), path).toMatchObject({ width: 32, height: 32 });
+      expect(await account.boundingBox(), path).toMatchObject({ width: 44, height: 44 });
+    }
+    expect(referers).not.toHaveLength(0);
+    expect(referers.filter((referer) => referer !== undefined)).toEqual([]);
+
+    await context.clearCookies();
+    await loginAs(context, server, users.broken);
+    for (const path of ['/math/', '/map/']) {
+      await page.goto(`${server.url}${path}`);
+      // 初期状態と失敗の後の表示は同じため、失敗が確定する（読み込みが終わり、画像の幅が0）まで待ってから確認する
+      await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.complete), { message: path }).toBe(true);
+      expect(await naturalWidth(), path).toBe(0);
+      await expect(image, path).toBeHidden();
+      await expect(fallback, path).toHaveCount(1);
+    }
+
+    await context.clearCookies();
+    await loginAs(context, server, users.none);
+    for (const path of ['/math/', '/map/']) {
+      await page.goto(`${server.url}${path}`);
+      await expect(image, path).toHaveCount(0);
+      await expect(fallback, path).toHaveCount(1);
+    }
+
+    expect(errors).toEqual([]);
+  });
+
   test('「ログアウト」を押すと戻り先へ移り、ヘッダーに「ログイン」が表示され、セッションの行が削除される', async ({ page, context }) => {
     await loginAs(context, server, hanako);
     await page.goto(`${server.url}/account/?return=/map/`);

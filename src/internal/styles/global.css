@@ -899,6 +899,19 @@ a.secondary-button {
   margin-left: auto;
 }
 
+/* ヘッダーのアカウントのボタンの、プロバイダーの画像（docs/auth.md#ヘッダー） */
+.header-account-image {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+/* アイコンの下に行の余白を出さず、ボタンの中央に揃える。[hidden] は !important のため、非表示は保たれる */
+.header-account-fallback {
+  display: inline-flex;
+}
+
 /* 副ボタンの小さい版（ヘッダーに収めるため、高さ36px） */
 .header-login {
   flex: none;
