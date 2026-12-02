@@ -10,12 +10,16 @@ const templateDirs = readdirSync(join(repoRoot, 'examples'))
   .map((name) => `/examples/${name}`)
   .filter((dir) => existsSync(join(repoRoot, dir, '.github/workflows')));
 
-const workflowFiles = ['', ...templateDirs].flatMap((dir) => {
-  const workflows = `${dir}/.github/workflows`.replace(/^\//, '');
-  return readdirSync(join(repoRoot, workflows))
+/** リポジトリのルートからの相対パスで表した、ルートと雛形のワークフローのファイル */
+const workflowFiles = ['.github/workflows', ...templateDirs.map((dir) => `${dir.slice(1)}/.github/workflows`)].flatMap((workflows) =>
+  readdirSync(join(repoRoot, workflows))
     .filter((name) => /\.ya?ml$/.test(name))
-    .map((name) => `${workflows}/${name}`);
-});
+    .map((name) => `${workflows}/${name}`),
+);
+
+function readText(file: string): string {
+  return readFileSync(join(repoRoot, file), 'utf8');
+}
 
 interface Workflow {
   jobs: Record<string, { uses?: string; steps?: { uses?: string }[] }>;
@@ -23,11 +27,10 @@ interface Workflow {
 
 /** YAMLとして読んだ、ジョブ（再利用ワークフロー）とステップの uses */
 function parsedUses(file: string): string[] {
-  const workflow = parse(readFileSync(join(repoRoot, file), 'utf8')) as Workflow;
-  return Object.values(workflow.jobs).flatMap((job) => [
-    ...(job.uses === undefined ? [] : [job.uses]),
-    ...(job.steps ?? []).flatMap((step) => (step.uses === undefined ? [] : [step.uses])),
-  ]);
+  const workflow = parse(readText(file)) as Workflow;
+  return Object.values(workflow.jobs)
+    .flatMap((job) => [job, ...(job.steps ?? [])])
+    .flatMap((item) => (item.uses === undefined ? [] : [item.uses]));
 }
 
 /**
@@ -35,7 +38,7 @@ function parsedUses(file: string): string[] {
  * value を行全体とする（YAMLの uses との照合で不一致になる）
  */
 function textUses(file: string): { value: string; version: string | null }[] {
-  return readFileSync(join(repoRoot, file), 'utf8')
+  return readText(file)
     .split('\n')
     .filter((line) => /^\s*(?:-\s+)?uses\s*:/.test(line))
     .map((line) => {
@@ -77,10 +80,10 @@ describe('アクションの固定', () => {
 });
 
 describe('Dependabot', () => {
-  const config = () => parse(readFileSync(join(repoRoot, '.github/dependabot.yml'), 'utf8'));
+  const config = () => parse(readText('.github/dependabot.yml'));
 
   it('dependabot.yml が仕様書の YAML と一致する', () => {
-    const spec = readFileSync(join(repoRoot, 'docs/repository.md'), 'utf8');
+    const spec = readText('docs/repository.md');
     const block = spec.match(/^## Dependabot\n[\s\S]*?^```yaml\n([\s\S]*?)^```$/m);
     expect(block, 'docs/repository.md の Dependabot の節に YAML のブロックがありません').not.toBeNull();
     expect(config()).toEqual(parse(block?.[1] ?? ''));
