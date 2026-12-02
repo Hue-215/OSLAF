@@ -327,7 +327,7 @@ export default defineConfig({
 
 macOSなどでネイティブにビルドする場合は、図の変換を隔離できないため、ビルドが失敗する。すべての科目を信頼できる場合のみ、`OSLAF_UNSAFE_FIGURES=1`で隔離せずにビルドできる（公開のビルドでは使わない）。
 
-認証の環境変数（[認証の設定](#認証の設定)）は、`OSLAF_AUTH_URL`とクライアントIDを`wrangler.jsonc`の`vars`に書き、`OSLAF_AUTH_SECRET`とクライアントのシークレットを`npx wrangler secret put`で設定する。ローカルでは、シークレットを`.dev.vars`に書く。`.dev.vars`はシークレットを含むため、`.gitignore`に加える。
+認証の環境変数（[認証の設定](#認証の設定)）の保管場所は、[設定値の保管場所](#設定値の保管場所)に従う。ローカルでは、シークレットを`.dev.vars`に書く。`.dev.vars`はシークレットを含むため、`.gitignore`に加える。
 
 | コマンド | 使う設定 | `.dev.vars`の場所 |
 | --- | --- | --- |
@@ -337,6 +337,42 @@ macOSなどでネイティブにビルドする場合は、図の変換を隔離
 wranglerは、使う設定ファイルの隣の`.dev.vars`を読む。`astro preview`はビルドが生成した設定を使うため、ルートの`.dev.vars`を読まない（`@astrojs/cloudflare` 14.4.9で確認した）。`dist/`はビルドのたびに作り直される。
 
 認証を設定しない場合、進捗は固定のユーザー`local`に保存する（[動作のモード](auth.md#動作のモード)）。公開したURLを共有すると、開いた全員の進捗が1つにまとまる。
+
+### 設定値の保管場所
+
+この項と[テーブルの移行](#テーブルの移行)、[環境の分け方](#環境の分け方)は、[Issue #58](https://github.com/Hue-215/OSLAF/issues/58)で決定した。
+
+| 値 | 保管場所 |
+| --- | --- |
+| `OSLAF_AUTH_URL`、クライアントID | `wrangler.jsonc`の`vars`（コミットする） |
+| D1の`database_id` | `wrangler.jsonc`の`d1_databases`（コミットする。アカウントの認証なしに使えないため、秘密情報ではない） |
+| `OSLAF_AUTH_SECRET`、クライアントのシークレット | Workersのシークレット（`npx wrangler secret put`） |
+| CloudflareのAPIトークン | デプロイを実行する環境のみ（GitHub Actionsでは、リポジトリのシークレット） |
+
+- 認証のシークレットは、Workersのみに保管し、GitHubなどのデプロイの環境に置かない。デプロイの環境から漏えいしても、認証のシークレットが流出しないようにするためである。Workersのシークレットは`wrangler deploy`の後も残るため、Workerを削除して再作成した場合のみ再設定する
+- APIトークンは、対象のアカウントに限り、デプロイに必要な権限のみとする。必要な権限と、GitHub Actionsでの設定は[Issue #59](https://github.com/Hue-215/OSLAF/issues/59)で決める
+- `OSLAF_AUTH_SECRET`を変更すると、すべてのセッションが無効になる。漏えいした場合に変更する
+
+### テーブルの移行
+
+D1のテーブルの作成と移行は、Workerが実行時に行う（[DBの実装](progress.md#dbの実装)、[マイグレーション](auth.md#マイグレーション)）。
+
+テーブルの作成か移行に失敗すると、DBを使う処理（ユニット一覧、マップ、ログイン画面、アカウント画面、Action、`/api/auth/*`）はエラーとなり、ページは500となる。原因は、`Cannot create the tables in D1 binding "OSLAF_DB"`か`Cannot add column`を含むメッセージでサーバーのログに残る。次の要求で再試行するため、一時的な失敗は自動的に回復する。デプロイの直後から失敗が続く場合は、次のとおり対処する。
+
+1. `npx wrangler tail`で原因を確認する
+2. `npx wrangler rollback`で直前のバージョンに戻す。直前のバージョンも、テーブルと列を追加した後のDBで動作する（[マイグレーション](auth.md#マイグレーション)）。Workersのバージョンは作成時点のシークレットを含むため、漏えいにより`OSLAF_AUTH_SECRET`を変更した後は、変更前のバージョンに戻さない（wranglerは、シークレットが変更されている場合に確認を求める）
+3. 原因を修正して、デプロイする
+
+D1のデータの復元の手順は、[Issue #60](https://github.com/Hue-215/OSLAF/issues/60)で決める。
+
+### 環境の分け方
+
+本番の環境のみを標準とし、雛形の`wrangler.jsonc`も本番の1組のみとする。移行は追加のみのため（[マイグレーション](auth.md#マイグレーション)）、デプロイの前に検証する必要性が低い。ステージングの環境を作る場合は、次のとおりとする。
+
+- `wrangler.jsonc`の`env.staging`に、本番と別のWorkerの名前、D1、`vars`、ドメインを書く
+- OAuthのクライアントは、リダイレクトURIが異なるため、本番と別に作成する
+- 環境は、ビルド時の環境変数`CLOUDFLARE_ENV=staging`で選択する。`@astrojs/cloudflare`は、選択した環境の設定を`dist/server/wrangler.json`に書き出し、`wrangler deploy`はその設定で公開する。`wrangler deploy`の`--env`は無視され、最後にビルドした環境に公開されるため、付けない
+- `wrangler secret put`・`wrangler tail`・`wrangler rollback`は、ルートの`wrangler.jsonc`を読むため、`--env staging`を付ける
 
 ## 認証の設定
 
