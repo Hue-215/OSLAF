@@ -364,7 +364,7 @@ wranglerは、使う設定ファイルの隣の`.dev.vars`を読む。`astro pre
 - 確認した設定を`--config dist/server/wrangler.json`で直接指定して公開する。ビルドが書き出す`.wrangler/deploy/config.json`は、artifactに含めない
 - アダプターが加える項目は、`@astrojs/cloudflare` 14.4.9とwrangler 4.169.1で確認した。どちらかの更新で項目が増えると公開が失敗するため、増えた項目がコマンドの実行やファイルの読み取りに使われないことを確認してから、スクリプトの`ADAPTER_KEYS`に加える。`unstable_readConfig`はwranglerの安定版でないAPIのため、wranglerの更新で動作しなくなった場合も公開が失敗する
 - 確認は、既知の経路を塞ぐものである。確認の後も、wranglerはトークンを持って`dist`を処理するため、wranglerの未知の挙動からトークンに到達される可能性は残る。トークンの範囲は公開するWorkerのみとし（下記）、トークンが漏れても、ほかのWorkerを上書きできないようにする
-- バインディングを持つWorkerの公開には、バインディング先のリソースの権限が不要である（[Workers roles and permissions](https://developers.cloudflare.com/workers/authorization/workers/#bindings)）。そのため、漏れたトークンで、同じアカウントのほかのリソース（D1、KV、R2など）をバインディングに指定して公開し、Workerを経由して読み書きできる。この経路は、トークンのD1などの権限の有無に関係なく残る。同じアカウントにほかの重要なデータを置く場合は、公開用の専用のアカウント（このカリキュラムのWorkerとD1のみを置く）を使う。専用のアカウントでは、トークンが漏れた場合の被害が、このWorkerとそのD1に限られる
+- バインディングを持つWorkerの公開には、バインディング先のリソースの権限が不要である（[Workers roles and permissions](https://developers.cloudflare.com/workers/authorization/workers/#bindings)）。そのため、漏れたトークンで、同じアカウントのほかのリソース（D1、KV、R2など）をバインディングに指定して公開し、Workerを経由して読み書きできる。同じアカウントにほかの重要なデータを置く場合は、公開用の専用のアカウント（このカリキュラムのWorkerとD1のみを置く）を使う。専用のアカウントでは、トークンが漏れた場合の被害が、このWorkerとそのD1に限られる
 - `build`のジョブで悪意のあるコードが動くと、トークンがなくても公開するWorkerを改ざんできる。これは確認でもトークンの範囲でも専用のアカウントでも防げないため、依存と科目は信頼できるものに限る
 - 同じブランチの実行を、同時に1つのみ実行する（`concurrency`の`group`を`deploy-${{ github.ref }}`とし、`cancel-in-progress: false`）。ブランチごとに分けるのは、`main`以外を選んだ手動の実行（何もしない）が、待機中の`main`の実行を取り消さないためである。実行中の公開は中断しない。待機できる実行は1つのみで、さらに後のpushがあると、待機中の古い実行は取り消される。古い内容が新しい内容の後に公開されることはなく、最後のpushの内容が公開される
 - 過去の実行を再実行すると、その実行のコミットの内容が公開され、新しい内容が古い内容に戻る。公開に失敗した場合の再実行は、最新の実行に対してのみ行う
@@ -398,7 +398,7 @@ APIトークンは、Cloudflareのダッシュボードの「Manage Account」�
 
 1. `examples/cloudflare`を、`.github`（`.`で始まるため、コピーで漏れやすい）を含めてコピーし、依存の`file:`の参照をgitのタグに書き換える（[フレームワークのリポジトリ](#フレームワークのリポジトリ)）
 2. `npm install`で`package-lock.json`を生成し、コミットする（ワークフローの`npm ci`が使う。フレームワークのリポジトリは、`examples`のロックファイルを管理しない）
-3. 公開に使うCloudflareのアカウントを決める。同じアカウントにほかの重要なデータを置く場合は、専用のアカウントを用意する（[自動デプロイ](#自動デプロイ)のトークンが漏れた場合の被害を参照）。`npx wrangler d1 create oslaf`でD1を作成し、`database_id`を`wrangler.jsonc`に書く。認証を使う場合は、`vars`に`OSLAF_AUTH_URL`とクライアントIDを書く
+3. 公開に使うCloudflareのアカウントを決める（専用のアカウントの要否は[自動デプロイ](#自動デプロイ)に従う）。`npx wrangler d1 create oslaf`でD1を作成し、`database_id`を`wrangler.jsonc`に書く。認証を使う場合は、`vars`に`OSLAF_AUTH_URL`とクライアントIDを書く
 4. 認証を使う場合は、`npx wrangler secret put`でシークレットを設定する。Workerがまだない場合は、wranglerがシークレットのみのWorkerを作成する
 5. Workerがまだない場合（認証を使わない場合）は、Cloudflareのダッシュボードの「Workers & Pages」で、`wrangler.jsonc`の`name`と同じ名前のWorkerを「Hello World」のテンプレートで作成する。内容は最初の公開で置き換わる
 6. APIトークンを作成し、GitHubのリポジトリに`CLOUDFLARE_API_TOKEN`と`CLOUDFLARE_ACCOUNT_ID`を設定する
