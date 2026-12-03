@@ -1,5 +1,5 @@
 # Cloudflare Workers への自動デプロイ。手順と必要な設定は、フレームワークの docs/distribution.md の「自動デプロイ」を参照する。
-# ビルドでは科目の図のスクリプトと依存のコードが動くため、トークンを渡さないよう、公開とは別のジョブとする
+# ビルドでは依存のコードが動くため、トークンを渡さないよう、公開とは別のジョブとする
 name: Deploy
 
 on:
@@ -20,26 +20,19 @@ jobs:
   build:
     # 手動の実行は、main を選んだ場合のみビルドと公開を行う（deploy も同じ条件）
     if: github.ref == 'refs/heads/main'
+    # ビルドは Node.js のみで行える（数式と図の変換を含む）
     runs-on: ubuntu-latest
-    # フレームワークの Dockerfile のビルド用のステージと同じベースのイメージ。tex-packages.txt は Debian のパッケージ名のため
-    container: node:22-trixie
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
       - name: 依存の導入
         run: npm ci --no-audit --no-fund
-      - name: 図の変換のツールの導入
-        run: |
-          packages=$(cat node_modules/oslaf/tex-packages.txt)
-          [ -n "$packages" ] || { echo "::error::node_modules/oslaf/tex-packages.txt is empty"; exit 1; }
-          apt-get update
-          apt-get install -y --no-install-recommends python3-venv $packages
-          python3 -m venv /opt/venv
-          /opt/venv/bin/pip install --no-cache-dir -r node_modules/oslaf/requirements.txt
-          npx playwright install --with-deps chromium
       - name: ビルド
-        run: PATH=/opt/venv/bin:$PATH npx astro build
+        run: npx astro build
       # dist/client/.assetsignore は . で始まるため、include-hidden-files がないと抜ける
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

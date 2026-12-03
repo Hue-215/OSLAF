@@ -6,7 +6,15 @@ title: 微分の公式
 導関数は、定義から求められます。よく使う関数の導関数は、公式として覚えておくと便利です。
 
 $$
-(x^n)' = nx^{n-1}
+(x^n)' = n x^(n-1)
+$$
+
+例えば$x^2$の導関数は、定義から次のように求められます。
+
+$$
+(x^2)' &= lim_(h -> 0) ((x + h)^2 - x^2)/h \
+  &= lim_(h -> 0) (2x + h) \
+  &= 2x
 $$
 </Explain>
 
@@ -16,14 +24,14 @@ $$
   <Item>変化量をhで割り、平均変化率を求める</Item>
   <Item>式を整理して、分母のhを約分する</Item>
   <Item>hを0に近づけた極限を求める</Item>
-  <Explanation>平均変化率$\dfrac{f(x + h) - f(x)}{h}$を整理してから、$h \to 0$の極限をとります。</Explanation>
+  <Explanation>平均変化率$(f(x + h) - f(x))/h$を整理してから、$h -> 0$の極限をとります。</Explanation>
 </Order>
 
 <Match initial={[3, 0, 2, 1]}>
   <Prompt>関数と、その導関数を組み合わせてください。</Prompt>
   <Pair><Left>$x^2$</Left><Right>$2x$</Right></Pair>
-  <Pair><Left>$\sin x$</Left><Right>$\cos x$</Right></Pair>
-  <Pair><Left>$e^x$</Left><Right>$e^x$ ![指数関数y=e^xのグラフ](./figures/exp.py)</Right></Pair>
-  <Pair><Left>$\log x$</Left><Right>$\dfrac{1}{x}$</Right></Pair>
-  <Explanation>$e^x$は、微分しても変わらない関数です。$\log x$は自然対数を表します。</Explanation>
+  <Pair><Left>$sin x$</Left><Right>$cos x$</Right></Pair>
+  <Pair><Left>$e^x$</Left><Right>$e^x$ ![指数関数y=e^xのグラフ](./figures/exp.typ)</Right></Pair>
+  <Pair><Left>$log x$</Left><Right>$1/x$</Right></Pair>
+  <Explanation>$e^x$は、微分しても変わらない関数です。$log x$は自然対数を表します。</Explanation>
 </Match>

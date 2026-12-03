@@ -1,39 +1,96 @@
-// 生成したSVGの加工と検査（docs/content-schema.md#変換、docs/content-schema.md#図のsvgの検査）。
+// 生成したSVGの加工と検査（docs/content-schema.md#図の変換、docs/content-schema.md#図のsvgの検査）。
 // 同じページの複数の図でIDが重複しないよう接頭辞を付け、黒と白を両テーマの前景色・背景色に合わせる。
-// 科目の図のスクリプトは任意のSVGを出力できるため、ページに埋め込む前に、書ける要素・属性・値の列挙で検査する
+// 図のソースは信頼せず、Typst の出力の形も更新で変わり得るため、ページに埋め込む前に、書ける要素・属性・値の列挙で検査する
 import type { Element, ElementContent } from 'hast';
 import { find, svg as svgSchema } from 'property-information';
 
 const BLACK = /^(#000|#000000|black)$/i;
 const WHITE = /^(#fff|#ffffff|white)$/i;
 const COLOR_ATTRIBUTES = ['fill', 'stroke', 'color', 'stop-color', 'flood-color', 'lighting-color'];
+/** 透明度付きの色の、透明度を移す先の属性。ほかの色の属性に透明度付きの黒・白があっても置き換えない */
+const OPACITY_ATTRIBUTES: Readonly<Record<string, string>> = {
+  fill: 'fill-opacity',
+  stroke: 'stroke-opacity',
+  'stop-color': 'stop-opacity',
+};
+
+type Replacement = { color: 'currentColor' | 'var(--bg)'; alpha?: number };
+
+/**
+ * 黒・白と、透明度付きの黒・白（#RRGGBBAA、#RGBA）の置き換え先を返す。
+ * Typst は black.transparentize(85%) などを透明度付きの16進で出力する
+ */
+function replacementOf(property: string, value: string): Replacement | undefined {
+  const trimmed = value.trim();
+  if (BLACK.test(trimmed)) return { color: 'currentColor' };
+  if (WHITE.test(trimmed)) return { color: 'var(--bg)' };
+  if (!(property.toLowerCase() in OPACITY_ATTRIBUTES)) return undefined;
+  const match = /^#(?:(000|fff)([0-9a-f])|(000000|ffffff)([0-9a-f]{2}))$/i.exec(trimmed);
+  if (!match) return undefined;
+  const rgb = (match[1] ?? match[3]).toLowerCase();
+  const alphaHex = match[2] !== undefined ? match[2].repeat(2) : match[4];
+  return { color: rgb.startsWith('0') ? 'currentColor' : 'var(--bg)', alpha: Number.parseInt(alphaHex, 16) / 255 };
+}
+
+/** 透明度を、既存の値と掛け合わせた値にする。値は小数3桁までとする */
+const multiplied = (existing: string | undefined, alpha: number): string => {
+  const base = existing === undefined ? 1 : Number.parseFloat(existing);
+  return String(Math.round((Number.isFinite(base) ? base : 1) * alpha * 1000) / 1000);
+};
 
 /** style 属性の中の宣言の色を置き換える */
 function replaceStyleColors(style: string): string {
-  return style.replace(/([a-z-]+)\s*:\s*([^;]+)/gi, (whole, property: string, value: string) => {
-    const trimmed = value.trim();
-    if (!COLOR_ATTRIBUTES.includes(property.toLowerCase())) return whole;
-    if (BLACK.test(trimmed)) return `${property}:currentColor`;
-    if (WHITE.test(trimmed)) return `${property}:var(--bg)`;
-    return whole;
-  });
+  const declarations = style.split(';').filter((declaration) => declaration.trim() !== '');
+  const result: string[] = [];
+  const opacities = new Map<string, number>();
+  for (const declaration of declarations) {
+    const [property, ...rest] = declaration.split(':');
+    const name = property.trim();
+    const replacement = COLOR_ATTRIBUTES.includes(name.toLowerCase()) ? replacementOf(name, rest.join(':')) : undefined;
+    if (!replacement) {
+      result.push(declaration.trim());
+      continue;
+    }
+    result.push(`${name}:${replacement.color}`);
+    if (replacement.alpha !== undefined) opacities.set(OPACITY_ATTRIBUTES[name.toLowerCase()], replacement.alpha);
+  }
+  for (const [opacity, alpha] of opacities) {
+    const index = result.findIndex((declaration) => declaration.split(':')[0].trim().toLowerCase() === opacity);
+    if (index === -1) result.push(`${opacity}:${multiplied(undefined, alpha)}`);
+    else result[index] = `${opacity}:${multiplied(result[index].split(':')[1], alpha)}`;
+  }
+  return result.join(';');
+}
+
+/** 開始タグの属性の値。属性がない場合は undefined */
+const attributeValue = (tag: string, name: string): string | undefined => new RegExp(`\\s${name}=(['"])([^'"]*)\\1`, 'i').exec(tag)?.[2];
+
+/** 開始タグの属性を設定する。既存の属性は置き換え、ない場合は末尾に加える */
+function setAttribute(tag: string, name: string, value: string): string {
+  const pattern = new RegExp(`\\s${name}=(['"])[^'"]*\\1`, 'i');
+  if (pattern.test(tag)) return tag.replace(pattern, ` ${name}="${value}"`);
+  return tag.replace(/\s*(\/?)>$/, ` ${name}="${value}"$1>`);
 }
 
 /** 1つの開始タグの属性を加工する */
 function transformTag(tag: string, prefix: string): string {
-  // 色の属性。白は属性の値に var() を使えないため、style に移す
+  // 色の属性。白は属性の値に var() を使えないため、style に移す。透明度は表示の属性に移す
   const moved: string[] = [];
+  const opacities: [string, number][] = [];
   let result = tag.replace(
     new RegExp(`\\s(${COLOR_ATTRIBUTES.join('|')})=(['"])([^'"]*)\\2`, 'gi'),
     (whole, name: string, quote: string, value: string) => {
-      if (BLACK.test(value.trim())) return ` ${name}=${quote}currentColor${quote}`;
-      if (WHITE.test(value.trim())) {
-        moved.push(`${name}:var(--bg)`);
-        return '';
-      }
-      return whole;
+      const replacement = replacementOf(name, value);
+      if (!replacement) return whole;
+      if (replacement.alpha !== undefined) opacities.push([OPACITY_ATTRIBUTES[name.toLowerCase()], replacement.alpha]);
+      if (replacement.color === 'currentColor') return ` ${name}=${quote}currentColor${quote}`;
+      moved.push(`${name}:var(--bg)`);
+      return '';
     },
   );
+  for (const [opacity, alpha] of opacities) {
+    result = setAttribute(result, opacity, multiplied(attributeValue(result, opacity), alpha));
+  }
   result = result.replace(/\sstyle=(['"])([^'"]*)\1/i, (_whole, quote: string, value: string) => {
     const style = [replaceStyleColors(value), ...moved].filter(Boolean).join(';');
     moved.length = 0;
@@ -60,16 +117,14 @@ export const stripProlog = (svg: string): string =>
 export function transformSvg(svg: string, prefix: string): string {
   const body = stripProlog(svg);
   let transformed = body.replace(/<[a-zA-Z][^<>]*>/g, (tag) => transformTag(tag, prefix));
-  // ルートの fill を currentColor にする（色を指定しない文字の字形が前景色になる）
+  // ルートの fill を currentColor にする（色を指定しない文字の字形が前景色になる）。
+  // Typst が常に出力し、使われない xmlns:h5 を除く
   transformed = transformed.replace(/^<svg\b([^>]*)>/, (_whole, attributes: string) => {
-    const withoutFill = attributes.replace(/\sfill=(['"])[^'"]*\1/, '');
-    return `<svg${withoutFill} fill="currentColor">`;
+    const rest = attributes.replace(/\sfill=(['"])[^'"]*\1/, '').replace(/\sxmlns:h5=(['"])[^'"]*\1/, '');
+    return `<svg${rest} fill="currentColor">`;
   });
   return transformed;
 }
-
-/** matplotlib が常に出力する style 要素の中身。ページ全体に適用されるため、除いてルートの属性にする */
-const MATPLOTLIB_STYLE = '*{stroke-linejoin: round; stroke-linecap: butt}';
 
 /** 表示の属性。style 属性の宣言にも書ける */
 const PRESENTATION_ATTRIBUTES = [
@@ -92,7 +147,7 @@ const PRESENTATION_ATTRIBUTES = [
   'overflow',
 ];
 const GLOBAL_ATTRIBUTES = ['id', 'transform', 'style', ...PRESENTATION_ATTRIBUTES];
-/** style 属性の宣言に書けるプロパティ。image-rendering は matplotlib の imshow（interpolation='none'）が出力する */
+/** style 属性の宣言に書けるプロパティ。image-rendering は画像の拡大の方式 */
 const STYLE_PROPERTIES = new Set([...PRESENTATION_ATTRIBUTES, 'stop-color', 'stop-opacity', 'image-rendering']);
 /** 値をCSSとして解析する属性。関数と引用符を制限する（image-set("…") などは url( を使わずに外部を読み込める） */
 const CSS_VALUED = new Set([...STYLE_PROPERTIES, 'style']);
@@ -135,34 +190,6 @@ const isElement = (node: ElementContent): node is Element => node.type === 'elem
 const attributeName = (property: string) => find(svgSchema, property).attribute;
 const stringValue = (value: unknown) => (Array.isArray(value) ? value.join(' ') : String(value));
 
-/** 子がテキストのみで、前後の空白を除いた中身が matplotlib の固定の style である style 要素か */
-function isMatplotlibStyle(element: Element): boolean {
-  if (element.tagName !== 'style') return false;
-  let text = '';
-  for (const child of element.children) {
-    if (child.type !== 'text') return false;
-    text += child.value;
-  }
-  return text.trim() === MATPLOTLIB_STYLE;
-}
-
-/** matplotlib が常に出力する metadata 要素（中身ごと）と、固定の style 要素を除く。固定の style 要素はルートの属性にする */
-function removeKnownParts(root: Element): void {
-  const visit = (element: Element) => {
-    element.children = element.children.filter((child) => {
-      if (!isElement(child)) return true;
-      if (child.tagName === 'metadata') return false;
-      if (isMatplotlibStyle(child)) {
-        root.properties = { ...root.properties, strokeLineJoin: 'round', strokeLineCap: 'butt' };
-        return false;
-      }
-      visit(child);
-      return true;
-    });
-  };
-  visit(root);
-}
-
 /** url( をすべて同じ図の中の参照（url(#<ID>)）とするか */
 function referencesInside(value: string, ids: ReadonlySet<string>): boolean {
   const rest = value.replace(/url\(\s*#([^)\s]+)\s*\)/gi, (whole, id: string) => (ids.has(id) ? '' : whole));
@@ -170,12 +197,11 @@ function referencesInside(value: string, ids: ReadonlySet<string>): boolean {
 }
 
 /**
- * 変換結果のSVG（加工してHTMLとして解析した構文木のルートの svg 要素）から、matplotlib の既知の要素を除き、
+ * 変換結果のSVG（加工してHTMLとして解析した構文木のルートの svg 要素）の、
  * 書けない要素・属性・値の誤りを返す。書けない要素の中身は検査しない。属性ごとの誤りは1件までとする
  */
 export function checkFigureSvg(root: Element, prefix: string): string[] {
   if (root.tagName !== 'svg') return [`The conversion result is not SVG (${root.tagName})`];
-  removeKnownParts(root);
   const issues: string[] = [];
   const ids = new Set<string>();
   const collect = (element: Element) => {

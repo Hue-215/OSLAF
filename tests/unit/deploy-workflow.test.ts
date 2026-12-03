@@ -27,6 +27,7 @@ interface Job extends Conditions {
   defaults?: unknown;
   secrets?: unknown;
   container?: string | { image: string };
+  'runs-on'?: string;
   steps: Step[];
 }
 
@@ -179,10 +180,10 @@ describe('自動デプロイの雛形のワークフロー', () => {
     expect(steps.indexOf(install)).toBeLessThan(steps.indexOf(deployStep()));
   });
 
-  it('build が node:22-trixie のコンテナで実行され、dist を隠しファイルを含めて1日保存する', () => {
+  it('build がコンテナを使わずに ubuntu-latest で実行され、dist を隠しファイルを含めて1日保存する', () => {
     const build = job('build');
-    const image = typeof build.container === 'string' ? build.container : build.container?.image;
-    expect(image).toBe('node:22-trixie');
+    expect(build.container).toBeUndefined();
+    expect(build['runs-on']).toBe('ubuntu-latest');
 
     const uploads = build.steps.filter((step) => usesAction(step, 'actions/upload-artifact'));
     expect(uploads).toHaveLength(1);

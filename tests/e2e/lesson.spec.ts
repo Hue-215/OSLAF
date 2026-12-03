@@ -12,6 +12,7 @@ import {
   graph,
   icon,
   mainButton,
+  mathTexts,
   openLesson,
   options,
   press,
@@ -149,9 +150,8 @@ test('選択肢を定義の順に表示し、正解の回答で正解と判定�
   await press(page, '次へ');
 
   await expect(options(page)).toHaveCount(4);
-  // KaTeXの出力に含まれるTeXのソース（annotation）で、MDXの Option の順と比較する
-  const sources = await options(page).locator('annotation').allTextContents();
-  expect(sources.map((s) => s.trim())).toEqual(['0', '1', '-1', '\\dfrac{\\sqrt{2}}{2}']);
+  // 数式の文字列で、MDXの Option の順（0、1、-1、sqrt(2)/2）と比較する
+  expect(await mathTexts(options(page))).toEqual(['0', '1', '−1', '22']);
   await expect(page.locator('input:checked')).toHaveCount(0);
   await answer(page, unitCircle.correct[2]);
   await expect(feedbackResult(page)).toHaveText('正解');
@@ -163,8 +163,7 @@ test('複数選択と図の選択肢も、定義の順に、何も選んでい�
   await answer(page, unitCircle.correct[2]);
   await press(page, '次へ');
 
-  const multiple = await options(page).locator('annotation').allTextContents();
-  expect(multiple.map((s) => s.trim())).toEqual(['30^\\circ', '150^\\circ', '210^\\circ', '330^\\circ']);
+  expect(await mathTexts(options(page))).toEqual(['30°', '150°', '210°', '330°']);
   await expect(page.locator('input:checked')).toHaveCount(0);
   await answer(page, unitCircle.correct[3]);
   await press(page, '次へ');
@@ -181,13 +180,13 @@ test('複数選択と図の選択肢も、定義の順に、何も選んでい�
   await expect(page.locator('input:checked')).toHaveCount(0);
 });
 
-test('数式（KaTeXのSVGを含む）だけの選択肢は、幅1280pxでも1列になる', async ({ page }) => {
+test('数式だけの選択肢は、幅1280pxでも1列になる', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await open(page);
   await press(page, '次へ');
 
   const [first, second] = [await options(page).nth(0).boundingBox(), await options(page).nth(1).boundingBox()];
-  expect(await options(page).nth(3).locator('svg').count()).toBeGreaterThan(0);
+  expect(await options(page).nth(3).locator('math').count()).toBeGreaterThan(0);
   expect(second!.y).toBeGreaterThan(first!.y + first!.height - 1);
 });
 

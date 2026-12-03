@@ -37,7 +37,7 @@ test.describe('認証なし', () => {
 
     // workerdで静的生成したレッスンのページで、数式が変換され、出題画面が操作できる
     await openLesson(page, `${server().url}${unitCircle.path}`);
-    expect(await page.content()).toContain('class="katex"');
+    await expect(page.locator('main math').first()).toBeAttached();
     await press(page, '次へ');
     for (let p = 2; p <= unitCircle.pages; p++) {
       await answer(page, unitCircle.correct[p]);

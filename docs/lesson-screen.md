@@ -225,7 +225,7 @@
 | 読み上げ | `aria-hidden="true"`。読み上げる場合は、別の要素で文言を添える |
 | 属性 | `class="icon"`、`data-icon`（アイコン名）、`data-weight`（ウェイト）、`viewBox="0 -960 960 960"`、`width`・`height`（24）、`focusable="false"` |
 
-本実装では、フォントを自己ホストとする。Noto Sans JPは`@fontsource-variable/noto-sans-jp`、数式のフォント（STIX Two Math）は`@fontsource/stix-two-math`のファイルから読み込む（外部への通信なしで表示できるようにするため。[教材の構成](content-schema.md#フォント)）。
+本実装では、フォントを自己ホストとする。Noto Sans JPは`@fontsource-variable/noto-sans-jp`、数式のフォント（STIX Two Math）はフレームワークに同梱したファイルから読み込む（外部への通信なしで表示できるようにするため。[教材の構成](content-schema.md#フォント)）。
 
 テーマは`prefers-color-scheme`に従う。
 

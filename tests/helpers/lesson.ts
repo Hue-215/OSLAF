@@ -97,15 +97,20 @@ export const matchItems = (page: Page, side: '左列' | '右列'): Locator =>
   page.getByRole('group', { name: side }).filter({ visible: true }).locator('[data-match-item]');
 /** 組み合わせの項目の記号のバッジ */
 export const matchBadge = (item: Locator): Locator => item.locator('[data-match-badge]');
-/** 要素の中のKaTeXの出力に含まれるTeXのソース（annotation）。MDXの記述と比較する */
-export async function texSources(locator: Locator): Promise<string[]> {
-  return Promise.all((await locator.all()).map(async (item) => (await item.locator('annotation').first().textContent())?.trim() ?? ''));
+/**
+ * 数式（MathML）の文字列を、数学用の英数字（𝑥 など）を NFKC で通常の文字に戻し、空白を除いた形にする。
+ * MDX の記述の順と比較するために使う（例：$sin x$ は sinx、$x^2$ は x2、$-1$ は −1）
+ */
+export const normalizeMath = (text: string): string => text.normalize('NFKC').replace(/\s+/g, '');
+/** 要素ごとの、最初の数式の文字列（normalizeMath の形） */
+export async function mathTexts(locator: Locator): Promise<string[]> {
+  return Promise.all((await locator.all()).map(async (item) => normalizeMath((await item.locator('math').first().textContent()) ?? '')));
 }
 
 /**
  * examples/subject のレッスン calc/rules。ページ1は説明、ページ2は並び替え、ページ3は組み合わせ。
  * order.items は正解の順の項目、order.initial は初期表示の順（items の位置）。
- * match の left・right は Pair の順の TeX のソース、match.initial は右列の表示順（Pair の位置）。
+ * match の left・right は Pair の順の数式の文字列（normalizeMath の形）、match.initial は右列の表示順（Pair の位置）。
  * 右列の Pair 2 は、数式の後に図を含む
  */
 export const rules = {
@@ -121,8 +126,8 @@ export const rules = {
     initial: [2, 0, 3, 1],
   },
   match: {
-    left: ['x^2', '\\sin x', 'e^x', '\\log x'],
-    right: ['2x', '\\cos x', 'e^x', '\\dfrac{1}{x}'],
+    left: ['x2', 'sinx', 'ex', 'logx'],
+    right: ['2x', 'cosx', 'ex', '1x'],
     initial: [3, 0, 2, 1],
     /** 右列の Pair 2（e^x）に含める図の代替テキスト */
     figureAlt: '指数関数y=e^xのグラフ',

@@ -54,7 +54,7 @@ test('パッケージの科目のレッスンで、数式が変換され、問�
   await expect(page.getByRole('link', { name: /単位円と三角比/ })).toContainText('3問');
 
   await page.goto(`${server.url}/math/trig/unit-circle/`);
-  expect(await page.content()).toContain('class="katex"');
+  await expect(page.locator('main math').first()).toBeAttached();
 });
 
 test('再エクスポートの2ファイルのみで、レッスンの完了が記録される', async ({ page }) => {

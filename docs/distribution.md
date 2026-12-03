@@ -292,7 +292,7 @@ src/content.config.ts
 ```
 
 - `package.json`の`dependencies`は、フレームワーク、科目、Astroとする。アダプターと`src/actions/index.ts`は置かない
-- ビルドはNode.jsのみで行う（`npm ci`と`astro build`）。OSは問わない
+- ビルドはNode.jsのみで行う（`npm ci`と`astro build`）。OSはLinuxかmacOSとする（Windowsでは数式と図を変換できない。[変換の制限](content-schema.md#変換の制限)）
 - `dist/`の内容を、ホスティングのルートに置く。リンクはルートからのパス（`/map/`など）のため、`base`を設定した配置（GitHub Pagesのプロジェクトのサイト`https://<所有者>.github.io/<リポジトリ>/`など）では動作しない。Cloudflare Workersの静的なファイルの配信、GitHub Pagesのユーザー・組織のサイトか独自ドメインなどを使う
 - 認証はなく、進捗は端末のブラウザごとに保存する。公開したURLを共有しても、進捗は端末ごとに分かれる
 - 自動デプロイは設けない。CloudflareのAPIトークンをGitHubに置かずにWorkersへ公開する方法を[Issue #76](https://github.com/Hue-215/OSLAF/issues/76)で調べ、2026年12月時点のCloudflareの仕様では難しいため見送った

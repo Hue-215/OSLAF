@@ -6,13 +6,10 @@ title: 導関数
 関数$f(x)$の導関数は、次の式で定義します。
 
 $$
-f'(x) = \lim_{h \to 0} \frac{f(x + h) - f(x)}{h}
+f'(x) = lim_(h -> 0) (f(x + h) - f(x))/h
 $$
 
-```mermaid
-flowchart LR
-  A["関数 f(x)"] -->|微分| B["導関数 f'(x)"]
-```
+![関数f(x)を微分すると導関数f'(x)になることを示す図](./figures/derivative-flow.typ)
 </Explain>
 
 <Choice multiple>
@@ -21,5 +18,5 @@ flowchart LR
   <Option correct>$f'(1) = 2$</Option>
   <Option>$f'(x) = x$</Option>
   <Option>$f'(0) = 1$</Option>
-  <Explanation>定義から$f'(x) = \lim_{h \to 0} (2x + h) = 2x$となり、$f'(1) = 2$、$f'(0) = 0$です。</Explanation>
+  <Explanation>定義から$f'(x) = lim_(h -> 0) (2x + h) = 2x$となり、$f'(1) = 2$、$f'(0) = 0$です。</Explanation>
 </Choice>
