@@ -10,6 +10,7 @@ import { SCROLL_KEY } from '../view-state.ts';
 import Icon from './Icon.astro';
 import Layout from './Layout.astro';
 import ReflectScript from './ReflectScript.astro';
+import StatusText from './StatusText.astro';
 
 interface Props {
   subject: CurriculumSubject;
@@ -45,7 +46,6 @@ const units = subject.units.map((unit) => {
   return { ...unit, ...unitProgress, lessons, picked: unit.fullId === mapUnit, unmetLabels };
 });
 ---
-
 
 <Layout title={`${subject.name}｜ユニット一覧`}>
   <header class="app-header">
@@ -93,9 +93,7 @@ const units = subject.units.map((unit) => {
             <span class="bar-fill" style={`width: ${(unit.done / unit.total) * 100}%`} />
           </div>
           {unit.unmetLabels && (
-            <p class="unit-prereqs" data-testid="unit-prereqs">
-              {`未完了の前提：${unit.unmetLabels}`}
-            </p>
+            <StatusText kind="unit-prereqs" labels={unit.unmetLabels} />
           )}
           <ul class="lessons">
             {unit.lessons.map((lesson) => (
@@ -104,8 +102,8 @@ const units = subject.units.map((unit) => {
                   <Icon name="check" class={['lesson-check', { hidden: !lesson.completed }]} />
                   <span class="lesson-title">
                     {lesson.title}
-                    {lesson.completed && <span class="visually-hidden" data-state="done">（完了）</span>}
-                    {lesson.next && <span class="visually-hidden" data-state="next">（次のレッスン）</span>}
+                    {lesson.completed && <StatusText kind="lesson-done" />}
+                    {lesson.next && <StatusText kind="lesson-next" />}
                   </span>
                   <span class="lesson-end" data-testid="lesson-end">
                     <span>{lesson.questionCount}問</span>

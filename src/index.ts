@@ -1,6 +1,6 @@
 // フレームワークの integration（docs/distribution.md#カリキュラムのプロジェクト）
-import { readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { unified } from '@astrojs/markdown-remark';
 import mdx from '@astrojs/mdx';
@@ -41,14 +41,6 @@ const PROGRESS_CLIENT_MODULES: Record<ProgressStorage, string> = {
 };
 /** 反映のスクリプトの入口（docs/progress.md#ユニット一覧とマップへの反映） */
 const REFLECT_ENTRY = './internal/browser/reflect.ts';
-/** 反映のスクリプトがまとめるファイル。開発サーバーで監視し、変更すると再起動して作り直す */
-const REFLECT_SOURCES = [
-  REFLECT_ENTRY,
-  './internal/browser/reflect-data.ts',
-  './internal/browser-progress.ts',
-  './internal/unit-status.ts',
-  './internal/view-state.ts',
-];
 
 const resolvePath = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
@@ -66,13 +58,19 @@ function resolveProgress(value: unknown, adapterName: string | undefined): Progr
   return value;
 }
 
-/** 反映のスクリプトを、ページにインラインで埋め込むIIFEにまとめる（rolldown。docs/progress.md#ユニット一覧とマップへの反映） */
-async function bundleReflectScript(): Promise<string> {
+/**
+ * 反映のスクリプトを、ページにインラインで埋め込むIIFEにまとめる（rolldown。docs/progress.md#ユニット一覧とマップへの反映）。
+ * sources は、まとめたファイルのパス（開発サーバーで監視し、変更すると再起動して作り直す）
+ */
+async function bundleReflectScript(): Promise<{ code: string; sources: string[] }> {
   const bundle = await rolldown({ input: resolvePath(REFLECT_ENTRY), platform: 'browser' });
   try {
-    const { output } = await bundle.generate({ format: 'iife', minify: true });
-    // インラインの script の要素を閉じる文字列を含めない
-    return output[0].code.replaceAll('</script', '<\\/script');
+    const [chunk] = (await bundle.generate({ format: 'iife', minify: true })).output;
+    return {
+      // インラインの script の要素を閉じる文字列を含めない（HTMLのパーサーは大文字と小文字を区別しない）
+      code: chunk.code.replace(/<\/(script)/gi, '<\\/$1'),
+      sources: chunk.moduleIds.filter((id) => isAbsolute(id) && existsSync(id)),
+    };
   } finally {
     await bundle.close();
   }
@@ -104,8 +102,8 @@ export default function oslaf(options: OslafOptions): AstroIntegration {
         const dbModule = progress === 'server' ? dbModuleFor(config.adapter?.name) : undefined;
         const root = fileURLToPath(config.root);
         // サーバー保存の構成のページも反映のコンポーネントを読み込むため、空のスクリプトを渡す
-        const reflectScript = progress === 'browser' ? await bundleReflectScript() : '';
-        if (progress === 'browser') for (const source of REFLECT_SOURCES) addWatchFile(resolvePath(source));
+        const reflect = progress === 'browser' ? await bundleReflectScript() : { code: '', sources: [] };
+        for (const source of reflect.sources) addWatchFile(source);
         // 誤りがあれば OslafValidationError（見出しと、1件につき1行の「相対パス: 理由」）でビルドを失敗させる
         const curriculum = resolveCurriculum({ root, subject: options.subject, config });
 
@@ -163,7 +161,7 @@ export default function oslaf(options: OslafOptions): AstroIntegration {
                 name: 'oslaf:reflect-script',
                 resolveId: (id: string) => (id === REFLECT_SCRIPT_VIRTUAL_ID ? RESOLVED_REFLECT_SCRIPT_VIRTUAL_ID : undefined),
                 load: (id: string) =>
-                  id === RESOLVED_REFLECT_SCRIPT_VIRTUAL_ID ? `export default ${JSON.stringify(reflectScript)};` : undefined,
+                  id === RESOLVED_REFLECT_SCRIPT_VIRTUAL_ID ? `export default ${JSON.stringify(reflect.code)};` : undefined,
               },
               {
                 // 開発サーバーで、検証の誤りのあるレッスンを評価せず、ストアにある直前の正しい本文を描画する。

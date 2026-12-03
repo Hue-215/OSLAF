@@ -1,5 +1,6 @@
 ---
-// マップの本体（docs/unit-list.md#マップ）。配置は map-layout.ts、強調の初期描画はサーバー側で行う。
+// マップの本体（docs/unit-list.md#マップ）。配置は map-layout.ts、画面を開いた時点の強調は描画時に付ける
+// （ブラウザ保存の構成では、反映のスクリプトが付け直す）。
 // 構成ごとの入口のページ（pages/map.astro、pages/static/map.astro）が、進捗・遷移元の科目・マップから最後に選んだユニットを渡す
 // （docs/progress.md#ページの生成）。reflect を指定すると、ブラウザ保存の構成の反映のスクリプトを、既存のスクリプトより前に置く
 import curriculum from 'virtual:oslaf/curriculum';
@@ -10,6 +11,7 @@ import { COOKIE_MAX_AGE, MAP_UNIT_COOKIE } from '../view-state.ts';
 import Icon from './Icon.astro';
 import Layout from './Layout.astro';
 import ReflectScript from './ReflectScript.astro';
+import StatusText from './StatusText.astro';
 
 interface Props {
   /** 完了したレッスンの完全ID */
@@ -117,7 +119,7 @@ const nodes = layout.nodes.map((node) => {
                 {node.progress.state === 'done' && (
                   <>
                     <Icon name="check_circle" />
-                    <span class="visually-hidden">完了</span>
+                    <StatusText kind="map-done" />
                   </>
                 )}
               </span>

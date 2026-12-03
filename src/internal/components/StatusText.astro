@@ -1,0 +1,27 @@
+---
+// ユニット一覧とマップの、進捗に応じて加える文言（docs/unit-list.md#ユニット一覧、#マップ）。
+// サーバー保存の構成の描画（UnitListView.astro、MapView.astro）と、ブラウザ保存の構成の反映のスクリプトが複製する
+// template（ReflectScript.astro）の両方がこのコンポーネントを使い、同じ要素を出力する（docs/progress.md#ユニット一覧とマップへの反映）
+import type { ReflectPart } from '../browser/reflect-data.ts';
+
+interface Props {
+  kind: Exclude<ReflectPart, 'check-circle'>;
+  /** unit-prereqs の、未完了の前提のユニット名の一覧（「、」区切り）。template では省略し、スクリプトが続ける */
+  labels?: string;
+  /** template に置く場合に、反映のスクリプトが探す data-part を付ける */
+  part?: boolean;
+}
+const { kind, labels = '', part = false } = Astro.props;
+const dataPart = part ? kind : undefined;
+---
+
+{kind === 'lesson-done' && <span class="visually-hidden" data-state="done" data-part={dataPart}>（完了）</span>}
+{kind === 'lesson-next' && <span class="visually-hidden" data-state="next" data-part={dataPart}>（次のレッスン）</span>}
+{kind === 'map-done' && <span class="visually-hidden" data-part={dataPart}>完了</span>}
+{
+  kind === 'unit-prereqs' && (
+    <p class="unit-prereqs" data-testid="unit-prereqs" data-part={dataPart}>
+      {`未完了の前提：${labels}`}
+    </p>
+  )
+}

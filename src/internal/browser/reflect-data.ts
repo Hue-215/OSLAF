@@ -5,7 +5,8 @@
 export const REFLECT_DATA_ID = 'oslaf-reflect-data';
 /**
  * 反映のスクリプトが複製する要素（アイコンと、画面の文言）を置く template の要素のID。
- * 画面の文言をテンプレートに置き、スクリプトの文字列に日本語を含めないため（docs/tech-stack.md#決定のメッセージの言語）
+ * アイコンのSVGはビルド時に Icon.astro が解決し、画面の文言は .astro・.tsx のテンプレートに置く（.ts の文字列は英語のメッセージのみ）。
+ * サーバー保存の構成の描画と同じコンポーネントで出力し、表示を一致させる
  */
 export const REFLECT_TEMPLATE_ID = 'oslaf-reflect-parts';
 
