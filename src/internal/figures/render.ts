@@ -2,7 +2,6 @@
 // フレームワークの前文を加えてコンパイルし、1ページのSVGにする。結果はキャッシュに保存する
 import { readFileSync } from 'node:fs';
 import { extname } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   type CacheOptions,
   COMMON_CONVERTER_SOURCE,
@@ -12,7 +11,6 @@ import {
   isUnknownFont,
   readTypstSibling,
   TypstError,
-  type TypstResult,
 } from '../typst/compiler.ts';
 import { stripProlog } from './svg.ts';
 
@@ -32,23 +30,16 @@ const PREAMBLE_LINES = PREAMBLE.split('\n').length - 1;
 
 /** 変換処理のファイル（このモジュール、キャッシュの前に適用する svg.ts、前文、共通の処理）の内容 */
 const CONVERTER_SOURCE = [
-  readFileSync(fileURLToPath(new URL('./render.ts', import.meta.url)), 'utf8'),
-  readFileSync(fileURLToPath(new URL('./svg.ts', import.meta.url)), 'utf8'),
+  ...['./render.ts', './svg.ts'].map((path) => readFileSync(new URL(path, import.meta.url), 'utf8')),
   PREAMBLE,
   COMMON_CONVERTER_SOURCE,
 ].join('\0');
 
 export type RenderOptions = CacheOptions;
 
-/** 図のソースを変換する。失敗は、図のソースのパスを付けた FigureError とする */
+/** 図のソースを変換する。失敗は、図のソースのパスを付けた FigureError とする（TypstError は renderFigure で置き換える） */
 async function convert(sourcePath: string, source: string): Promise<string> {
-  let result: TypstResult;
-  try {
-    result = await compileTypst({ target: 'paged', source: PREAMBLE + source, lineOffset: PREAMBLE_LINES });
-  } catch (error) {
-    if (error instanceof TypstError) throw new FigureError(`${sourcePath}: ${error.message}`);
-    throw error;
-  }
+  const result = await compileTypst({ target: 'paged', source: PREAMBLE + source, lineOffset: PREAMBLE_LINES });
   // 存在しないフォントの警告は、ビルドの環境によって見た目が変わらないよう、失敗とする
   const errors = [...(result.ok ? [] : result.errors), ...result.warnings.filter(isUnknownFont)];
   if (!result.ok || errors.length > 0) {

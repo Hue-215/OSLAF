@@ -37,8 +37,15 @@ const hasClass = (element: Element, name: string): boolean => {
   const value = element.properties.className;
   return Array.isArray(value) && value.includes(name);
 };
-const textOf = (element: Element): string =>
-  element.children.map((child) => (child.type === 'text' ? child.value : isElement(child) ? textOf(child) : '')).join('');
+function textOf(element: Element): string {
+  return element.children
+    .map((child) => {
+      if (child.type === 'text') return child.value;
+      if (isElement(child)) return textOf(child);
+      return '';
+    })
+    .join('');
+}
 
 /** Typst の HTML の出力から、数式の math 要素を1つ取り出す。数式の外に内容がある場合は undefined */
 function singleMath(html: string): Element | undefined {

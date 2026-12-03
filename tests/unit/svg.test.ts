@@ -120,7 +120,7 @@ function check(svg: string) {
   const root = fragment.children.find((child): child is Element => child.type === 'element');
   if (!root) throw new Error('no svg element');
   const issues = checkFigureSvg(root, 'p');
-  return { issues, root, tree: JSON.stringify(root) };
+  return { issues, root };
 }
 
 const svgOpen = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" width="10pt" height="10pt" viewBox="0 0 10 10">`;

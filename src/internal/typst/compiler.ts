@@ -281,13 +281,15 @@ export function formatDiagnostic(diagnostic: TypstDiagnostic): string {
   if (download) {
     return `Package @preview/${download[1]}:${download[2]} is not bundled with OSLAF (bundled: ${bundledPackages().join(', ')})`;
   }
-  const position = diagnostic.position
-    ? ` (line ${diagnostic.position.line}, column ${diagnostic.position.column})`
-    : diagnostic.location
-      ? ` (in ${diagnostic.location})`
-      : '';
   const hints = diagnostic.hints.map((hint) => `; hint: ${hint}`).join('');
-  return `${diagnostic.message}${position}${hints}`;
+  return `${diagnostic.message}${positionOf(diagnostic)}${hints}`;
+}
+
+/** 診断の位置の表示。ソースの行と列か、ソースの外の位置 */
+function positionOf({ position, location }: TypstDiagnostic): string {
+  if (position) return ` (line ${position.line}, column ${position.column})`;
+  if (location) return ` (in ${location})`;
+  return '';
 }
 
 /** 存在しないフォントの警告。ビルドの環境によって見た目が変わらないよう、失敗とする */
