@@ -6,15 +6,13 @@ import { unified } from '@astrojs/markdown-remark';
 import mdx from '@astrojs/mdx';
 import react from '@astrojs/react';
 import type { AstroIntegration } from 'astro';
-import rehypeKatex from 'rehype-katex';
-import rehypeMermaid from 'rehype-mermaid';
 import remarkMath from 'remark-math';
 import { rolldown } from 'rolldown';
 import { resolveCurriculum } from './internal/curriculum.ts';
 import rehypeFigureParagraphs from './internal/figures/rehype-figure-paragraphs.ts';
 import remarkFigures from './internal/figures/remark-figures.ts';
 import { hasLessonSourceIssues, lessonKey, validBody } from './internal/lesson-source.ts';
-import { mermaidConfigs } from './internal/mermaid-theme.ts';
+import rehypeMath from './internal/math/rehype-math.ts';
 import remarkQuestions from './internal/questions/remark-questions.ts';
 
 /** 進捗の保存先（docs/progress.md#構成）。browser が標準、server は試験的な機能 */
@@ -120,7 +118,7 @@ export default function oslaf(options: OslafOptions): AstroIntegration {
           ),
         );
 
-        const cacheDir = join(root, 'node_modules/.cache/oslaf/figures');
+        const cacheDir = join(root, 'node_modules/.cache/oslaf/typst');
         updateConfig({
           integrations: [mdx(), react()],
           markdown: {
@@ -136,14 +134,13 @@ export default function oslaf(options: OslafOptions): AstroIntegration {
                 [remarkQuestions, { isLesson: (path: string) => lessonFiles.has(lessonKey(path)) }],
               ],
               rehypePlugins: [
-                rehypeKatex,
-                // 見た目はデザイントークンに合わせる（docs/content-schema.md#mermaidの図の見た目）
-                [rehypeMermaid, { strategy: 'img-svg', mermaidConfig: mermaidConfigs.light, dark: mermaidConfigs.dark }],
+                // 数式を Typst で MathML に変換する（docs/content-schema.md#数式の変換）
+                [rehypeMath, { cacheDir }],
                 // 図のみの段落にクラスを付ける（docs/content-schema.md#図の配置）
                 rehypeFigureParagraphs,
               ],
             }),
-            syntaxHighlight: { type: 'shiki', excludeLangs: ['math', 'mermaid'] },
+            syntaxHighlight: { type: 'shiki', excludeLangs: ['math'] },
           },
           vite: {
             plugins: [

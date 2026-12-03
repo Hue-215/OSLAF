@@ -11,12 +11,12 @@ import {
   mainButton,
   matchBadge,
   matchItems,
+  mathTexts,
   openLesson,
   orderHandle,
   orderItems,
   press,
   rules,
-  texSources,
 } from '../helpers/lesson.ts';
 import { blockExternal, startServer, type TestServer } from '../helpers/server.ts';
 import { exampleDirs } from './global-setup.ts';
@@ -259,8 +259,8 @@ test.describe('組み合わせ', () => {
   test('左列を Pair の順、右列を initial の順で表示し、左列に記号、右列に空のバッジを表示する', async ({ page }) => {
     await openMatch(page);
 
-    expect(await texSources(matchItems(page, '左列'))).toEqual(match.left);
-    expect(await texSources(matchItems(page, '右列'))).toEqual(match.initial.map((pair) => match.right[pair]));
+    expect(await mathTexts(matchItems(page, '左列'))).toEqual(match.left);
+    expect(await mathTexts(matchItems(page, '右列'))).toEqual(match.initial.map((pair) => match.right[pair]));
     for (const [i, letter] of ['A', 'B', 'C', 'D'].entries()) await expect(matchBadge(left(page, i))).toHaveText(letter);
     for (let i = 0; i < 4; i++) {
       const badge = matchBadge(matchItems(page, '右列').nth(i));
@@ -407,8 +407,8 @@ test.describe('組み合わせ', () => {
     }
     const notes = [left(page, 1).locator('[data-match-note]'), left(page, 2).locator('[data-match-note]')];
     for (const note of notes) await expect(note).toContainText('正解：');
-    expect(await texSources(notes[0])).toEqual([match.right[1]]);
-    expect(await texSources(notes[1])).toEqual([match.right[2]]);
+    expect(await mathTexts(notes[0])).toEqual([match.right[1]]);
+    expect(await mathTexts(notes[1])).toEqual([match.right[2]]);
     // 正誤のアイコンに添える読み上げ用の文言
     await expect(left(page, 0).getByText('正解', { exact: true })).toHaveCount(1);
     await expect(left(page, 1).getByText('不正解', { exact: true })).toHaveCount(1);

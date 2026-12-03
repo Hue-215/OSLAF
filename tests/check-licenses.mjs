@@ -10,12 +10,11 @@ const checker = require('license-checker');
 const root = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
 
 const allowed = new Set(['MIT', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0', 'ISC', '0BSD', 'Unlicense', 'CC0-1.0']);
-/** フォント・アイコンのパッケージ。そのパッケージに限り、license に書かれた式をそのまま許可する */
-const fontPackages = new Map([
-  ['@fontsource-variable/noto-sans-jp', 'OFL-1.1'],
-  // rehype-mermaid → mermaid-isomorphic の依存。教材のMermaidの図ではFont Awesomeのアイコンを使わない
-  ['@fortawesome/fontawesome-free', '(CC-BY-4.0 AND OFL-1.1 AND MIT)'],
-]);
+/**
+ * フォントのパッケージ。そのパッケージに限り、license に書かれた式をそのまま許可する。
+ * フレームワークに同梱するフォントと Typst のパッケージは npm の依存でないため、ここでは確認しない（docs/tech-stack.md#決定）
+ */
+const fontPackages = new Map([['@fontsource-variable/noto-sans-jp', 'OFL-1.1']]);
 
 /** "(A OR B)" の式で、いずれかが許可されていれば可とする */
 function isAllowed(name, licenses) {

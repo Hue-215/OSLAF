@@ -1,4 +1,4 @@
-// .tex・.py の画像を、ビルド時に生成したインラインのSVGに置き換える remark プラグイン（docs/content-schema.md#変換）
+// .typ の画像を、ビルド時に生成したインラインのSVGに置き換える remark プラグイン（docs/content-schema.md#図の変換）
 import { createHash } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import type { Element } from 'hast';
@@ -7,7 +7,7 @@ import type { Image, Parent, Root } from 'mdast';
 import { visit } from 'unist-util-visit';
 import type { VFile } from 'vfile';
 import { imageRefIssues } from '../lesson-body.ts';
-import { FigureError, figureKind, renderFigure } from './render.ts';
+import { FigureError, isFigureSource, renderFigure } from './render.ts';
 import { checkFigureSvg, transformSvg } from './svg.ts';
 
 export interface RemarkFiguresOptions {
@@ -18,7 +18,7 @@ export default function remarkFigures(options: RemarkFiguresOptions) {
   return async (tree: Root, file: VFile) => {
     const targets: { node: Image; parent: Parent; index: number }[] = [];
     visit(tree, 'image', (node: Image, index, parent) => {
-      if (parent && index !== undefined && figureKind(node.url)) {
+      if (parent && index !== undefined && isFigureSource(node.url)) {
         targets.push({ node, parent, index });
       }
     });
@@ -39,7 +39,7 @@ export default function remarkFigures(options: RemarkFiguresOptions) {
         const fragment = fromHtml(transformSvg(svg, prefix), { fragment: true, space: 'svg' });
         const svgElement = fragment.children.find((child): child is Element => child.type === 'element');
         if (!svgElement) throw new FigureError(`${sourcePath}: The conversion result has no SVG element`);
-        // 科目の図のスクリプトは任意のSVGを出力できるため、ページに埋め込む内容を検査する（キャッシュから読んだ場合も）
+        // 図のソースは信頼しないため、ページに埋め込む内容を検査する（キャッシュから読んだ場合も）
         const svgIssues = checkFigureSvg(svgElement, prefix);
         if (svgIssues.length > 0) throw new FigureError(svgIssues.map((issue) => `${sourcePath}: ${issue}`).join('\n'));
         svgElement.properties = { ...svgElement.properties, ariaHidden: 'true', focusable: 'false' };

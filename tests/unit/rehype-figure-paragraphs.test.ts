@@ -22,7 +22,7 @@ function classes(html: string): unknown {
 const figure = '<span class="oslaf-figure" role="img" aria-label="図"><svg></svg></span>';
 
 describe('rehypeFigureParagraphs', () => {
-  it('.tex・.py の図のみの段落にクラスを付ける', () => {
+  it('.typ の図のみの段落にクラスを付ける', () => {
     expect(classes(`<p>${figure}</p>`)).toEqual([MARK]);
   });
 
@@ -45,7 +45,7 @@ describe('rehypeFigureParagraphs', () => {
   it('文中の図、リンクで包んだ画像を含む段落と、図のない段落には付けない', () => {
     expect(classes(`<p>次の${figure}を見てください。</p>`)).not.toContain(MARK);
     expect(classes('<p><a href="https://example.com/"><img src="a.png" alt="図"></a></p>')).not.toContain(MARK);
-    expect(classes('<p><span class="katex">x</span></p>')).not.toContain(MARK);
+    expect(classes('<p><math><mi>x</mi></math></p>')).not.toContain(MARK);
     expect(classes('<p></p>')).not.toContain(MARK);
   });
 });

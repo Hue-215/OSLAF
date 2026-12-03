@@ -1,4 +1,4 @@
-// 生成したSVGの加工と検査（docs/content-schema.md#変換、docs/content-schema.md#図のsvgの検査）
+// 生成したSVGの加工と検査（docs/content-schema.md#図の変換、docs/content-schema.md#図のsvgの検査）
 import type { Element } from 'hast';
 import { fromHtml } from 'hast-util-from-html';
 import { describe, expect, it } from 'vitest';
@@ -55,11 +55,62 @@ describe('transformSvg', () => {
     expect(result).toContain('#1f77b4');
   });
 
+  it('Typst が出力する xmlns:h5 を除く', () => {
+    const typst = transformSvg(
+      '<svg viewBox="0 0 1 1" xmlns="http://www.w3.org/2000/svg" xmlns:h5="http://www.w3.org/1999/xhtml"></svg>',
+      'f',
+    );
+    expect(typst).not.toContain('xmlns:h5');
+    expect(typst).toContain('xmlns="http://www.w3.org/2000/svg"');
+  });
+
   it('接頭辞が異なれば、IDが重複しない', () => {
     const other = transformSvg(source, 'fig2');
     const ids = (svg: string) => [...svg.matchAll(/\sid=['"]([^'"]+)['"]/g)].map((m) => m[1]);
     const overlap = ids(result).filter((id) => ids(other).includes(id));
     expect(overlap).toEqual([]);
+  });
+});
+
+describe('transformSvg：透明度付きの黒と白', () => {
+  const wrapOne = (attributes: string) => transformSvg(`<svg viewBox="0 0 1 1"><path d="M0 0" ${attributes}/></svg>`, 'f');
+  const path = (svg: string) => /<path[^>]*>/.exec(svg)?.[0] ?? '';
+
+  it('8桁の黒は currentColor にし、透明度を fill-opacity に移す', () => {
+    const result = path(wrapOne('fill="#00000026"'));
+    expect(result).toContain('fill="currentColor"');
+    expect(result).toContain('fill-opacity="0.149"');
+  });
+
+  it('4桁の黒の stroke は、stroke-opacity に移す', () => {
+    const result = path(wrapOne('stroke="#0008"'));
+    expect(result).toContain('stroke="currentColor"');
+    expect(result).toContain('stroke-opacity="0.533"');
+  });
+
+  it('既存の透明度と掛け合わせる', () => {
+    const result = path(wrapOne('fill="#00000080" fill-opacity="0.5"'));
+    expect(result).toContain('fill-opacity="0.251"');
+    expect(result.match(/fill-opacity=/g)).toHaveLength(1);
+  });
+
+  it('透明度付きの白は、背景色を style に移し、透明度を属性にする', () => {
+    const result = path(wrapOne('fill="#ffffffcc"'));
+    expect(result).toMatch(/style="fill:var\(--bg\)"/);
+    expect(result).toContain('fill-opacity="0.8"');
+    expect(result).not.toContain('#ffffffcc');
+  });
+
+  it('style の宣言の透明度付きの黒も置き換える', () => {
+    const result = path(wrapOne('style="fill:#00000080;stroke-opacity:0.5;stroke:#00000080"'));
+    expect(result).toContain('fill:currentColor');
+    expect(result).toContain('fill-opacity:0.502');
+    expect(result).toContain('stroke-opacity:0.251');
+  });
+
+  it('黒・白以外の透明度付きの色と、透明度を移す先のない属性（color）は変えない', () => {
+    expect(path(wrapOne('fill="#1f77b480"'))).toContain('fill="#1f77b480"');
+    expect(path(wrapOne('color="#00000080"'))).toContain('color="#00000080"');
   });
 });
 
@@ -69,53 +120,28 @@ function check(svg: string) {
   const root = fragment.children.find((child): child is Element => child.type === 'element');
   if (!root) throw new Error('no svg element');
   const issues = checkFigureSvg(root, 'p');
-  return { issues, root, tree: JSON.stringify(root) };
+  return { issues, root };
 }
 
 const svgOpen = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" width="10pt" height="10pt" viewBox="0 0 10 10">`;
 const wrap = (body: string) => `${svgOpen}${body}</svg>`;
-const MATPLOTLIB_STYLE = '*{stroke-linejoin: round; stroke-linecap: butt}';
 const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
-describe('checkFigureSvg：検査の前の除去', () => {
-  const matplotlib = wrap(
-    [
-      '<metadata><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><script>alert(1)</script></rdf:RDF></metadata>',
-      `<defs><style type="text/css">\n  ${MATPLOTLIB_STYLE}\n</style></defs>`,
-      '<path d="M0 0L1 1" style="fill:none;stroke:#1f77b4"/>',
-    ].join(''),
-  );
-
-  it('metadata 要素を中身（script を含む）ごと除く', () => {
-    const { issues, tree } = check(matplotlib);
-    expect(issues).toEqual([]);
-    expect(tree).not.toContain('metadata');
-    expect(tree).not.toContain('script');
-    expect(tree).not.toContain('rdf');
-  });
-
-  it('matplotlib の固定の style 要素（前後の空白を含む）を除き、ルートに stroke-linejoin・stroke-linecap を付ける', () => {
-    const { issues, root, tree } = check(matplotlib);
-    expect(issues).toEqual([]);
-    expect(tree).not.toContain('"tagName":"style"');
-    expect(tree).not.toContain('stroke-linejoin: round');
-    expect(root.properties).toMatchObject({ strokeLineJoin: 'round', strokeLineCap: 'butt' });
-  });
-
+describe('checkFigureSvg：style 要素と metadata 要素', () => {
   it.each([
-    ['中身の異なる style 要素', '<style>*{display:none}</style>'],
-    ['固定の中身の後に宣言を加えた style 要素', `<style>${MATPLOTLIB_STYLE} body{display:none}</style>`],
-  ])('%s は誤りになる', (_name, body) => {
-    expect(check(wrap(body)).issues).toEqual(['The style element is not allowed in figures']);
+    ['style 要素', '<style>*{display:none}</style>', 'style'],
+    ['metadata 要素', '<metadata><script>alert(1)</script></metadata>', 'metadata'],
+  ])('%s は誤りになる', (_name, body, element) => {
+    expect(check(wrap(body)).issues).toEqual([`The ${element} element is not allowed in figures`]);
   });
 });
 
 describe('checkFigureSvg：書ける要素と属性', () => {
   // 表は docs/content-schema.md#図のsvgの検査 から転記する（実装の定数を使わない）
   it.each([
-    ['加工のテストの例（dvisvgm・matplotlibの形）', source],
+    ['加工のテストの例', source],
     [
-      'matplotlib の文字（symbol・use）と切り抜き',
+      '文字（symbol・use）と切り抜き',
       wrap(
         '<defs><symbol id="g1" style="overflow:visible"><path d="M0 0L1 1"/></symbol><clipPath id="c1"><rect x="0" y="0" width="5" height="5"/></clipPath></defs>' +
           '<g id="figure_1" clip-path="url(#c1)" transform="translate(1 1)"><use xlink:href="#g1" x="1" y="1" style="fill:#000;stroke-width:0.8"/><use href="#g1" x="2" y="2"/></g>',
@@ -295,7 +321,7 @@ describe('checkFigureSvg：表示の属性の値と、判定の順序', () => {
     ['許可した関数の大文字（RGB）', '<path d="M0 0" fill="RGB(1,2,3)"/>'],
     ['transform の関数', '<path d="M0 0" transform="matrix(1 0 0 1 0 0) rotate(1) translate(1 1)"/>'],
     [
-      'matplotlib の imshow（interpolation="none"）の image-rendering',
+      '画像の拡大の方式（image-rendering）',
       `<image width="1" height="1" style="image-rendering:crisp-edges;image-rendering:pixelated" xlink:href="${png}"/>`,
     ],
   ])('%s は誤りにならない', (_name, body) => {
@@ -307,17 +333,5 @@ describe('checkFigureSvg：表示の属性の値と、判定の順序', () => {
       'The fill attribute of path must not refer to anything outside the figure',
       'The style attribute of path must not contain quotes',
     ]);
-  });
-});
-
-describe('checkFigureSvg：除去の範囲', () => {
-  it('子に要素を含む style 要素は除かず、誤りになる', () => {
-    expect(check(wrap(`<style>${MATPLOTLIB_STYLE}<g/></style>`)).issues).toEqual(['The style element is not allowed in figures']);
-  });
-
-  it('g の中の metadata 要素も除く', () => {
-    const { issues, tree } = check(wrap('<g><metadata><script>alert(1)</script></metadata><path d="M0 0"/></g>'));
-    expect(issues).toEqual([]);
-    expect(tree).not.toContain('metadata');
   });
 });

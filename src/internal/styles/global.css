@@ -437,10 +437,49 @@ a {
   margin: 0.75em 0;
 }
 
-.katex-display {
+/*
+ * 数式（docs/content-schema.md#数式の変換）。Typst が出力する MathML を、同梱の STIX Two Math で表示する。
+ * @fontsource のCSSは unicode-range がラテン文字に限られ、数式の記号に適用されないため、@font-face を書く
+ */
+@font-face {
+  font-family: "STIX Two Math";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../typst/fonts/STIXTwoMath-Regular.woff2") format("woff2");
+}
+
+math {
+  font-family: "STIX Two Math", math;
+}
+
+math[display="block"] {
   overflow-x: auto;
   overflow-y: hidden;
   padding: 4px 0;
+}
+
+/* 揃え（&）は、Typst が mtable に aligned を付けて出力する。奇数列を右、偶数列を左に寄せ、列の間を詰める */
+math mtable.aligned > mtr > mtd {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+math mtable.aligned > mtr > mtd:nth-child(odd) {
+  text-align: right;
+}
+
+math mtable.aligned > mtr > mtd:nth-child(even) {
+  text-align: left;
+}
+
+/* 揃えの組（2列ごと）の間は空ける */
+math mtable.aligned > mtr > mtd:nth-child(odd):not(:first-child) {
+  padding-left: 2em;
+}
+
+math mtable.cases > mtr > mtd {
+  text-align: left;
 }
 
 .oslaf-figure {
@@ -455,15 +494,13 @@ a {
   height: auto;
 }
 
-/* 図のみの段落と Mermaid の図は中央揃え（docs/content-schema.md#図の配置） */
-.oslaf-figure-paragraph,
-.prose > picture {
+/* 図のみの段落は中央揃え（docs/content-schema.md#図の配置） */
+.oslaf-figure-paragraph {
   display: block;
   text-align: center;
 }
 
-.prose img,
-.prose picture img {
+.prose img {
   max-width: 100%;
   height: auto;
 }
@@ -473,7 +510,7 @@ a {
  * 余白を画像の外側に加えるため content-box とし、max-width から両側の余白を引く
  */
 @media (prefers-color-scheme: dark) {
-  .prose img:not(picture img) {
+  .prose img {
     --plate-padding: 8px;
     box-sizing: content-box;
     max-width: calc(100% - 2 * var(--plate-padding));
@@ -518,9 +555,9 @@ a {
   order: 4;
 }
 
-/* 図を含む選択肢は2列。幅40rem未満では1列。KaTeXも数式の描画に svg を使うため、図の要素に限って判定する */
+/* 図を含む選択肢は2列。幅40rem未満では1列 */
 @media (min-width: 40rem) {
-  .choice:has(> .option :is(.oslaf-figure, img, picture)) {
+  .choice:has(> .option :is(.oslaf-figure, img)) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

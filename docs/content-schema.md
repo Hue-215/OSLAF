@@ -101,11 +101,11 @@ $$
 
 <Choice>
   <Prompt>固定端（$x = 0$）での曲げモーメントの大きさはどれですか。</Prompt>
-  <Option correct>$PL$</Option>
-  <Option>$\dfrac{PL}{2}$</Option>
-  <Option>$\dfrac{P}{L}$</Option>
-  <Option>$\dfrac{PL^2}{2}$</Option>
-  <Explanation>$M(0) = -PL$となり、大きさは$PL$です。</Explanation>
+  <Option correct>$P L$</Option>
+  <Option>$(P L)/2$</Option>
+  <Option>$P/L$</Option>
+  <Option>$(P L^2)/2$</Option>
+  <Explanation>$M(0) = -P L$となり、大きさは$P L$です。</Explanation>
 </Choice>
 ```
 
@@ -124,7 +124,7 @@ $$
 
 ### コンポーネント
 
-コンポーネントの中身はMarkdownとして扱い、数式と図を含められる。ディスプレイ数式は、`$$`を前後の独立した行に置く（同じ行で閉じるとインラインの数式になるため）。
+コンポーネントの中身はMarkdownとして扱い、[数式](#数式)と[図](#図)を含められる。
 
 | コンポーネント | ページの種類 | 属性 |
 | --- | --- | --- |
@@ -236,21 +236,88 @@ $$
   - ブラウザーのURLの解釈に合わせ、先頭の空白と制御文字（U+0000〜U+0020）を除き、途中のタブ・改行（U+0009、U+000A、U+000D）を除いて、大文字・小文字を区別せずに`javascript:`で始まるかで判定する。文字参照（`&#58;`など）は、MDXの解析で解決された値で判定する
   - `data:`のURLは対象外とする。ブラウザーは`data:`のURLへのページ全体の移動を遮断し、`data:`のURLを読み込める`iframe`・`object`は書けないため
   - `<javascript:...>`の形は、MDXではJSXとして解析され、自動リンクにならない
-- Markdownの記法とフレームワークの変換が生成する要素は、本文の検証の後に生成されるため、表の対象にならない。GFMのタスクリストの`<input>`、脚注の`section`と`id`、画像の`img`、図の変換の`span`・`svg`、Mermaidの図の`<picture>`（[変換](#変換)）、KaTeXの数式の要素など
+- Markdownの記法とフレームワークの変換が生成する要素は、本文の検証の後に生成されるため、表の対象にならない。GFMのタスクリストの`<input>`、脚注の`section`と`id`、画像の`img`、図の変換の`span`・`svg`（[図の変換](#図の変換)）、数式の変換の`math`の要素（[数式の変換](#数式の変換)）など
+
+## 数式
+
+本文の数式は`$`の記法で書き、中身はTypstの数式の記法とする（[Issue #77](https://github.com/Hue-215/OSLAF/issues/77)で決定）。LaTeXの記法は使えない。図の中の数式と記法を1つにするため。
+
+````mdx
+片持ちはりの固定端では、$M = -P L$となります。
+
+$$
+M(x) = -P(L - x)
+$$
+````
+
+- インラインの数式は`$...$`、ディスプレイ数式は`$$`を前後の独立した行に置いて書く（同じ行で閉じるとインラインの数式になるため）
+- 本文からの切り出しはremark-mathで行う。remark-mathは中身を解釈しないため、中身の記法には影響しない
+- 2文字以上の英字の並びは、変数の積ではなく、名前（`alpha`、`sin`など）として解釈する。積は`P L`のように空白で区切る。数式の中の文字列（単位、日本語など）は`"長さ"`のように引用符で囲む
+
+LaTeXの記法との主な対応は次のとおり。
+
+| LaTeX | Typst |
+| --- | --- |
+| `\frac{a}{b}` | `a/b`、`frac(a, b)` |
+| `\sqrt{x}`、`\sqrt[3]{x}` | `sqrt(x)`、`root(3, x)` |
+| `x_{i}^{2}` | `x_i^2` |
+| `\alpha`、`\Delta` | `alpha`、`Delta` |
+| `\int_0^1 f(x)\,dx` | `integral_0^1 f(x) dif x` |
+| `\sum_{i=1}^{n}` | `sum_(i=1)^n` |
+| `\vec{v}`、`\hat{x}` | `arrow(v)`、`hat(x)` |
+| `\mathrm{kg}` | `upright("kg")`（引用符の文字列も立体になる） |
+| `\begin{aligned} a &= b \\ c &= d \end{aligned}` | `a &= b \ c &= d`（改行は`\`） |
+| `\begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}` | `mat(1, 2; 3, 4)` |
+
+### 数式の変換
+
+rehypeプラグインが、数式ごとに、TypstのHTMLの出力でMathMLの`math`要素に変換して置き換える。ディスプレイ数式は`display="block"`とする。変換の共通の処理（子プロセス、制限、キャッシュ、失敗）は[Typstの変換](#typstの変換)に従う。
+
+- MathMLは文字として表示されるため、文字の選択と、構造に沿った読み上げができる
+- 組版はブラウザーのMathMLの処理（MathML Core）が行う。フォントは、フレームワークが配信するSTIX Two Math（[フォント](#フォント)）を`math`要素に指定する。閲覧環境のフォントによって見た目が変わらないようにするため
+- 文字の色はテキストの色に従う。Typstの`text`の`fill`などの色は出力されない
+- 揃え（`&`）を含む数式と`cases`は、Typstが`mtable`に`class`（`aligned`、`multiline-equation`、`cases`）を付けて出力する。揃えはフレームワークのCSSで表示する
+- HTMLの出力が数式の外側に加える`div`・`p`は除き、`math`要素のみを使う
+
+### 数式のMathMLの検査
+
+数式の中には、`#html.elem("script")`や`#link("javascript:...")`のように、任意のHTMLの要素を書ける。rehypeプラグインが、変換の結果を書けるものの列挙で検査し、誤りがあればビルドを失敗させる。キャッシュから読んだ場合も、毎回検査する。
+
+| 種類 | 要素 |
+| --- | --- |
+| 構造 | `math`、`mrow`、`mspace`、`mtable`、`mtr`、`mtd` |
+| 文字 | `mi`、`mn`、`mo`、`mtext` |
+| 配置 | `mfrac`、`msqrt`、`mroot`、`msub`、`msup`、`msubsup`、`munder`、`mover`、`munderover`、`mmultiscripts`、`mprescripts` |
+
+| 対象 | 属性と値 |
+| --- | --- |
+| すべての要素 | `style`（`math-shift: normal`・`math-shift: compact`の1つの宣言のみ）、`displaystyle`（`true`・`false`）、`scriptlevel`（0〜9の整数）。Typstが、詰めた組み方と、`display()`・`script()`などの書体の大きさに使う |
+| `math` | `display`（`block`） |
+| `mi` | `mathvariant`（`normal`） |
+| `mo` | `form`（`prefix`・`infix`・`postfix`）、`stretchy`（`true`・`false`）、`lspace`・`rspace`（`<数>em`） |
+| `mspace` | `width`（`<数>em`） |
+| `mfrac` | `linethickness`（`0`） |
+| `mover` | `accent`（`true`・`false`） |
+| `munder` | `accentunder`（`true`・`false`） |
+| `mtable` | `class`（`aligned`・`multiline-equation`・`cases`を空白で区切った並び） |
+
+- 要素の子は、表の要素とテキストのみとする
+- 表は、Typst 0.15.1の出力（分数、根号、添字、総和・積分、極限、行列・ベクトル、`cases`、揃え、アクセント、上下の括弧、書体、書体の大きさ、文字列）から作った。Typstの更新で出力が変わった場合は、表を改訂する
+- 誤りは`<MDXのパス>: The <要素> element is not allowed in math (math at line <行>)`、`<MDXのパス>: The <属性> attribute of <要素> is not allowed in math (math at line <行>)`の形で表示する。行は数式の開始の行とする
+- 数式の外に内容がある場合（`$`で数式を閉じて、続けて本文を書いた場合など）は、`The math must consist of a single equation`とする
 
 ## 図
 
 図のソースと画像は、レッスンと同じユニットのディレクトリの`figures/`に置き、MDXから画像の記法で参照する。
 
 ```
-<ユニットID>/figures/<名前>.tex   TikZ
-<ユニットID>/figures/<名前>.py    matplotlib
-<ユニットID>/figures/<名前>.png   画像（拡張子が.tex・.py以外はAstroの標準の処理）
+<ユニットID>/figures/<名前>.typ   Typstの図
+<ユニットID>/figures/<名前>.png   画像（拡張子が.typ以外はAstroの標準の処理）
 ```
 
 ```mdx
 <Explain title="片持ちはり">
-![片持ちはりと集中荷重](./figures/cantilever.tex)
+![片持ちはりと集中荷重](./figures/cantilever.typ)
 </Explain>
 ```
 
@@ -258,79 +325,73 @@ $$
 - 定義のない参照形式の画像は、Markdownの仕様どおり文字列として表示し、誤りにしない。リンクの参照形式（`[リンク][f]`）とその定義は、本文の中に書ける。最上位の定義は、コンポーネントの外の内容とする
 - ローカルの画像（`http:`・`https:`・`data:`以外）の参照は`./figures/<ファイル名>`の形に限る。科目のパッケージの`files`（[科目のリポジトリ](distribution.md#科目のリポジトリ)）に含まれる場所に限定し、科目の外のファイルを変換しないため
 - ローカルの画像の代替テキストは必須とし、生成した図の`aria-label`にする
-- 図のソースは1ファイルで完結させる。変換は一時ディレクトリで行うため、相対パスでほかのファイルを参照できない
-- Mermaidは、言語を`mermaid`としたコードブロックで書く。Font Awesomeのアイコン（`fa:`）は使わない（[技術選定](tech-stack.md#決定)のライセンス）
+- 図のソースは1ファイルで完結させる。変換は空の一時ディレクトリをワークスペースとして行うため、ほかのファイル（画像、データ、共通のスタイル）を読めない
 
-### 変換
+### 図の種類
 
-remarkプラグインが`.tex`・`.py`の画像を、`<span class="oslaf-figure" role="img" aria-label="<代替テキスト>">`と、ビルド時に生成したインラインのSVGに置き換える。段落の中に置けるよう、インライン要素とする。
+図は、Typstの本体の機能と、フレームワークが同梱するパッケージ（[同梱するTypstのパッケージ](#同梱するtypstのパッケージ)）で描く。
 
-| 種類 | ソースの内容 | 変換 |
+| 図 | パッケージ | 例 |
 | --- | --- | --- |
-| TikZ | `tikzpicture`環境。前に`\usetikzlibrary`を置ける | フレームワークの前文（`standalone`、`luatexja`、`tikz`）で包み、`lualatex -no-shell-escape --nosocket`でPDFにし、`dvisvgm --pdf --no-fonts --exact-bbox`でSVGにする |
-| matplotlib | pyplotで現在の図に描くスクリプト。`savefig`は呼ばない | フレームワークの実行用スクリプトが、フォント（TeX Liveに含まれる原ノ味角ゴシック）と既定のスタイルを設定してからスクリプトを実行し、文字をパスにした透明な背景のSVGを保存する |
-| Mermaid | コードブロック | rehype-mermaid（`img-svg`。ダークテーマ版も生成し、`<picture>`で切り替える）。見た目は[Mermaidの図の見た目](#mermaidの図の見た目)を参照 |
+| 模式図 | CeTZ | 荷重・支持の図、断面図、工具形状、単位円、力の図 |
+| 関数やデータのグラフ | lilaq | 関数のグラフ、せん断力図・曲げモーメント図、応力ひずみ線図、P-V線図 |
+| ノードと矢印の図 | fletcher | フローチャート、サイクル図 |
 
-Pythonは、環境変数`OSLAF_PYTHON`、省略時は`PATH`の`python3`を使う。TikZの変換でも、[隔離](#変換の隔離)の起動スクリプトにPythonを使う。科目のスクリプトが使えるPythonのパッケージは、[配布とリポジトリの構成](distribution.md#フレームワークのリポジトリ)の`requirements.txt`のものに限る。
+- パッケージは`#import "@preview/<名前>:<版>"`で読み込む。版は同梱の版と一致させる
+- fletcherのノードの位置は、格子の座標（`(0, 0)`、`(1, 0)`など）で指定する。配置は自動では決まらない
+- シーケンス図などのほかの種類の図は、必要になった時点でパッケージの追加を検討する
+
+```typst
+#import "@preview/cetz:0.5.3"
+#cetz.canvas({
+  import cetz.draw: *
+  circle((0, 0), radius: 1)
+  line((0, 0), (calc.cos(30deg), calc.sin(30deg)), mark: (end: ">"))
+  content((0, -1.3), [単位円])
+})
+```
+
+### 図の変換
+
+remarkプラグインが`.typ`の画像を、`<span class="oslaf-figure" role="img" aria-label="<代替テキスト>">`と、ビルド時に生成したインラインのSVGに置き換える。段落の中に置けるよう、インライン要素とする。変換の共通の処理（子プロセス、制限、キャッシュ、失敗）は[Typstの変換](#typstの変換)に従う。
+
+図のソースの前にフレームワークの前文を加えてコンパイルし、`plainSvg()`でSVGにする。前文は、図のデザインを統一するため、すべての図で同じものを使う。lilaqを使わない図でも、前文でlilaqを読み込む（変換の時間への影響は計測で見られなかった）。
+
+| 前文の設定 | 値 |
+| --- | --- |
+| ページ | 幅と高さは内容に合わせる（`auto`）。余白は2pt、背景は透明 |
+| 文字 | Noto Sans JP、12pt（SVGの座標で16px。本文の`1rem`と同じ） |
+| 数式 | STIX Two Math |
+| lilaqのグリッド線 | 不透明度30%の黒（`black.transparentize(70%)`）。加工で前景色に置き換わり、テーマに追従する。lilaqの既定の`#cccccc`は、ダークテーマで明るすぎてデータの線と競合するため。不透明度は、両テーマで比較し、ダークテーマで見え、ライトテーマで濃すぎない値とした |
+
+- 出力が複数のページになる場合は、変換の失敗とする
+- `svg()`は使わない。`foreignObject`・`style`・`data-*`を出力し、[図のSVGの検査](#図のsvgの検査)に反するため
+- 文字はグリフのパスとなる
 
 生成したSVGは、両テーマと同じページの複数の図に対応するため、次のとおり加工する。
 
 - 要素のIDと参照に、図ごとの接頭辞を付ける。`url(#…)`は、大文字・小文字を区別せずに対象とする
 - 黒（`#000`、`#000000`、`black`）を`currentColor`に置き換え、ルートの`fill`を`currentColor`にする
 - 白（`#fff`、`#ffffff`、`white`）を背景色（`var(--bg)`）に置き換える
+- 透明度付きの黒と白（`#000000XX`、`#ffffffXX`など8桁・4桁の16進）は、色を上と同じく置き換え、透明度を`fill-opacity`・`stroke-opacity`（`stop-color`は`stop-opacity`）に移す。要素に既に透明度がある場合は掛け合わせる。Typstは`black.transparentize(85%)`などを、透明度付きの16進で出力するため
+- ルートの`xmlns:h5`属性を除く（Typstが常に出力し、使われない）
 
-それ以外の色は両テーマで同じ色になるため、教材の作成者が両テーマの背景で読める色を選ぶ。図に埋め込む原ノ味角ゴシックはSIL OFL 1.1で、字形を生成物に含めることを許可している。
+それ以外の色（lilaqの既定の系列の色など）は、両テーマで同じ色になる。教材の作成者が、両テーマの背景で読める色を選ぶ。
 
-変換の結果は`node_modules/.cache/oslaf/figures/`に保存し、次の値のハッシュが同じなら再利用する。開発サーバーで図のソースだけを変更した場合は、MDXを保存し直すまで反映しない。
-
-- 図の種類とソースの内容
-- フレームワークの変換処理のファイル（`src/internal/figures/render.ts`、`svg.ts`、`sandbox.py`、`preparation/`の固定の図）の内容
-- ツールのバージョン（`lualatex`と`dvisvgm`、またはPythonとmatplotlib）。ビルドのプロセスごとに1回だけ取得する
-- 隔離せずに変換したか（`OSLAF_UNSAFE_FIGURES=1`）
-
-変換に失敗した場合は、MDXと図のソースのパス、ツールのエラー出力を表示してビルドを失敗させる。1つの図の変換が120秒以内に終わらない場合、matplotlibの図で原ノ味角ゴシックが見つからない場合、変換を[隔離](#変換の隔離)できない場合、変換結果が[図のSVGの検査](#図のsvgの検査)に反する場合も、失敗とする。
+開発サーバーで図のソースだけを変更した場合は、MDXを保存し直すまで反映しない。
 
 ### 図の配置
 
-図のみの段落とMermaidの図は、ブロックの数式と同様に、中央揃えで表示する（[Issue #50](https://github.com/Hue-215/OSLAF/issues/50)）。
+図のみの段落は、ブロックの数式と同様に、中央揃えで表示する（[Issue #50](https://github.com/Hue-215/OSLAF/issues/50)）。
 
-- 図のみの段落は、空白を除くと図（`.tex`・`.py`の図、画像）だけからなる段落とする。図は複数でもよい。リンクで包んだ画像を含む段落は対象外
+- 図のみの段落は、空白を除くと図（`.typ`の図、画像）だけからなる段落とする。図は複数でもよい。リンクで包んだ画像を含む段落は対象外
 - CSSでは段落の中のテキストの有無を判定できないため、rehypeプラグイン（`src/internal/figures/rehype-figure-paragraphs.ts`）が図のみの段落に`oslaf-figure-paragraph`クラスを付ける
-- Mermaidの図は、本文の直下（`.prose > picture`）に置いた場合に中央揃えとする。Mermaidの図は段落の外に出力される
 - 文中に置いた図は、インラインのまま表示する
 - 組み合わせの正解の注記で図を代替テキストに置き換えた段落は、中央揃えにしない
 
-### Mermaidの図の見た目
-
-Mermaidの図は、出題画面の[デザイントークン](lesson-screen.md#デザイントークン)に合わせる（[Issue #34](https://github.com/Hue-215/OSLAF/issues/34)で決定）。変換方式は`img-svg`のまま、Mermaidの`base`テーマに、テーマごとの`themeVariables`を設定する。ライトテーマの設定はrehype-mermaidの`mermaidConfig`、ダークテーマの設定は`dark`に渡す（`dark: true`はMermaidの`dark`テーマになるため）。設定は`src/internal/mermaid-theme.ts`に置く。
-
-| 要素 | 見た目 |
-| --- | --- |
-| ノード | 背景は`--fg-faint`、枠線は1pxの`--fg-muted`。`--fg-faint`は背景とのコントラスト比が低く（ライト1.28:1、ダーク1.37:1）、塗りだけでは図形の境界が見えないため、背景に対して5.5:1（ライト）・7.06:1（ダーク）の`--fg-muted`で枠線を付ける |
-| サブグラフ | 背景は`--bg`、枠線は1pxの`--fg-muted` |
-| エッジ（矢印の線） | 1pxの`--fg-muted`。ラベルの背景は`--bg` |
-| 文字 | `--fg`。大きさはSVGの座標で16px（本文の`1rem`と同じ）。本文の幅より広い図は`max-width: 100%`で縮小され、表示上の文字も小さくなる |
-| フォント | `'Noto Sans JP', 'Noto Sans CJK JP', sans-serif`。`<img>`の中からはページのWebフォントを使えないため、閲覧環境のフォントを使う（Windows・macOSでは実質`sans-serif`）。設定の最上位の`fontFamily`と`themeVariables.fontFamily`の両方に指定する（`mermaid-isomorphic`は最上位の既定に`arial,sans-serif`を入れるため） |
-
-アクセント・正解・不正解の色は、操作の状態や正誤を表すため使わない。Mermaidの変数とトークンの対応は次のとおり。
-
-| Mermaidの変数 | トークン |
-| --- | --- |
-| `background`、`secondaryColor`、`tertiaryColor`、`clusterBkg`、`edgeLabelBackground` | `--bg` |
-| `primaryColor`、`mainBkg`、`noteBkgColor`、`actorBkg`、`labelBoxBkgColor` | `--fg-faint` |
-| `primaryBorderColor`、`nodeBorder`、`secondaryBorderColor`、`tertiaryBorderColor`、`clusterBorder`、`noteBorderColor`、`actorBorder`、`labelBoxBorderColor`、`lineColor`、`actorLineColor`、`signalColor` | `--fg-muted` |
-| `primaryTextColor`、`secondaryTextColor`、`tertiaryTextColor`、`textColor`、`titleColor`、`noteTextColor`、`actorTextColor`、`signalTextColor`、`labelTextColor`、`loopTextColor` | `--fg` |
-| `darkMode` | ダークテーマでのみ`true` |
-
-調整はフローチャート（`flowchart`）とシーケンス図（`sequenceDiagram`）で確認した。ほかの種類も同じ変数の色になるが、次は対象外とする。
-
-- 区別に多色を使う図（円グラフ、ガントチャートなど）の配色。デザイントークンに分類用の色がなく、`base`テーマの派生の色では背景と区別できない部分が出る
-- ノードの角丸（`--radius`）。`themeVariables`では指定できないため
-- 閲覧環境のフォントとビルド時の計測の差による、ラベルの幅のずれ（`img-svg`の制約）
-
 ### 画像の表示
 
-`.tex`・`.py`以外の画像（PNG・JPEG・外部の画像など）は、Astroの標準の処理で`<img>`として出力し、色を加工しない。透明な背景に暗い色で描いた画像もダークテーマで読めるよう、ダークテーマでのみ、明るい背景の台紙を付けて表示する（[Issue #54](https://github.com/Hue-215/OSLAF/issues/54)で決定）。ライトテーマでは付けない。
+`.typ`以外の画像（PNG・JPEG・外部の画像など）は、Astroの標準の処理で`<img>`として出力し、色を加工しない。透明な背景に暗い色で描いた画像もダークテーマで読めるよう、ダークテーマでのみ、明るい背景の台紙を付けて表示する（[Issue #54](https://github.com/Hue-215/OSLAF/issues/54)で決定）。ライトテーマでは付けない。
 
 | 項目 | 値 |
 | --- | --- |
@@ -338,60 +399,21 @@ Mermaidの図は、出題画面の[デザイントークン](lesson-screen.md#�
 | 余白 | 8px（画像の外側に加える。本文の幅が足りる場合、画像の表示の大きさは変えない） |
 | 角丸 | `--radius` |
 
-- 対象は、本文（説明、問題文、選択肢、並び替え・組み合わせの項目、解説、組み合わせのフィードバックで複製する相手の項目）の`<img>`のうち、`<picture>`に含まれないもの。`.tex`・`.py`の図（インラインのSVG）はテーマに追従するため、Mermaidの図はダークテーマ版を持つため、対象外とする。本文に`<img>`要素は直接書けないため（[図](#図)）、対象の`<img>`は、`.tex`・`.py`以外のMarkdownの画像のみとなる
+- 対象は、本文（説明、問題文、選択肢、並び替え・組み合わせの項目、解説、組み合わせのフィードバックで複製する相手の項目）の`<img>`。`.typ`の図（インラインのSVG）はテーマに追従するため、対象外とする。本文に`<img>`要素は直接書けないため（[図](#図)）、対象の`<img>`は、`.typ`以外のMarkdownの画像のみとなる
 - 不透明な画像（写真など）にも付く
 - 背景色は、ダークテーマでは`--bg`が`#000000`となるため、変数を使わず値で指定する。ライトテーマの`--bg`を変更しても追従しない
 - 余白を含めて、本文の幅を超えない。本文の幅が足りない場合は、余白を保ったまま画像を縮小する
 
-### 変換の隔離
-
-科目は他のリポジトリから取り込むため（[科目の取得元](distribution.md#科目の取得元)）、図のソース（matplotlibのスクリプト、TikZの`\directlua`など）を信頼しない。図の変換のツール（matplotlibの実行用スクリプト、`lualatex`、`dvisvgm`）は、ビルドの環境の秘密情報を読めず、ネットワークに接続できず、作業ディレクトリの外に書き込めないよう、隔離して実行する（[Issue #39](https://github.com/Hue-215/OSLAF/issues/39)）。`lualatex`の`-no-shell-escape`は外部のコマンドの実行のみを禁止し、`\directlua`の`io.open`で`/proc/self/environ`や任意のファイルを読めるため、それだけでは足りない。
-
-隔離にはLinuxのカーネルの機能を使い、Python標準の`ctypes`でシステムコールを呼び出す（依存は追加しない）。必要な環境は、Landlockが有効な（LSMの一覧に`landlock`を含む）Linux 6.2以降で、アーキテクチャはx86_64・aarch64とする。Docker（標準のseccompのプロファイル）の`docker run`と`docker build`の中でも使える（Docker 29.9で確認）。ユーザー名前空間（bubblewrapなど）はDockerの中で使えず、WebAssembly（Pyodide）での実行は`import js`でNodeの機能に到達でき、TikZにも使えないため、採用しない。
-
-| 機能 | 制限 |
-| --- | --- |
-| Landlock（ABI 3以降） | ファイルの読み取り・実行を、次の表のパスに限る。書き込み（作成・削除・切り詰めを含む）は、作業ディレクトリと`/dev/null`（準備の場合はツールのキャッシュも）に限る。ABI 4以降はTCPの接続・待ち受け、ABI 6以降は抽象UNIXソケットとシグナルの範囲も制限する |
-| seccomp | `socket`・`io_uring_setup`・`add_key`・`request_key`・`keyctl`を拒否する（UDP・UNIXドメインを含む`socket`によるソケットの作成と、カーネルのキーリング。`socketpair`はプロセスの外に接続できないため許可する）。Landlockが制限しないファイルの属性の変更（`chmod`・`chown`・拡張属性・時刻の系統のシステムコール）も拒否する。ほかのアーキテクチャのシステムコールとx32 ABIは、プロセスを停止する |
-
-| 読み取りを許可するパス | 理由 |
-| --- | --- |
-| `/usr`、`/bin`、`/sbin`、`/lib`、`/lib32`、`/lib64`、`/etc/ld.so.cache`、`/etc/fonts`、`/etc/texmf`、`/dev/urandom` | システムのコマンド・ライブラリ・フォント |
-| Pythonの`sys.prefix`・`sys.base_prefix`・`sys.exec_prefix`と、`sys.path`の各ディレクトリ | matplotlibの実行 |
-| `kpsewhich -var-value`の`TEXMFDIST`・`TEXMFMAIN`・`TEXMFLOCAL`・`TEXMFSYSVAR`・`TEXMFSYSCONFIG` | TeX Live |
-| 実行するコマンドと`kpsewhich`の実体のディレクトリ | `/usr`の外に導入したTeX Live |
-| ツールのキャッシュ（読み取り専用） | 下記 |
-
-- `/proc`、`/tmp`、ホームディレクトリ、プロジェクトのディレクトリは読めない。`/proc/<親のPID>/environ`から、ビルドのプロセスの環境変数を読めないようにするため
-- ツールには、ビルドのプロセスの環境変数を引き継がず、`PATH`、`HOME`・`TMPDIR`（作業ディレクトリ）、`LANG=C.UTF-8`と、ツールのキャッシュの変数のみを渡す
-- 起動スクリプト（`src/internal/figures/sandbox.py`）が制限を適用してからツールを`exec`する。制限は子プロセスにも引き継がれる
-- 起動スクリプトは、制限の適用後、`exec`の前にfd 3へ通知（`READY`）を書いて閉じる。通知がないまま終了した場合は、終了コードによらず変換の失敗とする（`The isolation launcher exited before applying the restrictions`）。隔離していないツールの結果を受け入れないため。隔離を無効にする方法を表示するのは、通知がなく終了コードが125の場合のみとする。図のスクリプトが同じ終了コードと表示で、隔離の無効化を勧める誤りを出せないようにするため。通知の後の終了コードは、ツールのものとして扱う
-- ツールは新しいプロセスグループで起動し、終了時とタイムアウトの時に、グループ全体を停止する。図のスクリプトが起動した子プロセスを残さないため。グループを離脱したプロセスは残り得るが、隔離されたままのため許容する。そのプロセスが出力のパイプを保持していても、ツールの終了（またはタイムアウト）から1秒後にパイプを閉じ、ビルドを停止させない
-- LandlockのABIが6未満（Linux 6.12未満）では、シグナルの範囲を制限しないため、図のスクリプトが同じユーザーのプロセスにシグナルを送れる。ビルドの妨害にとどまり、秘密情報には到達できないため許容する
-- LandlockのABIが3未満の場合は、隔離できないものとする。許可していないファイルの切り詰め（`truncate`）を防げないため
-
-フォントのキャッシュ（matplotlibのフォントの一覧、luaotfloadのフォントの名前と表）は、ビルドのプロセスごとに一時ディレクトリに作り、プロセスの終了時に削除する。種類ごとに、最初の変換の前に1回だけ、フレームワークに含む固定の図を、キャッシュへの書き込みを許可して（隔離して）変換する。科目の図の変換では、キャッシュを読み取り専用とし、ほかの図に影響する改ざんを防ぐ。matplotlibは`MPLCONFIGDIR`、TikZは`TEXMFCACHE`（`<キャッシュ>:<作業ディレクトリ>/texmf-var`。luaotfloadは書き込めるパスがないと終了するため、作業ディレクトリを後ろに加える）と`TEXMFVAR`（`<作業ディレクトリ>/texmf-var`）で指定する。準備では、どちらもキャッシュのディレクトリとする。テスト用のイメージで測定した時点（2026年12月）では、キャッシュがない場合、TikZの図1つの変換に約6秒かかった（ある場合は約1.4秒）。準備に失敗した場合は、`Failed to prepare the font cache for <種類> figures`とツールの出力を表示する。
-
-隔離できない場合（Linux以外、Landlockが無効、古いカーネルなど）は、理由と次の設定を表示してビルドを失敗させる。
-
-- 環境変数`OSLAF_UNSAFE_FIGURES=1`の場合は、隔離せずにツールを実行する（環境変数の制限、キャッシュの準備、[図のSVGの検査](#図のsvgの検査)は行う）。隔離せずに変換した結果は、変換の結果のキャッシュのキーを分け、隔離するビルドで再利用しない。ビルドのプロセスごとに1回、警告を標準エラー出力に表示する。`1`以外の値は、設定していないものとして扱う
-- すべての科目を信頼できる手元の作業（macOSでのビルドなど）のための設定とし、CIや公開のビルドでは使わない
-
 ### 図のSVGの検査
 
-図のスクリプトは任意のSVG（`<script>`、イベントハンドラーの属性、`<style>`、出題画面が検索する`data-*`属性など）を出力できるため、remarkプラグインが、加工してHTMLとして解析した後の構文木（ページに埋め込む内容）を検査し、誤りがあればビルドを失敗させる。変換の結果のキャッシュから読んだ場合も、毎回検査する。本文と同じく、書けるものを列挙する。
-
-検査の前に、matplotlibが常に出力する次の要素を除く。
-
-- `metadata`要素（中身ごと）
-- 子がテキストのみで、前後の空白を除いた中身が`*{stroke-linejoin: round; stroke-linecap: butt}`の`style`要素。ページ全体に適用されるため、除いてルートの`svg`に`stroke-linejoin="round"`・`stroke-linecap="butt"`を加える
+図のソースは信頼せず、Typstの出力の形もTypstとtypst.tsの更新で変わり得るため（`svg()`は`foreignObject`・`style`・`data-*`を出力する）、remarkプラグインが、加工してHTMLとして解析した後の構文木（ページに埋め込む内容）を検査し、誤りがあればビルドを失敗させる。変換の結果のキャッシュから読んだ場合も、毎回検査する。本文と同じく、書けるものを列挙する。
 
 | 種類 | 要素 |
 | --- | --- |
 | 構造 | `svg`、`g`、`defs`、`symbol`、`use`、`title`、`desc` |
 | 図形 | `path`、`rect`、`circle`、`ellipse`、`line`、`polyline`、`polygon` |
 | 塗り・切り抜き | `clipPath`、`mask`、`pattern`、`linearGradient`、`radialGradient`、`stop` |
-| 画像 | `image`（matplotlibの`imshow`） |
+| 画像 | `image`（Typstの`image`） |
 
 | 対象 | 属性 |
 | --- | --- |
@@ -419,9 +441,9 @@ Mermaidの図は、出題画面の[デザイントークン](lesson-screen.md#�
 | すべての属性 | `url(`（大文字・小文字を区別しない）を含む場合は、すべて`url(#<ID>)`の形で、同じ図の中に存在するIDを指す |
 | すべての属性 | `\`を含まない。ブラウザーは表示の属性の値もCSSとして解析し、エスケープ（`\75 rl(`など）を解決するため |
 | `style`と表示の属性（`fill`など、`style`に書けるプロパティと同じ名前の属性） | `/*`（コメント）と引用符（`"`・`'`）を含まない。関数は`url`・`var`・`rgb`・`rgba`・`hsl`・`hsla`に限る（`image-set("…")`などは`url(`を使わずに外部を読み込めるため） |
-| `style` | 宣言のプロパティ（大文字・小文字を区別しない）は、すべての要素の属性のうち`id`・`transform`・`style`以外のものと、`stop-color`・`stop-opacity`・`image-rendering`（matplotlibの`imshow`の`interpolation='none'`が出力する）に限る |
+| `style` | 宣言のプロパティ（大文字・小文字を区別しない）は、すべての要素の属性のうち`id`・`transform`・`style`以外のものと、`stop-color`・`stop-opacity`・`image-rendering`（画像の拡大の方式）に限る |
 
-- 書けないものの例：`script`、`foreignObject`、`a`、`text`（文字はパスにする）、`animate`・`set`、`filter`、`style`（上記の除去を除く）、イベントハンドラーの属性、`data-*`、`class`、`aria-hidden`・`focusable`（remarkプラグインが付ける）
+- 書けないものの例：`script`、`foreignObject`、`a`、`text`（文字はパスにする）、`animate`・`set`、`filter`、`style`、イベントハンドラーの属性、`data-*`、`class`、`aria-hidden`・`focusable`（remarkプラグインが付ける）
 - 要素名は構文木の要素名（HTMLの解析がSVGの名前に補正した`clipPath`などを含む）、属性名は構文木のプロパティ名を`property-information`で属性名に戻した名前で照合する。加工が付ける`currentColor`と`var(--bg)`は、値の条件に反しない
 - 誤りは1件につき1行、`<図のソースのパス>: <理由>`の形で表示する。書けない要素は、その要素の1件のみとし、属性と子孫は検査しない。1つの属性の誤りは、名前、値の順に判定し、最初に反した条件の1件のみとする
 
@@ -438,6 +460,85 @@ Mermaidの図は、出題画面の[デザイントークン](lesson-screen.md#�
 | 引用符 | `The <属性> attribute of <要素> must not contain quotes` |
 | 関数 | `The <属性> attribute of <要素> must not use the <関数>() function` |
 | `style`のプロパティ | `The <プロパティ> property in the style attribute of <要素> is not allowed in figures` |
+
+## Typstの変換
+
+数式と図の変換に共通の処理。
+
+### コンパイラー
+
+Typstのコンパイラーは、typst.ts（`@myriaddreamin/typst-ts-node-compiler`）を使う。npmのパッケージにOSごとのビルド済みのバイナリが含まれ、`npm ci`のみで導入できるため。公式のCLIはnpmで配布されていない。
+
+- コンパイラーは、ビルドのプロセスから`child_process.fork`で起動した子プロセスで動かす。コンパイラーはネイティブのモジュールで、同じプロセスの中では、実行中のコンパイルを止められないため
+- 子プロセスの数は`availableParallelism()`までとし、1つの子プロセスは変換を1つずつ行う。子プロセスはビルドの間保持し、フォントとパッケージの読み込みを使い回す。待機中の子プロセスは、ビルドのプロセスの終了を妨げない
+- 子プロセスは、型の除去を経ずにNode.jsで実行できるよう、JavaScript（`src/internal/typst/worker.mjs`）で書く。Node.jsは`node_modules`の中の`.ts`の型を除去しないため
+- 版は固定する。MathMLの出力に必要なTypst 0.15を含む版が、2026年12月の時点でRC版（`0.8.0-rc4`）のみのため。安定版が出た時点で上げる
+
+### 変換の制限
+
+科目は他のリポジトリから取り込むため（[科目の取得元](distribution.md#科目の取得元)）、数式と図のソースを信頼しない。Typstは、外部のコマンドの実行、ファイルの書き込み、ワークスペースの外のファイルの読み取りの機能を持たず、プラグインもWebAssemblyの中で実行する。そのため、TikZ・matplotlibのようなOSの機能による隔離（Landlock・seccomp）は行わず、次の制限を加える。
+
+| 対象 | 制限 |
+| --- | --- |
+| ファイル | ワークスペースのルートを、ビルドのプロセスごとに作る空の一時ディレクトリとする。ソースは、ワークスペースのファイル（`main.typ`）としてコンパイラーの中に登録し、ディスクには書かない。Typstは書き込みの機能を持たないため、ワークスペースは空のまま保たれる |
+| パッケージ | 同梱のパッケージを、Typstがパッケージを読むディレクトリに見せる。Linuxでは`XDG_DATA_HOME`を`src/internal`（`typst/packages/`を含む）、`XDG_CACHE_HOME`を空の一時ディレクトリとする。macOSでは`HOME`を一時ディレクトリとし、その`Library/Application Support/typst/packages`を同梱のパッケージへのシンボリックリンクとする。`HTTPS_PROXY`・`HTTP_PROXY`（小文字も）を接続できないアドレス（`http://127.0.0.1:9`）とし、同梱していないパッケージの取得を失敗させる |
+| フォント | 同梱のフォント（[フォント](#フォント)）をメモリから渡す。Linuxでは、`FONTCONFIG_FILE`を空のディレクトリのみを指す設定とし、システムのフォントを検索させない。ビルドの環境によって図の見た目が変わらないようにするため |
+| 環境変数 | 子プロセスには、ビルドのプロセスの環境変数のうち`PATH`のみを引き継ぎ、上記の変数と`HOME`（一時ディレクトリ）を加える。Linuxでは`XDG_CONFIG_HOME`も一時ディレクトリとする。ビルドの環境の`TYPST_FONT_PATHS`などで、制限を迂回されないようにするため |
+| 時間 | 1つの変換が60秒以内に終わらない場合は、子プロセスを停止して失敗とする。停止した子プロセスには次の変換を割り当てず、必要に応じて新しい子プロセスを起動する |
+
+- 対応するOSはLinuxとmacOSとする。Windowsでは、Typstがパッケージを読むディレクトリ（OSの既知のフォルダー）を環境変数で変えられず、同梱のパッケージを読ませられないため、変換を失敗させ、WSLを案内する（`Converting math and figures is not supported on Windows, ...`）
+- macOSでは、システムのフォントの検索を止められない。教材ではフォントを指定しない
+- メモリの使用量は制限しない。ネイティブのモジュールの使用量は、Node.jsの設定で制限できないため。使い過ぎた場合は、子プロセスが異常終了し、変換の失敗となる
+- Landlockとseccompによる隔離（[Issue #39](https://github.com/Hue-215/OSLAF/issues/39)で決定）と、隔離を無効にする`OSLAF_UNSAFE_FIGURES`は廃止した。ビルドにLinux 6.2以降は不要となる
+
+### 同梱するTypstのパッケージ
+
+図のパッケージは、フレームワークに同梱する（`src/internal/typst/packages/preview/<名前>/<版>/`）。ビルドにネットワークへの接続を要さず、パッケージの版とライセンスをフレームワークが管理するため。教材の作成者が使えるパッケージは、同梱のものに限る。
+
+| パッケージ | 用途 | ライセンス |
+| --- | --- | --- |
+| CeTZ | 模式図。fletcherの依存 | LGPL-3.0-or-later |
+| lilaq | グラフ | MIT |
+| fletcher | ノードと矢印の図 | MIT |
+| elembic、zero、tiptoe、oxifmt | lilaq・fletcherの依存 | MIT OR Apache-2.0、MIT、MIT、MIT OR Apache-2.0 |
+
+- 版は、同梱する時点の最新とする（2026年12月の時点で、CeTZ 0.5.3、lilaq 0.6.0、fletcher 0.6.0、elembic 1.1.1、zero 0.6.1、tiptoe 0.4.0、oxifmt 1.0.0）。フレームワークの更新で上げる。上げると、版を書いた教材の図は書き換えが必要になる
+- 同梱していないパッケージ・版を読み込んだ場合は、`Package @preview/<名前>:<版> is not bundled with OSLAF`と、同梱の版の一覧を表示して失敗とする
+- CeTZは、プラグイン（`cetz-core/cetz_core.wasm`）を含む。プラグインはTypstがWebAssemblyの中で実行する
+- パッケージは、Typst Universeから取得したものを改変せずに置く。各パッケージのライセンスの文書は、パッケージのディレクトリに含まれる
+- ライセンスの扱いは[技術選定](tech-stack.md#決定)に従う
+
+### フォント
+
+| 用途 | フォント | 形式と配置 |
+| --- | --- | --- |
+| 図の文字 | Noto Sans JP | 可変フォントのTTF（`NotoSansJP-Variable.ttf`）。Google Fontsの配布物（`google/fonts`の`ofl/notosansjp`）。1つのファイルですべての太さを扱う（Typst 0.15は可変フォントに対応する） |
+| 図の数式 | STIX Two Math | OTF（`STIXTwoMath-Regular.otf`）。STIX Fontsの配布物（`stipub/stixfonts`のv2.13 b171） |
+| 本文の数式 | STIX Two Math | WOFF2（`STIXTwoMath-Regular.woff2`）。図と同じ配布物。フレームワークのCSSの`@font-face`で読み込む |
+
+- フォントは、フレームワークに同梱する（`src/internal/typst/fonts/`）。ライセンスの文書（`*-OFL.txt`）も置く
+- TypstはWOFF2を読めないため、図にはOTFを同梱する。本文と図で、同じ版のフォントを使う
+- `@fontsource/stix-two-math`は使わない。CSSの`unicode-range`がラテン文字の範囲のみで、積分記号などの数式の記号に適用されないため。また、図と同じ配布物から取れば、npmの依存を増やさずに済む
+- いずれもSIL OFL 1.1。図の文字はグリフのパスとして生成物に含まれる
+
+### キャッシュ
+
+変換の結果は`node_modules/.cache/oslaf/typst/`に保存し、次の値のハッシュが同じなら再利用する。
+
+- 変換の種類（図、インラインの数式、ディスプレイ数式）とソース
+- フレームワークの変換処理のファイル（前文、SVG・MathMLの加工と検査を含む）の内容
+- typst.tsの版
+- 同梱のパッケージとフォントの内容
+
+### 失敗
+
+変換に失敗した場合は、MDXのパスと、図のソースのパスまたは数式の行、Typstのエラーメッセージ（位置を含む）を表示してビルドを失敗させる。図の誤りは`<図のソースのパス>: <メッセージ> (line <行>, column <列>)`（行と列は前文を除いた図のソースのもの）、数式の誤りは`<MDXのパス>: <メッセージ> (math at line <行>)`（行は数式の開始の行）の形とする。1つのMDXの誤りは、まとめて表示する。次の場合も失敗とする。
+
+- 時間の上限を超えた、または子プロセスが異常終了した
+- 図で、存在しないフォントを指定した（Typstの警告`unknown font family`）。ビルドの環境によって見た目が変わらないようにするため。本文の数式はフォントを埋め込まず、ブラウザーが表示するため対象外とする
+- 変換の結果が、[図のSVGの検査](#図のsvgの検査)または[数式のMathMLの検査](#数式のmathmlの検査)に反する
+
+ほかのTypstの警告は、図は図のソースのパス、数式はMDXのパスと数式の行（`(math at line <行>)`）を付けて表示し、ビルドは続ける。警告は変換したときに表示し、変換の結果をキャッシュから読んだ場合は表示しない。数式の誤りと警告には、数式の中の行と列を付けない（`$`で包んだソースの位置となり、MDXの位置とずれるため）。
 
 ## 問題数
 
@@ -506,10 +607,15 @@ Mermaidの図は、出題画面の[デザイントークン](lesson-screen.md#�
 | コンポーネント | サンプル教材の各問題タイプのページが、定義どおりの選択肢・項目の順序と初期表示で出題画面に表示され、正解の回答で正解と判定される |
 | コンポーネント | `multiple`の有無で、単一選択と複数選択が切り替わる |
 | 問題数 | 説明ページと問題ページを含むレッスンで、問題数が問題ページの数になる |
-| 図の配置 | 図のみの段落の図（`.tex`・`.py`の図、画像）とMermaidの図が本文の幅の中央に表示され、文字の段落は中央揃えにならない。文中の図とリンクで包んだ画像を含む段落には、`oslaf-figure-paragraph`クラスが付かない |
-| Mermaidの図の見た目 | ライト・ダークのSVGが、デザイントークンの色（ノードの塗り、枠線と線、文字）とフォントの指定で描画され、Mermaidの既定のテーマの色と`arial`を含まない。フローチャートとシーケンス図で確認する |
+| 図の配置 | 図のみの段落の図（`.typ`の図、画像）が本文の幅の中央に表示され、文字の段落は中央揃えにならない。文中の図とリンクで包んだ画像を含む段落には、`oslaf-figure-paragraph`クラスが付かない |
+| 数式 | インラインの数式とディスプレイ数式が、Typstの記法からMathMLの`math`要素（ディスプレイ数式は`display="block"`）に変換され、`math`要素のフォントがSTIX Two Mathとなる。外部への通信を遮断しても、フォントが読み込まれる |
+| 数式 | 揃え（`&`）を含むディスプレイ数式で、揃えの位置が行の間で揃う |
+| 数式のMathMLの検査 | 数式の中の`#html.elem("script")`と`#link("javascript:...")`が、MDXのパスと行を付けた誤りでビルドを失敗させる。表の要素・属性のみの数式は成功する |
+| 図の変換 | CeTZ・lilaq・fletcherの図が、インラインのSVGとして表示され、黒と透明度付きの黒がテーマの前景色に追従する |
+| 変換の制限 | 同梱していないパッケージ・版の読み込み、`read()`によるワークスペースの外のファイルの読み取り、存在しないフォントの指定、60秒を超える変換（無限ループ）が、それぞれ誤りでビルドを失敗させる。無限ループの後も、ほかの図の変換が続く |
+| 変換の制限 | Linuxで、システムにのみあるフォントを指定した図が、存在しないフォントの誤りで失敗する |
 | 画像の表示 | `examples/subject`の`/math/trig/graph/`の画像（`wave.png`）が、ダークテーマで背景色`#FAFAFA`・余白8px・角丸`--radius`の台紙付きで表示され、画像の表示の大きさ（余白を除く）が両テーマで同じ（240×80px）となる。ライトテーマでは背景が透明・余白0となる |
-| 画像の表示 | ダークテーマで、Mermaidの図（`<picture>`の`<img>`）と`.tex`・`.py`の図（`.oslaf-figure`）の背景が透明・余白0のままとなる |
+| 画像の表示 | ダークテーマで、`.typ`の図（`.oslaf-figure`）の背景が透明・余白0のままとなる |
 | 画像の表示 | ダークテーマで、本文の幅を画像と余白の和より狭くすると（テストでは本文の要素の幅を200pxにする）、画像が余白8pxを保ったまま縮小され、余白を含めて本文の幅を超えない |
 | ビルド時の検証 | 正しい教材のサンプルで、ビルドが成功する |
 | ビルド時の検証 | 検証の表の各条件について、該当する誤りを1つだけ含むサンプルで、ファイルと理由を表示してビルドが失敗する。本文の条件は、少なくとも次の例で確認する：単一選択で`correct`が2つ、`initial`が正解の順序と同じ、`initial`の位置の重複と欠落、`Prompt`がない、`Explanation`が2つ、項目が1つ、最後のページが説明、`lessons`が空 |

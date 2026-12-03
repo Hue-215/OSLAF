@@ -2,7 +2,7 @@
 // プロジェクトは tests/.tmp/projects/ に作る。tests/.tmp/node_modules/oslaf をリポジトリへのリンクにして、
 // プロジェクトから `oslaf` と、リポジトリの node_modules の astro などを解決できるようにする。
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readlinkSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -12,7 +12,10 @@ export const projectsRoot = join(tmpRoot, 'projects');
 
 function ensureFrameworkLink() {
   const link = join(tmpRoot, 'node_modules/oslaf');
-  if (existsSync(link)) return;
+  // 別の場所（以前のコンテナの中の実行で作られた /work など）を指すリンクは、張り直す
+  const existing = lstatSync(link, { throwIfNoEntry: false });
+  if (existing?.isSymbolicLink() && resolve(dirname(link), readlinkSync(link)) !== repoRoot) unlinkSync(link);
+  else if (existsSync(link)) return;
   mkdirSync(dirname(link), { recursive: true });
   try {
     symlinkSync(repoRoot, link, 'dir');

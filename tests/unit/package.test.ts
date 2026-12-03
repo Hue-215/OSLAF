@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import { bundledPackages } from '../../src/internal/typst/compiler.ts';
 import { repoRoot } from '../helpers/project.ts';
 
 function packedFiles(dir: string): string[] {
@@ -48,13 +49,24 @@ describe('フレームワークのパッケージ', () => {
     expect(withScripts).toEqual([]);
   });
 
-  it('npm pack の結果に src・requirements.txt・tex-packages.txt があり、examples・docs・tests・docker がない', () => {
+  it('npm pack の結果に src（同梱の Typst のパッケージとフォントを含む）があり、examples・docs・tests がない', () => {
     const files = packedFiles(repoRoot);
 
-    expect(files).toContain('requirements.txt');
-    expect(files).toContain('tex-packages.txt');
     expect(files.some((f) => f.startsWith('src/'))).toBe(true);
-    for (const dir of ['examples/', 'docs/', 'tests/', 'docker/']) {
+    // 同梱のパッケージ（ライセンスの文書を含む）と、Typst と本文が読むフォント
+    for (const spec of bundledPackages()) {
+      const dir = `src/internal/typst/packages/preview/${spec.replace(':', '/')}/`;
+      expect(files, spec).toContain(`${dir}typst.toml`);
+      expect(
+        files.some((file) => file.startsWith(`${dir}LICENSE`)),
+        spec,
+      ).toBe(true);
+    }
+    expect(files).toContain('src/internal/typst/packages/preview/cetz/0.5.3/cetz-core/cetz_core.wasm');
+    for (const font of ['NotoSansJP-Variable.ttf', 'STIXTwoMath-Regular.otf', 'STIXTwoMath-Regular.woff2']) {
+      expect(files).toContain(`src/internal/typst/fonts/${font}`);
+    }
+    for (const dir of ['examples/', 'docs/', 'tests/']) {
       expect(files.filter((f) => f.startsWith(dir))).toEqual([]);
     }
   });
@@ -111,10 +123,13 @@ describe('CI', () => {
     expect(workflow.defaults).toBeUndefined();
   });
 
-  it.each(['npm run typecheck', 'npm run lint'])('test ジョブで %s を実行し、失敗を無視しない', (command) => {
-    const step = stepRunning(command);
+  it.each(['npm run typecheck', 'npm run lint', 'npm run check:licenses', 'npm test'])(
+    'test ジョブで %s を実行し、失敗を無視しない',
+    (command) => {
+      const step = stepRunning(command);
 
-    expect(step).toBeDefined();
-    expectNotIgnored(step);
-  });
+      expect(step).toBeDefined();
+      expectNotIgnored(step);
+    },
+  );
 });

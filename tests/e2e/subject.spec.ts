@@ -34,83 +34,80 @@ test('ユニット一覧の「n問」が、レッスンの問題ページの数�
   await expect(page.getByRole('link', { name: /導関数/ })).toContainText('1問');
 });
 
-test('レッスンで、数式がKaTeXで変換される', async ({ page }) => {
+test('レッスンで、数式がMathMLに変換され、外部への通信なしで、同梱のSTIX Two Mathで表示される', async ({ page }) => {
   await page.goto(`${server.url}/math/trig/unit-circle/`);
 
-  const html = await page.content();
-  expect(html).toContain('class="katex"');
-  expect(html).toContain('katex-display');
+  await expect(page.locator('main math:not([display])').first()).toBeAttached();
+  const display = page.locator('main math[display="block"]').first();
+  await expect(display).toBeVisible();
   // 非表示のページ（2ページ目以降の問題文と選択肢）も含めて確認する
   const text = await page.locator('main').textContent();
   expect(text).not.toContain('$');
+
+  expect(await display.evaluate((element) => getComputedStyle(element).fontFamily)).toMatch(/^"?STIX Two Math"?,/);
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        await document.fonts.ready;
+        return [...document.fonts].some((font) => font.family.replace(/"/g, '') === 'STIX Two Math' && font.status === 'loaded');
+      }),
+    )
+    .toBe(true);
 });
 
-test('TikZ（日本語を含む）とmatplotlibの図が、インラインのSVGとして代替テキストとともに含まれる', async ({ page }) => {
+test('揃え（&）を含むディスプレイ数式で、揃えの位置が行の間で揃う', async ({ page }) => {
+  await page.goto(`${server.url}/math/calc/rules/`);
+
+  const table = page.locator('main mtable.aligned').first();
+  await expect(table).toBeVisible();
+  // 2列目（= の後）の先頭の要素の左端
+  const lefts = await table
+    .locator('mtr > mtd:nth-child(2)')
+    .evaluateAll((cells) => cells.map((cell) => cell.firstElementChild?.getBoundingClientRect().left ?? Number.NaN));
+  expect(lefts).toHaveLength(3);
+  for (const left of lefts) expect(left).toBeCloseTo(lefts[0], 0);
+});
+
+test('CeTZ（日本語を含む）とlilaqの図が、インラインのSVGとして代替テキストとともに含まれる', async ({ page }) => {
   await page.goto(`${server.url}/math/trig/unit-circle/`);
 
-  const tikz = page.locator('span.oslaf-figure[role="img"][aria-label="単位円上の点Pと角θ。点Pの座標はcos θとsin θ"]');
-  await expect(tikz.first()).toBeAttached();
-  await expect(tikz.first().locator('svg')).toBeAttached();
-  const matplotlib = page.locator('span.oslaf-figure[role="img"][aria-label="原点を通り、90°で最大値1になる曲線"]');
-  await expect(matplotlib.locator('svg')).toBeAttached();
-  expect(await matplotlib.locator('svg path').count()).toBeGreaterThan(0);
+  const cetz = page.locator('span.oslaf-figure[role="img"][aria-label="単位円上の点Pと角θ。点Pの座標はcos θとsin θ"]');
+  await expect(cetz.first()).toBeAttached();
+  await expect(cetz.first().locator('svg')).toBeAttached();
+  const lilaq = page.locator('span.oslaf-figure[role="img"][aria-label="原点を通り、90°で最大値1になる曲線"]');
+  await expect(lilaq.locator('svg')).toBeAttached();
+  expect(await lilaq.locator('svg path').count()).toBeGreaterThan(0);
 
   // 生成したSVGの加工：前景色に合わせ、同じページの複数の図でIDが重複しない
-  const html = await tikz.first().innerHTML();
+  const html = await cetz.first().innerHTML();
   expect(html).toContain('currentColor');
+  // lilaq のグリッド線（不透明度30%の黒）は、前景色と透明度になる
+  expect(await lilaq.locator('svg [stroke="currentColor"][stroke-opacity="0.298"]').count()).toBeGreaterThan(0);
   const ids = await page.locator('main .oslaf-figure [id]').evaluateAll((elements) => elements.map((e) => e.id));
   expect(ids.length).toBeGreaterThan(0);
   expect(new Set(ids).size).toBe(ids.length);
 });
 
-test('Mermaidの図が、ライトとダークの <picture> として含まれる', async ({ page }) => {
+test('fletcherの図（ノードと矢印）が、インラインのSVGとして代替テキストとともに含まれる', async ({ page }) => {
   await page.goto(`${server.url}/math/calc/derivative/`);
 
-  const picture = page.locator('main picture').first();
-  await expect(picture).toBeAttached();
-  await expect(picture.locator('source[media*="prefers-color-scheme: dark"]')).toBeAttached();
-  await expect(picture.locator('img')).toBeAttached();
+  const figure = page.getByRole('img', { name: "関数f(x)を微分すると導関数f'(x)になることを示す図" });
+  await expect(figure).toHaveClass('oslaf-figure');
+  expect(await figure.locator('svg path').count()).toBeGreaterThan(0);
 });
 
-/** Mermaidの図の <img> の src、または <source> の srcset のデータURIを、SVGの文字列（小文字）に戻す */
-async function mermaidSvg(locator: Locator, attribute: 'src' | 'srcset'): Promise<string> {
-  const uri = (await locator.getAttribute(attribute))!;
-  expect(uri.startsWith('data:image/svg+xml,')).toBe(true);
-  return decodeURIComponent(uri.slice('data:image/svg+xml,'.length)).toLowerCase();
-}
+for (const [colorScheme, foreground] of [
+  ['light', 'rgb(31, 27, 26)'],
+  ['dark', 'rgb(237, 231, 228)'],
+] as const) {
+  test(`${colorScheme}で、図の黒がテーマの前景色で描画される`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme });
+    await page.goto(`${server.url}/math/trig/unit-circle/`);
 
-// MermaidはSVGの中のCSSを、カンマの後の空白を省いて出力する
-const mermaidFont = /font-family:'noto sans jp',\s*'noto sans cjk jp',\s*sans-serif/;
-
-// docs/content-schema.md#mermaidの図の見た目。図の種類ごとの色とフォントは tests/unit/mermaid-theme.test.ts で確認する
-const mermaidThemes = [
-  {
-    scheme: 'ライト',
-    locator: 'main picture img',
-    attribute: 'src',
-    tokens: ['#e4dedb', '#6e6461', '#1f1b1a'],
-    // Mermaidの default テーマの色
-    defaults: ['#ececff', '#9370db'],
-  },
-  {
-    scheme: 'ダーク',
-    locator: 'main picture source[media*="prefers-color-scheme: dark"]',
-    attribute: 'srcset',
-    tokens: ['#2a2422', '#a0938e', '#ede7e4'],
-    // Mermaidの dark テーマの色
-    defaults: ['#1f2020', '#cccccc'],
-  },
-] as const;
-
-for (const theme of mermaidThemes) {
-  test(`Mermaidの図の${theme.scheme}テーマ版が、デザイントークンの色とフォントで描画される`, async ({ page }) => {
-    await page.goto(`${server.url}/math/calc/derivative/`);
-
-    const svg = await mermaidSvg(page.locator(theme.locator).first(), theme.attribute);
-    for (const color of theme.tokens) expect(svg, color).toContain(color);
-    for (const color of theme.defaults) expect(svg, color).not.toContain(color);
-    expect(svg).toMatch(mermaidFont);
-    expect(svg).not.toContain('arial');
+    // ルートの svg は加工で常に currentColor になるため、図の中の要素（線）で確認する
+    const line = page.locator('main .oslaf-figure svg [stroke]').first();
+    await expect(page.locator('main .oslaf-figure svg').first()).toBeVisible();
+    expect(await line.evaluate((element) => getComputedStyle(element).stroke)).toBe(foreground);
   });
 }
 
@@ -196,10 +193,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
 }
 
 // 台紙のセレクターを広げた場合（.prose :is(img, svg) など）の退行を防ぐ
-test('darkで、Mermaidの図と .tex・.py の図には台紙が付かない', async ({ page }) => {
+test('darkで、.typ の図には台紙が付かない', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   for (const [path, selector] of [
-    ['/math/calc/derivative/', 'main .prose picture img'],
+    ['/math/calc/derivative/', 'main .prose .oslaf-figure'],
     ['/math/trig/unit-circle/', 'main .prose .oslaf-figure'],
     ['/math/trig/unit-circle/', 'main .prose .oslaf-figure svg'],
   ] as const) {
@@ -231,7 +228,7 @@ test('darkで、本文の幅が足りない場合は、PNGの画像が余白を�
   expect(content.height).toBeCloseTo((content.width * waveSize.height) / waveSize.width, 0);
 });
 
-test('図のみの段落の図とMermaidの図が、本文の幅の中央に表示される', async ({ page }) => {
+test('図のみの段落の図が、本文の幅の中央に表示される', async ({ page }) => {
   /** 図の中心と本文（.prose）の中心の水平方向の差。図が本文より狭い場合のみ、左寄せと区別できる */
   const offset = (figure: Locator) =>
     figure.evaluate((element) => {
@@ -248,5 +245,5 @@ test('図のみの段落の図とMermaidの図が、本文の幅の中央に表�
   await page.goto(`${server.url}/math/trig/graph/`);
   await expect.poll(() => offset(page.getByRole('img', { name: '1周期分の波の模式図' }))).toBeLessThan(1);
   await page.goto(`${server.url}/math/calc/derivative/`);
-  await expect.poll(() => offset(page.locator('main picture img').first())).toBeLessThan(1);
+  await expect.poll(() => offset(page.locator('main .oslaf-figure').first())).toBeLessThan(1);
 });

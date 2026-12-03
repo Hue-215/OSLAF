@@ -1,6 +1,0 @@
-texlive-luatex
-texlive-pictures
-texlive-latex-extra
-texlive-lang-japanese
-dvisvgm
-mupdf-tools
