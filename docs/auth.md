@@ -40,7 +40,7 @@
 
 - OAuthのクライアントに登録するリダイレクトURIは、`<OSLAF_AUTH_URL>/api/auth/callback/google`と`<OSLAF_AUTH_URL>/api/auth/callback/github`とする
 - 値が空文字列の環境変数は、未設定として扱う
-- Better Auth自身も、`BETTER_AUTH_`で始まる環境変数を読む。`BETTER_AUTH_TRUSTED_ORIGINS`は送信元として許可するオリジンを加え、`BETTER_AUTH_TELEMETRY`はフレームワークの設定によらずテレメトリを有効にするため、利用者はこれらを設定しない。鍵の環境変数（`BETTER_AUTH_SECRETS`、`BETTER_AUTH_SECRET`、`AUTH_SECRET`）は、フレームワークが`OSLAF_AUTH_SECRET`を設定で明示するため使われない
+- Better Auth自身も、`BETTER_AUTH_`で始まる環境変数を読む。`BETTER_AUTH_TRUSTED_ORIGINS`は送信元として許可するオリジンを加え、`BETTER_AUTH_TELEMETRY`はフレームワークの設定によらずテレメトリを有効にするため、利用者はこれらを設定しない。署名と暗号化の鍵の環境変数（`BETTER_AUTH_SECRETS`、`BETTER_AUTH_SECRET`、`AUTH_SECRET`）は、フレームワークがBetter Authに`OSLAF_AUTH_SECRET`の値を渡すため、使われない
 - 設定の誤りは、DBを開けない場合と同じく、認証を使う処理（ユニット一覧、マップ、ログイン画面、アカウント画面、Action、`/api/auth/*`）のエラーとし、サーバーのログに残す。ページは500となる
 
 | 条件 | エラー |

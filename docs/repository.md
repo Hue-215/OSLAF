@@ -81,13 +81,13 @@ updates:
 
 ### 間接依存の版の指定
 
-上位のパッケージの版の範囲のため、Dependabotがセキュリティの更新を作れない間接依存は、`package.json`の`overrides`で版を指定する。
+上位のパッケージが指定する版の範囲により、Dependabotがセキュリティ更新のPRを作成できない間接依存は、`package.json`の`overrides`で版を指定する。
 
 | 依存 | 指定 | 理由 |
 | --- | --- | --- |
-| `katex` | `$katex`（直接依存と同じ版） | rehype-katex、remark-math、rehype-mermaidが`^0.16`を要求し、脆弱性（プロトタイプ汚染、0.18.2で修正）のある0.16系が入るため（Issue #71）。描画のCSSは直接依存の版から読むため、HTMLとCSSの版も一致する |
+| `katex` | `$katex`（直接依存と同じ版） | rehype-katexと、remark-math・rehype-mermaidの依存（micromark-extension-math、mermaid-isomorphic、mermaid）が`^0.16`を要求し、脆弱性（プロトタイプ汚染、0.18.2で修正。Dependabotのアラート#1）のある0.16系が入るため（Issue #71）。KaTeXのCSSは直接依存の版から読むため、HTMLとCSSの版も一致する |
 
-- `overrides`は、このリポジトリでの開発とテストにのみ適用され、フレームワークを依存に加えた利用者のプロジェクトには適用されない
+- `overrides`は、このリポジトリでの開発とテストにのみ適用され、フレームワークを依存に加えた利用者のプロジェクトと`examples/*`には適用されない。これらには0.16系が残るため、必要に応じて各プロジェクトの`overrides`で指定する
 - 上位のパッケージが修正済みの版を要求するようになった時点で、指定を削除する
 
 ### 雛形のアクションの更新
