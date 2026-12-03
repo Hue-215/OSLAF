@@ -8,7 +8,7 @@ GitHubのリポジトリの設定。[Issue #61](https://github.com/Hue-215/OSLAF
 | --- | --- |
 | 公開前（非公開のまま） | [Dependabot](#dependabot)、[アクションの固定](#アクションの固定)（固定の必須化を除く） |
 | 固定したワークフローを`develop`に取り込んだ後 | [アクションの固定](#アクションの固定)の必須化 |
-| 公開時（[Issue #64](https://github.com/Hue-215/OSLAF/issues/64)の公開の手順） | [ブランチとタグの保護](#ブランチとタグの保護)、[Secret scanningとPush protection](#secret-scanningとpush-protection) |
+| 公開時（[Issue #64](https://github.com/Hue-215/OSLAF/issues/64)の公開の手順） | [ブランチとタグの保護](#ブランチとタグの保護)、[Secret scanningとPush protection](#secret-scanningとpush-protection)、[脆弱性の報告](#脆弱性の報告) |
 
 ## ブランチの運用
 
@@ -43,6 +43,13 @@ Rulesetsで設定する。従来のBranch protection rulesは使わない（両�
 - デプロイの雛形（[自動デプロイ](distribution.md#自動デプロイ)）がCloudflareのAPIトークンを扱い、利用者が雛形を複製して使うため、トークンを含むpushを、その時点で拒否する
 - リポジトリ単位のPush protectionが、個人のアカウントの公開リポジトリで無料で使えることは、GitHubの文書で確認できなかった。設定の画面で確認し、使えない場合はユーザー単位のPush protection（アカウントの既定で有効）のみとする
 - 公開すると過去のすべてのコミットが公開されるため、公開前に履歴の秘密情報を確認する。この確認は[Issue #63](https://github.com/Hue-215/OSLAF/issues/63)で行う
+
+## 脆弱性の報告
+
+公開への切り替えの直後に、リポジトリの設定の「Advanced Security」で、Private vulnerability reportingを有効にする。報告の方法は`SECURITY.md`に記載する（[Issue #62](https://github.com/Hue-215/OSLAF/issues/62)で決定した）。
+
+- 報告者がGitHubの非公開の画面（「Security」→「Report a vulnerability」）で報告し、修正と公表（Security Advisory）までをGitHub上で行うため
+- 非公開のリポジトリでは使えないため、公開時に有効にする
 
 ## Dependabot
 
@@ -133,3 +140,4 @@ updates:
 | 雛形のアクションの更新 | 雛形のみで使うアクションが、[アクションの固定](#アクションの固定)の条件を満たす最新の版である | 毎月 |
 | ブランチとタグの保護 | Rulesetが表のとおりで、`develop`への直接のpushと、CIが失敗したPRの取り込みが拒否される | 公開時 |
 | Secret scanningとPush protection | 両方が有効で、検出されたアラートを確認した | 公開時 |
+| 脆弱性の報告 | Private vulnerability reportingが有効で、メンテナー以外のアカウントで「Security」に「Report a vulnerability」が表示される | 公開時 |

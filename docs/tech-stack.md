@@ -1,6 +1,6 @@
 # 技術選定
 
-OSLAF（Open-source learning application framework、仮称）の技術選定。
+OSLAF（Open-source learning application framework）の技術選定。
 
 複数科目のカリキュラムをマイクロラーニング形式で学習するWebアプリ向けフレームワーク。フレームワークとコンテンツは別々に開発する。
 
@@ -41,7 +41,7 @@ OSLAF（Open-source learning application framework、仮称）の技術選定。
 | DB（サーバー保存の構成） | SQLite（`node:sqlite`）、D1 | 試験的な機能。アダプターで切り替える（`@astrojs/node`はSQLite、`@astrojs/cloudflare`はD1）。D1は、Cloudflare Workersでの試運転のため[Issue #36](https://github.com/Hue-215/OSLAF/issues/36)で追加した。SQLite・D1とも、本番の公開に向けて再選定する。進捗をユーザーIDに紐付けて保存（[認証](auth.md#動作のモード)）。データモデルは[進捗のデータ](progress.md#進捗のデータ)、実装は[DBの実装](progress.md#dbの実装) |
 | 認証 | Better Auth（OAuthのGoogle・GitHubのみ） | サーバー保存の構成（試験的な機能）でのみ使う。[Issue #38](https://github.com/Hue-215/OSLAF/issues/38)で決定。MIT。セキュリティに関わるため、実績のあるライブラリから選んだ。Drizzleのアダプターで、進捗と同じDB（SQLiteの`sqlite-proxy`、D1）にユーザーとセッションを保存でき、推移的な依存もすべてMITで、ネイティブのビルドを要しない。OAuthのみとし、パスワードの保管とメールの送信のサービスを不要にした。比較した候補：Auth.js（auth-astro。2025年9月以降はセキュリティの修正のみで、新規の採用に不向き）、arcticなどによる自作（セキュリティに関わる実装を自前で保守することになる）、Cloudflare Access（Workersの構成に限られ、Node.jsの構成で動作しない）、ホスティング型のClerk・Auth0（外部のサービスへの依存と費用）。バージョンは固定する。仕様は[認証](auth.md) |
 | 教材 | MDX + Content Collections | frontmatterをzodで検証。構成と書き方は[教材の構成](content-schema.md) |
-| 数式 | Typst（MathMLで出力） | 記法はTypstの数式の記法。remark-mathで本文から切り出し、rehypeプラグインがビルド時にTypstのHTMLの出力でMathMLに変換する。図の中の数式と記法を1つにするため、KaTeX（LaTeXの記法）から置き換えた（[Issue #77](https://github.com/Hue-215/OSLAF/issues/77)）。表示はブラウザーのMathMLの処理で、フォントはSTIX Two Mathをフレームワークに同梱して自己ホストする（閲覧環境によらず同じ見た目にするため。ゴシック系のNoto Sans Mathと比べ、教科書で見慣れた明朝系を選んだ）。Astro 7.4の時点で標準のMarkdownの処理系（`satteri`）はremark・rehypeのプラグインを実行しないため、integrationが`markdown.processor`に`@astrojs/markdown-remark`の`unified()`を設定する。MDXもこの設定を引き継ぐ |
+| 数式 | Typst（MathMLで出力） | 記法はTypstの数式の記法。remark-mathで本文から切り出し、rehypeプラグインがビルド時にTypstのHTMLの出力でMathMLに変換する。図の中の数式と記法を1つにするため、KaTeX（LaTeXの記法）から置き換えた（[Issue #77](https://github.com/Hue-215/OSLAF/issues/77)）。表示はブラウザのMathMLの処理で、フォントはSTIX Two Mathをフレームワークに同梱して自己ホストする（閲覧環境によらず同じ見た目にするため。ゴシック系のNoto Sans Mathと比べ、教科書で見慣れた明朝系を選んだ）。Astro 7.4の時点で標準のMarkdownの処理系（`satteri`）はremark・rehypeのプラグインを実行しないため、integrationが`markdown.processor`に`@astrojs/markdown-remark`の`unified()`を設定する。MDXもこの設定を引き継ぐ |
 | 図 | Typst（パッケージはCeTZ・lilaq・fletcher） | 模式図はCeTZ、グラフはlilaq、ノードと矢印の図はfletcher。ソースは科目のリポジトリで管理し、ビルド時にSVGへ変換して、図のデザインを統一する（[教材の構成](content-schema.md#図)）。Mermaid・matplotlib・TikZから置き換えた（[Issue #77](https://github.com/Hue-215/OSLAF/issues/77)）。matplotlib・TikZは図のソースから任意のコードを実行でき、Landlock・seccompによる隔離とLinux 6.2以降を要したため。また、TeX Live・Python・Chromiumをビルドの環境に要し、Workers Buildsなどのビルド環境で使えなかったため。Typstは外部のコマンドの実行、ファイルの書き込み、ワークスペースの外の読み取りの機能を持たず、npmで導入できる。パッケージはフレームワークに同梱する |
 | Typstのコンパイラー | typst.ts（`@myriaddreamin/typst-ts-node-compiler`） | Apache-2.0。npmのパッケージにOSごとのビルド済みのバイナリを含み、`npm ci`のみで導入できる。公式のCLIはnpmで配布されておらず、GitHub Releasesから取得する仕組みを要するため選ばなかった。子プロセスで動かし、時間の上限で停止する（[教材の構成](content-schema.md#コンパイラー)）。Typst 0.15（MathMLの出力）を含む版がRC版のみのため、版を固定し、安定版が出た時点で上げる |
 | フレームワークの配布 | Astroのintegration | gitのタグで配布。カリキュラムのプロジェクトが、フレームワークと科目を依存として取り込む。構成は[配布とリポジトリの構成](distribution.md) |
