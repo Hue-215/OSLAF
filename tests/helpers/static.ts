@@ -1,24 +1,19 @@
 // ブラウザ保存の構成のE2Eで、静的なファイルを配信するサーバーを起動し、ブラウザの進捗を読み書きする（docs/testing.md#ブラウザ保存の構成）
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import type { Page } from '@playwright/test';
-import { repoRoot } from './project.ts';
+import { PROGRESS_KEY } from '../../src/internal/browser-progress.ts';
+import { astroBin, astroEnv } from './project.ts';
 import { freePort, type SpawnedServer, spawnServer } from './server.ts';
 
-/** ブラウザの進捗の保存先のキー（docs/progress.md#ブラウザの進捗のデータ） */
-export const PROGRESS_KEY = 'oslaf:progress';
-
-/**
- * projectDir を astro preview（ビルドした静的なファイルの配信）か、astro dev で起動する。
- * astro は、プロジェクトに導入したもの（examples/）か、なければリポジトリのもの（tests/.tmp/projects/）を使う
- */
-export async function startStatic(projectDir: string, command: 'preview' | 'dev' = 'preview'): Promise<SpawnedServer> {
-  const local = join(projectDir, 'node_modules/astro/bin/astro.mjs');
-  const bin = existsSync(local) ? local : join(repoRoot, 'node_modules/astro/bin/astro.mjs');
+/** projectDir を astro preview（ビルドした静的なファイルの配信）か、astro dev で起動する。env は環境変数に加える */
+export async function startStatic(
+  projectDir: string,
+  command: 'preview' | 'dev' = 'preview',
+  env: NodeJS.ProcessEnv = {},
+): Promise<SpawnedServer> {
   const port = await freePort();
-  return spawnServer([bin, command, '--host', '127.0.0.1', '--port', String(port)], {
+  return spawnServer([astroBin(projectDir), command, '--host', '127.0.0.1', '--port', String(port)], {
     cwd: projectDir,
-    env: { ...process.env, ASTRO_TELEMETRY_DISABLED: '1', NO_COLOR: '1' },
+    env: { ...astroEnv, ...env },
     port,
     // 開発サーバーは起動時に教材を変換するため、時間がかかる
     timeoutMs: command === 'dev' ? 90_000 : 30_000,

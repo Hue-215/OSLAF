@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FigureError, renderFigure } from '../../src/internal/figures/render.ts';
-import { limits } from '../../src/internal/typst/compiler.ts';
+import { cached, limits } from '../../src/internal/typst/compiler.ts';
 
 function workspace() {
   const dir = mkdtempSync(join(tmpdir(), 'oslaf-render-'));
@@ -92,6 +92,17 @@ describe('renderFigure', () => {
 
     expect(svg).toContain('#0000004c');
     expect(svg).not.toContain('#cccccc');
+  });
+});
+
+describe('cached', () => {
+  it('同じソースを並行して変換しても、キャッシュの保存が衝突しない（同じMDXの同じ数式など）', async () => {
+    const cacheDir = join(mkdtempSync(join(tmpdir(), 'oslaf-cache-')), 'cache');
+    const outputs = await Promise.all(
+      Array.from({ length: 5 }, () => cached({ cacheDir }, 'math-inline', 'x', 'converter', async () => '<math></math>')),
+    );
+    expect(outputs).toEqual(Array(5).fill('<math></math>'));
+    expect(readdirSync(cacheDir)).toEqual([expect.stringMatching(/^[0-9a-f]{64}\.html$/)]);
   });
 });
 

@@ -1,13 +1,13 @@
 // 図のみの段落に oslaf-figure-paragraph クラスを付ける rehype プラグイン（docs/content-schema.md#図の配置）
 import type { Element, ElementContent, Root } from 'hast';
 import { visit } from 'unist-util-visit';
+import { hasClass, isElement } from '../hast.ts';
 
 /** 図の要素か。.typ の図（remark-figures）と画像 */
 function isFigure(node: ElementContent): boolean {
-  if (node.type !== 'element') return false;
+  if (!isElement(node)) return false;
   if (node.tagName === 'img') return true;
-  const className = node.properties.className;
-  return node.tagName === 'span' && Array.isArray(className) && className.includes('oslaf-figure');
+  return node.tagName === 'span' && hasClass(node, 'oslaf-figure');
 }
 
 const isBlank = (node: ElementContent) => node.type === 'text' && node.value.trim() === '';

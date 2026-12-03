@@ -7,7 +7,7 @@ import curriculum from 'virtual:oslaf/curriculum';
 import type { CurriculumSubject } from '../curriculum.ts';
 import { HEAD_HEIGHT, layoutMap, NODE_HEIGHT, NODE_WIDTH } from '../map-layout.ts';
 import { computeUnitProgress, withAncestors } from '../unit-status.ts';
-import { COOKIE_MAX_AGE, MAP_UNIT_COOKIE } from '../view-state.ts';
+import { COOKIE_ATTRIBUTES, MAP_UNIT_COOKIE } from '../view-state.ts';
 import Icon from './Icon.astro';
 import Layout from './Layout.astro';
 import ReflectScript from './ReflectScript.astro';
@@ -131,7 +131,7 @@ const nodes = layout.nodes.map((node) => {
   </main>
   {reflect && <ReflectScript view="map" />}
   {/* バンドルしないスクリプトとする。パッケージの .astro のバンドルするスクリプトは、node_modules がシンボリックリンクの場合に開発サーバーで読み込めないため */}
-  <script is:inline define:vars={{ cookieName: MAP_UNIT_COOKIE, cookieMaxAge: COOKIE_MAX_AGE, nodeWidth: NODE_WIDTH }}>
+  <script is:inline define:vars={{ cookieName: MAP_UNIT_COOKIE, cookieAttributes: COOKIE_ATTRIBUTES, nodeWidth: NODE_WIDTH }}>
     // 強調の切り替え、ユニットの選択、遷移元の科目の列へのスクロール（docs/unit-list.md#マップ）
     const scroller = document.querySelector('[data-testid="map-scroll"]');
     // ページキャッシュから復元された場合（サーバー保存の構成の no-store でも、ブラウザによっては起こる）は、古い状態の表示が残らないよう読み込み直す
@@ -233,7 +233,7 @@ const nodes = layout.nodes.map((node) => {
       if (!node) return;
       try {
         // biome-ignore lint/suspicious/noDocumentCookie: Cookie Store API は一部のブラウザが未対応のため（2026年12月時点）、document.cookie で書く
-        document.cookie = `${cookieName}=${encodeURIComponent(node.dataset.unit)}; Path=/; Max-Age=${cookieMaxAge}; SameSite=Lax`;
+        document.cookie = `${cookieName}=${encodeURIComponent(node.dataset.unit)}; ${cookieAttributes}`;
       } catch {
         // 保存できない場合も、ユニット一覧へは移る
       }

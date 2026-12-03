@@ -1,8 +1,9 @@
 // 生成したSVGの加工と検査（docs/content-schema.md#図の変換、docs/content-schema.md#図のsvgの検査）。
 // 同じページの複数の図でIDが重複しないよう接頭辞を付け、黒と白を両テーマの前景色・背景色に合わせる。
 // 図のソースは信頼せず、Typst の出力の形も更新で変わり得るため、ページに埋め込む前に、書ける要素・属性・値の列挙で検査する
-import type { Element, ElementContent } from 'hast';
-import { find, svg as svgSchema } from 'property-information';
+import type { Element } from 'hast';
+import { svg as svgSchema } from 'property-information';
+import { attributeName, isElement, stringValue } from '../hast.ts';
 
 const BLACK = /^(#000|#000000|black)$/i;
 const WHITE = /^(#fff|#ffffff|white)$/i;
@@ -185,11 +186,6 @@ const ALLOWED_ATTRIBUTES = new Map(
   Object.entries(FIGURE_ELEMENTS).map(([name, attributes]) => [name, new Set([...GLOBAL_ATTRIBUTES, ...attributes])]),
 );
 
-const isElement = (node: ElementContent): node is Element => node.type === 'element';
-/** 構文木のプロパティ名（strokeWidth、xLinkHref など）を、属性名（stroke-width、xlink:href）に戻す */
-const attributeName = (property: string) => find(svgSchema, property).attribute;
-const stringValue = (value: unknown) => (Array.isArray(value) ? value.join(' ') : String(value));
-
 /** url( をすべて同じ図の中の参照（url(#<ID>)）とするか */
 function referencesInside(value: string, ids: ReadonlySet<string>): boolean {
   const rest = value.replace(/url\(\s*#([^)\s]+)\s*\)/gi, (whole, id: string) => (ids.has(id) ? '' : whole));
@@ -253,7 +249,7 @@ export function checkFigureSvg(root: Element, prefix: string): string[] {
     }
     for (const [property, value] of Object.entries(element.properties)) {
       if (value === undefined || value === null || value === false) continue;
-      const issue = checkAttribute(element, attributeName(property), stringValue(value));
+      const issue = checkAttribute(element, attributeName(svgSchema, property), stringValue(value));
       if (issue) issues.push(issue);
     }
     element.children.filter(isElement).forEach(check);

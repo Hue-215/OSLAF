@@ -475,8 +475,7 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
   const judgedAt = judgement.attempts;
   useEffect(() => {
     if (judgedAt > 0 && judgement.status !== 'answering') {
-      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      feedbackRef.current?.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+      feedbackRef.current?.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
     }
   }, [judgedAt, judgement.status]);
 

@@ -18,7 +18,7 @@ import { clearValidBodies, frontmatterIssues, isSyntaxError, recordValidBody } f
  */
 const ANALYZER_HASH = createHash('sha256')
   .update(
-    ['./lesson-body.ts', './lesson-source.ts', './loader.ts']
+    ['./lesson-body.ts', './lesson-source.ts', './loader.ts', './questions/answer.ts']
       .map((path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8'))
       .join('\0'),
   )

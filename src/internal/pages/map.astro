@@ -1,10 +1,9 @@
 ---
 // サーバー保存の構成のマップ（docs/unit-list.md#マップ、docs/progress.md#ページの生成）。DBと認証から進捗を読み、本体（MapView）に渡す
 import curriculum from 'virtual:oslaf/curriculum';
-import { appendSetCookies, resolveRequestAuth } from '../auth-runtime.ts';
+import { loadPageProgress } from '../auth-runtime.ts';
 import AuthHeaderButton from '../components/AuthHeaderButton.astro';
 import MapView from '../components/MapView.astro';
-import { getCompletedLessonIds } from '../progress.ts';
 import { LAST_SUBJECT_COOKIE, MAP_UNIT_COOKIE, resolveLastSubject, resolveMapUnit } from '../view-state.ts';
 
 export const prerender = false;
@@ -16,10 +15,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 const source = resolveLastSubject(curriculum, Astro.cookies.get(LAST_SUBJECT_COOKIE)?.value);
 const mapUnit = resolveMapUnit(curriculum, Astro.cookies.get(MAP_UNIT_COOKIE)?.value);
 
-// 認証ありのモードで未ログインの場合は、すべてのレッスンを未完了とする（docs/auth.md#未ログインでの学習）
-const auth = await resolveRequestAuth(Astro.request, { refresh: true });
-appendSetCookies(Astro.response.headers, auth.setCookies);
-const completed = await getCompletedLessonIds(auth.db, auth.userId);
+const { auth, completed } = await loadPageProgress(Astro.request, Astro.response.headers);
 ---
 
 <MapView completed={completed} source={source} mapUnit={mapUnit}>

@@ -4,20 +4,10 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { VALIDATION_HEADLINE } from '../../src/internal/curriculum.ts';
 import { minimalCurriculum, minimalSubject } from '../helpers/content.ts';
-import { build, createProject, runAstro } from '../helpers/project.ts';
+import { astroConfigSource, build, createProject, runAstro } from '../helpers/project.ts';
 
 /** integration の引数（JavaScriptのソース）と、adapter に指定する式で astro.config.mjs を作る。adapter が undefined なら書かない */
-const astroConfig = (integration: string, adapter?: string) =>
-  [
-    "import { defineConfig } from 'astro/config';",
-    "import oslaf from 'oslaf';",
-    '',
-    'export default defineConfig({',
-    ...(adapter === undefined ? [] : [`  adapter: ${adapter},`]),
-    `  integrations: [oslaf(${integration})],`,
-    '});',
-    '',
-  ].join('\n');
+const astroConfig = (integration: string, adapter?: string) => astroConfigSource({ integration, adapter });
 
 /** 名前のみの、@astrojs/node と同じ名前のアダプター（判定はアダプターの名前で行う） */
 const NODE_NAMED_ADAPTER = "{ name: '@astrojs/node', hooks: {} }";

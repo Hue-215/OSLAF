@@ -2,11 +2,10 @@
 // サーバー保存の構成のユニット一覧（docs/unit-list.md#ユニット一覧、docs/progress.md#ページの生成）。
 // DBと認証から進捗を読み、本体（UnitListView）に渡す。表示状態の保存は docs/progress.md#表示状態の保存
 import curriculum from 'virtual:oslaf/curriculum';
-import { appendSetCookies, resolveRequestAuth } from '../auth-runtime.ts';
+import { loadPageProgress } from '../auth-runtime.ts';
 import AuthHeaderButton from '../components/AuthHeaderButton.astro';
 import UnitListView from '../components/UnitListView.astro';
-import { getCompletedLessonIds } from '../progress.ts';
-import { COOKIE_MAX_AGE, LAST_SUBJECT_COOKIE, MAP_UNIT_COOKIE, resolveMapUnit } from '../view-state.ts';
+import { COOKIE_OPTIONS, LAST_SUBJECT_COOKIE, MAP_UNIT_COOKIE, resolveMapUnit } from '../view-state.ts';
 
 export const prerender = false;
 
@@ -19,13 +18,10 @@ if (!subject) {
 }
 
 // 前回の科目を保存する。表示のたびに有効期限を延長する
-Astro.cookies.set(LAST_SUBJECT_COOKIE, subject.id, { path: '/', maxAge: COOKIE_MAX_AGE, sameSite: 'lax' });
+Astro.cookies.set(LAST_SUBJECT_COOKIE, subject.id, COOKIE_OPTIONS);
 const mapUnit = resolveMapUnit(curriculum, Astro.cookies.get(MAP_UNIT_COOKIE)?.value);
 
-// 認証ありのモードで未ログインの場合は、すべてのレッスンを未完了とする（docs/auth.md#未ログインでの学習）
-const auth = await resolveRequestAuth(Astro.request, { refresh: true });
-appendSetCookies(Astro.response.headers, auth.setCookies);
-const completed = await getCompletedLessonIds(auth.db, auth.userId);
+const { auth, completed } = await loadPageProgress(Astro.request, Astro.response.headers);
 ---
 
 <UnitListView subject={subject} completed={completed} mapUnit={mapUnit}>

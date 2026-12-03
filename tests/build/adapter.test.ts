@@ -2,20 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import { VALIDATION_HEADLINE } from '../../src/internal/curriculum.ts';
 import { minimalCurriculum, minimalSubject } from '../helpers/content.ts';
-import { build, createProject } from '../helpers/project.ts';
+import { astroConfigSource, build, createProject } from '../helpers/project.ts';
 
 /** adapter に指定する式（JavaScriptのソース）で astro.config.mjs を作る。undefined なら adapter を書かない */
-const astroConfig = (adapter: string | undefined) =>
-  [
-    "import { defineConfig } from 'astro/config';",
-    "import oslaf from 'oslaf';",
-    '',
-    'export default defineConfig({',
-    ...(adapter === undefined ? [] : [`  adapter: ${adapter},`]),
-    "  integrations: [oslaf({ progress: 'server' })],",
-    '});',
-    '',
-  ].join('\n');
+const astroConfig = (adapter: string | undefined) => astroConfigSource({ adapter, integration: "{ progress: 'server' }" });
 
 /** 名前のみの、対応しないアダプター */
 const UNSUPPORTED_ADAPTER = "{ name: '@astrojs/vercel', hooks: {} }";
