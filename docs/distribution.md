@@ -353,7 +353,9 @@ export default defineConfig({
 - npm 11.20以降では`workerd`のインストールスクリプトが既定で実行されないが、承認（`allowScripts`）は不要。実行しなくても、ビルドと`astro preview`が動作することを`examples/cloudflare`のE2Eで確認している（`astro dev`は、`@astrojs/cloudflare` 14.4.9で手動で確認した）
 - ローカルでは、`astro dev`と`astro preview`が、`.wrangler/state`のローカルのD1を使う。`.gitignore`に`.wrangler/`を加える
 
-公開の手順は次のとおり。ビルドはNode.jsのみで行える。Cloudflareのビルド環境（Workers Builds）でもビルドできる（[Issue #77](https://github.com/Hue-215/OSLAF/issues/77)で確認した）が、推奨しない。Workers Buildsはビルドと公開を同じ環境で行うため、手順2のとおりトークンをビルドのプロセスから分けられず、トークンの範囲も、2026年12月時点のCloudflareの仕様ではWorkerに限れず、アカウント内のすべてのWorker・KV・R2に及ぶためである。使う場合は、カリキュラム専用のアカウントに限る（[Issue #76](https://github.com/Hue-215/OSLAF/issues/76)）。
+ビルドはNode.jsのみで行える。Cloudflareのビルド環境（Workers Builds）でもビルドできる（[Issue #77](https://github.com/Hue-215/OSLAF/issues/77)で確認した）が、推奨しない。Workers Buildsはビルドと公開を同じ環境で行うため、手順2のようにトークンをビルドのプロセスから分けられない。また、2026年12月時点のCloudflareの仕様では、トークンの範囲をWorkerに限れず、アカウント内のすべてのWorker・KV・R2に及ぶ。使う場合は、カリキュラム専用のアカウントに限る（[Issue #76](https://github.com/Hue-215/OSLAF/issues/76)）。
+
+公開の手順は次のとおり。
 
 1. `npx wrangler d1 create oslaf`でD1を作成し、出力のIDを`wrangler.jsonc`の`database_id`に書く
 2. `astro build`を実行する。Cloudflareのトークンは、ビルドのプロセスの環境変数に置かない。ビルドでは依存のコード（インストールスクリプトを含む）が実行されるため

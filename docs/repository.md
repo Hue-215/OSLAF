@@ -49,7 +49,7 @@ Rulesetsで設定する。従来のBranch protection rulesは使わない（両�
 公開への切り替えの直後に、リポジトリの設定の「Advanced Security」で、Private vulnerability reportingを有効にする。報告の方法は`SECURITY.md`に記載する（[Issue #62](https://github.com/Hue-215/OSLAF/issues/62)で決定した）。
 
 - 報告者がGitHubの非公開の画面（「Security」→「Report a vulnerability」）で報告し、修正と公表（Security Advisory）までをGitHub上で行うため
-- 非公開のリポジトリでは使えないため、公開時に有効にする
+- 非公開のリポジトリでは使えないため
 
 ## Dependabot
 
