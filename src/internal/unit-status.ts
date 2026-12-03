@@ -65,3 +65,27 @@ export function computeUnitProgress(subjects: readonly StatusSubject[], complete
   }
   return result;
 }
+
+/**
+ * id と、前提をたどったすべてのユニットの完全ID（マップの強調。docs/unit-list.md#マップ）。
+ * prereqsOf はユニットの完全IDから直接の前提を返す。教材にないIDは前提なしとする
+ */
+export function withAncestors(prereqsOf: (id: string) => readonly string[] | undefined, id: string): Set<string> {
+  const result = new Set<string>();
+  const walk = (current: string) => {
+    if (result.has(current)) return;
+    result.add(current);
+    for (const prereq of prereqsOf(current) ?? []) walk(prereq);
+  };
+  walk(id);
+  return result;
+}
+
+/**
+ * 未完了の前提の表示のうち、ユニット名の一覧（「ユニット名（科目名）」を「、」でつなぐ。docs/unit-list.md#ユニット一覧）を返す関数を作る。
+ * サーバー保存の構成の描画と、ブラウザ保存の構成の反映のスクリプトが共有する
+ */
+export function unmetPrereqLabeler(subjects: readonly { name: string; units: readonly { fullId: string; name: string }[] }[]) {
+  const labels = new Map(subjects.flatMap((subject) => subject.units.map((unit) => [unit.fullId, `${unit.name}（${subject.name}）`])));
+  return (unmetPrereqs: readonly string[]): string => unmetPrereqs.map((id) => labels.get(id)).join('、');
+}

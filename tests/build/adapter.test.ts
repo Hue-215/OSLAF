@@ -12,7 +12,7 @@ const astroConfig = (adapter: string | undefined) =>
     '',
     'export default defineConfig({',
     ...(adapter === undefined ? [] : [`  adapter: ${adapter},`]),
-    '  integrations: [oslaf()],',
+    "  integrations: [oslaf({ progress: 'server' })],",
     '});',
     '',
   ].join('\n');

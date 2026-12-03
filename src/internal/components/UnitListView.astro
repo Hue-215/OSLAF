@@ -1,0 +1,183 @@
+---
+// ユニット一覧の本体（docs/unit-list.md#ユニット一覧）。表示状態の保存は docs/progress.md#表示状態の保存。
+// 構成ごとの入口のページ（pages/unit-list.astro、pages/static/unit-list.astro）が、進捗とマップから最後に選んだユニットを渡す
+// （docs/progress.md#ページの生成）。reflect を指定すると、ブラウザ保存の構成の反映のスクリプトを、既存のスクリプトより前に置く
+import { getCollection } from 'astro:content';
+import curriculum from 'virtual:oslaf/curriculum';
+import type { CurriculumSubject } from '../curriculum.ts';
+import { computeUnitProgress, unmetPrereqLabeler } from '../unit-status.ts';
+import { SCROLL_KEY } from '../view-state.ts';
+import Icon from './Icon.astro';
+import Layout from './Layout.astro';
+import ReflectScript from './ReflectScript.astro';
+import StatusText from './StatusText.astro';
+
+interface Props {
+  subject: CurriculumSubject;
+  /** 完了したレッスンの完全ID */
+  completed: ReadonlySet<string>;
+  /** マップから最後に選んだユニットの完全ID（教材にあるもの） */
+  mapUnit: string | undefined;
+  /** ブラウザ保存の構成で、反映のスクリプトを置く */
+  reflect?: boolean;
+}
+const { subject, completed, mapUnit, reflect = false } = Astro.props;
+
+const entries = new Map((await getCollection('lessons')).map((entry) => [entry.id, entry.data]));
+const progress = computeUnitProgress(curriculum.subjects, completed);
+const unmetLabelsOf = unmetPrereqLabeler(curriculum.subjects);
+
+const units = subject.units.map((unit) => {
+  const unitProgress = progress.get(unit.fullId)!;
+  const lessons = unit.lessons.map((lesson) => {
+    const data = entries.get(lesson.fullId);
+    return {
+      fullId: lesson.fullId,
+      href: `/${subject.id}/${unit.id}/${lesson.id}/`,
+      title: data?.title ?? lesson.id,
+      questionCount: data?.questionCount ?? 0,
+      completed: completed.has(lesson.fullId),
+      next: unitProgress.nextLessonId === lesson.fullId,
+    };
+  });
+  const unmetLabels = unmetLabelsOf(unitProgress.unmetPrereqs);
+  return { ...unit, ...unitProgress, lessons, picked: unit.fullId === mapUnit, unmetLabels };
+});
+---
+
+<Layout title={`${subject.name}｜ユニット一覧`}>
+  <header class="app-header">
+    <div class="header-row">
+      <a class="icon-button" href="/map/">
+        <Icon name="arrow_back" />
+        <span class="visually-hidden">マップに戻る</span>
+      </a>
+      <div class="header-titles">
+        <span class="header-title">ユニット一覧</span>
+        <span class="header-subtitle">{subject.name}</span>
+      </div>
+      {/* サーバー保存の構成のログイン・アカウントのボタン（docs/auth.md#ヘッダー） */}
+      <slot name="header-end" />
+    </div>
+  </header>
+  <main class="unit-list" data-subject={subject.id}>
+    {
+      units.map((unit) => (
+        <section
+          class="unit"
+          aria-labelledby={`unit-${unit.id}`}
+          data-unit-id={unit.fullId}
+          data-map-unit={unit.picked ? '' : undefined}
+        >
+          <div class="unit-head">
+            <h2 id={`unit-${unit.id}`} class="unit-name">
+              {unit.name}
+            </h2>
+            {unit.state === 'done' && (
+              <Icon name="check_circle" class="unit-done" />
+            )}
+            <span class="unit-progress" data-testid="unit-progress">
+              {unit.done} / {unit.total}
+            </span>
+          </div>
+          <div
+            class="bar"
+            role="progressbar"
+            aria-label={`${unit.name}の完了数`}
+            aria-valuemin="0"
+            aria-valuemax={unit.total}
+            aria-valuenow={unit.done}
+          >
+            <span class="bar-fill" style={`width: ${(unit.done / unit.total) * 100}%`} />
+          </div>
+          {unit.unmetLabels && (
+            <StatusText kind="unit-prereqs" labels={unit.unmetLabels} />
+          )}
+          <ul class="lessons">
+            {unit.lessons.map((lesson) => (
+              <li>
+                <a class="lesson-row" href={lesson.href} data-lesson-id={lesson.fullId} data-next={lesson.next ? '' : undefined}>
+                  <Icon name="check" class={['lesson-check', { hidden: !lesson.completed }]} />
+                  <span class="lesson-title">
+                    {lesson.title}
+                    {lesson.completed && <StatusText kind="lesson-done" />}
+                    {lesson.next && <StatusText kind="lesson-next" />}
+                  </span>
+                  <span class="lesson-end" data-testid="lesson-end">
+                    <span>{lesson.questionCount}問</span>
+                    <Icon name="chevron_right" />
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))
+    }
+  </main>
+  {reflect && <ReflectScript view="unit-list" />}
+  {/* バンドルしないスクリプトとする。パッケージの .astro のバンドルするスクリプトは、node_modules がシンボリックリンクの場合に開発サーバーで読み込めないため */}
+  <script is:inline define:vars={{ scrollKey: SCROLL_KEY }}>
+    // スクロール位置の保存と復元、マップから選んだユニットへのスクロール（docs/progress.md#表示状態の保存、docs/unit-list.md#url）
+    const main = document.querySelector('main[data-subject]');
+    const subject = main.dataset.subject;
+
+    // 再読み込みと履歴の移動で、ブラウザにスクロール位置を復元させない（復元は保存した値でのみ行う）
+    history.scrollRestoration = 'manual';
+
+    // ページキャッシュから復元された場合（サーバー保存の構成の no-store でも、ブラウザによっては起こる）は、古い表示と、保存したスクロール位置が残らないよう読み込み直す
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted) window.location.reload();
+    });
+
+    /** 保存したスクロール位置を読んで削除する。読めない場合は undefined */
+    function takeSavedScroll() {
+      try {
+        const raw = sessionStorage.getItem(scrollKey);
+        sessionStorage.removeItem(scrollKey);
+        return raw ? JSON.parse(raw) : undefined;
+      } catch {
+        return undefined;
+      }
+    }
+
+    /** 要素の縦の中心を、固定表示のヘッダーを除いた表示領域の中央に合わせる（ページの端では可能な範囲で） */
+    function center(element) {
+      const headerBottom = document.querySelector('header')?.getBoundingClientRect().bottom ?? 0;
+      const rect = element.getBoundingClientRect();
+      const top = window.scrollY + (rect.top + rect.bottom) / 2 - (headerBottom + window.innerHeight) / 2;
+      window.scrollTo(0, Math.max(0, top));
+    }
+
+    const saved = takeSavedScroll();
+    const url = new URL(window.location.href);
+    const fromMap = url.searchParams.get('from') === 'map';
+    if (fromMap) {
+      // 再読み込みで再びスクロールしないよう、URLから取り除く
+      url.searchParams.delete('from');
+      history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+
+    // フォントの読み込みで高さが変わるため、読み込みの後にスクロールする
+    document.fonts.ready.then(() => {
+      if (fromMap) {
+        const picked = main.querySelector('[data-map-unit]');
+        if (picked) center(picked);
+      } else if (saved?.subject === subject && typeof saved.y === 'number') {
+        window.scrollTo(0, saved.y);
+      }
+    });
+
+    // 修飾キーのない主ボタンのクリック（Enterキーを含む）でのみ保存する。別のタブで開く操作では、元のタブは移動しない
+    main.addEventListener('click', (event) => {
+      if (!(event.target instanceof Element) || !event.target.closest('a.lesson-row')) return;
+      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      try {
+        sessionStorage.setItem(scrollKey, JSON.stringify({ subject, y: window.scrollY }));
+      } catch {
+        // 保存できない場合は、戻ったときに復元しない
+      }
+    });
+  </script>
+</Layout>
+

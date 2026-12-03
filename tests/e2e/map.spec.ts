@@ -2,12 +2,13 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { expectIcon, expectNoHorizontalScroll, expectNoLigatureText, icon } from '../helpers/lesson.ts';
-import { sampleCurriculum } from '../helpers/sample-map.ts';
 import { blockExternal, startServer, type TestServer } from '../helpers/server.ts';
 import {
   contrastRatio,
   expectCentered,
+  expectedHighlight,
   expectNotScrolled,
+  highlighted,
   listLink,
   mapColumns,
   mapEdge,
@@ -16,12 +17,16 @@ import {
   mapNode,
   mapNodes,
   mapScroll,
+  prereqPairs,
+  sampleUnits,
   seedSampleProgress,
   styleOf,
   tokenColor,
   unitRegion,
 } from '../helpers/unit-list.ts';
 import { exampleDirs } from './global-setup.ts';
+
+const units = sampleUnits;
 
 let server: TestServer;
 test.beforeAll(async () => {
@@ -37,35 +42,6 @@ const openMap = (page: Page) => page.goto(`${server.url}/map/`);
 /** マップから最後に選んだユニットのCookieを、実装の書き込みと同じ形式（encodeURIComponent）で設定する */
 const pickUnit = (page: Page, unitId: string) =>
   page.context().addCookies([{ name: 'oslaf_map_unit', value: encodeURIComponent(unitId), url: server.url }]);
-
-const units = sampleCurriculum().subjects.flatMap((subject) => subject.units);
-/** 前提の関係（前提 → 対象） */
-const prereqPairs = units.flatMap((unit) => unit.prereqs.map((prereq) => [prereq, unit.fullId] as const));
-
-/** 強調中のユニットの枠と矢印 */
-async function highlighted(page: Page) {
-  const nodes = await page.locator('button[data-unit][data-highlight]').evaluateAll((els) => els.map((el) => el.getAttribute('data-unit')));
-  const edges = await page
-    .locator('path[data-from][data-to][data-highlight]')
-    .evaluateAll((els) => els.map((el) => `${el.getAttribute('data-from')} → ${el.getAttribute('data-to')}`));
-  return { nodes: nodes.sort(), edges: edges.sort() };
-}
-
-/** target と前提をたどったユニット（exclude を除く）と、その間の矢印 */
-function expectedHighlight(target: string, exclude?: string) {
-  const set = new Set<string>([target]);
-  const walk = (id: string) => {
-    for (const prereq of units.find((unit) => unit.fullId === id)!.prereqs) {
-      if (!set.has(prereq)) {
-        set.add(prereq);
-        walk(prereq);
-      }
-    }
-  };
-  walk(target);
-  const edges = prereqPairs.filter(([from, to]) => set.has(from) && set.has(to)).map(([from, to]) => `${from} → ${to}`);
-  return { nodes: [...set].filter((id) => id !== exclude).sort(), edges: edges.sort() };
-}
 
 test('ユニット一覧の戻るボタンでマップへ、マップの戻るボタンで遷移元の科目のユニット一覧へ移る', async ({ page }) => {
   await page.goto(`${server.url}/phys/`);

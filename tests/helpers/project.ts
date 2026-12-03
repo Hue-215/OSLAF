@@ -25,7 +25,12 @@ function ensureFrameworkLink() {
 export type Files = Record<string, string | Buffer | null>;
 
 export interface ProjectOptions {
-  /** integrationの設定。JSONとして astro.config.mjs に埋め込む */
+  /**
+   * 進捗の保存先（docs/progress.md#構成）。省略時は 'server'。
+   * 'browser' ではアダプターと Actions の再エクスポートを置かない（docs/distribution.md#astroconfigmjs）
+   */
+  progress?: 'browser' | 'server';
+  /** integrationの設定。progress に重ねて、JSONとして astro.config.mjs に埋め込む */
   integration?: Record<string, unknown>;
   /** defineConfig に追加する設定（JSONとして埋め込む） */
   astroConfig?: Record<string, unknown>;
@@ -40,6 +45,8 @@ export function createProject(name: string, files: Files, options: ProjectOption
   ensureFrameworkLink();
   mkdirSync(projectsRoot, { recursive: true });
   const dir = options.dir ?? mkdtempSync(join(projectsRoot, `${name}-`));
+  const progress = options.progress ?? 'server';
+  const server = progress === 'server';
   const defaults: Files = {
     'package.json': JSON.stringify(
       { name: `fixture-${name}`, private: true, type: 'module', dependencies: options.dependencies ?? {} },
@@ -48,18 +55,18 @@ export function createProject(name: string, files: Files, options: ProjectOption
     ),
     'astro.config.mjs': [
       "import { defineConfig } from 'astro/config';",
-      "import node from '@astrojs/node';",
+      ...(server ? ["import node from '@astrojs/node';"] : []),
       "import oslaf from 'oslaf';",
       '',
       'export default defineConfig({',
-      "  adapter: node({ mode: 'standalone' }),",
-      `  integrations: [oslaf(${JSON.stringify(options.integration ?? {})})],`,
+      ...(server ? ["  adapter: node({ mode: 'standalone' }),"] : []),
+      `  integrations: [oslaf(${JSON.stringify({ progress, ...options.integration })})],`,
       `  ...${JSON.stringify(options.astroConfig ?? {})},`,
       '});',
       '',
     ].join('\n'),
     'src/content.config.ts': "export { collections } from 'oslaf/content';\n",
-    'src/actions/index.ts': "export { server } from 'oslaf/actions';\n",
+    'src/actions/index.ts': server ? "export { server } from 'oslaf/actions';\n" : null,
   };
   for (const [path, content] of Object.entries({ ...defaults, ...files })) {
     if (content === null) continue;

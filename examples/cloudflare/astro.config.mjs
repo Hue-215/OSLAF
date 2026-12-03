@@ -7,5 +7,5 @@ export default defineConfig({
   adapter: cloudflare({ imageService: 'compile' }),
   // セッションを使わないため、KVのバインディングを作らない
   session: false,
-  integrations: [oslaf()],
+  integrations: [oslaf({ progress: 'server' })],
 });
