@@ -136,6 +136,10 @@ export function createAuth(db: Database, config: EnabledAuthConfig) {
   return betterAuth({
     baseURL: config.url,
     basePath: '/api/auth',
+    // secrets を省略すると、Better Auth は環境変数 BETTER_AUTH_SECRETS を読み、secret より優先して使うため、明示する。
+    // secret は、secrets を指定する前に暗号化した値（版の接頭辞のない値）の復号に使われる。
+    // 省略すると環境変数 BETTER_AUTH_SECRET や AUTH_SECRET を読むため、これも明示する
+    secrets: [{ version: 1, value: config.secret }],
     secret: config.secret,
     trustedOrigins: [config.url],
     database: drizzleAdapter(db.orm, { provider: 'sqlite', schema: authSchema }),

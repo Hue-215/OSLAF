@@ -16,6 +16,7 @@ const opened: Database[] = [];
 afterEach(() => {
   for (const db of opened.splice(0)) db.close();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 function tempDb(): { db: Database; path: string } {
@@ -76,6 +77,16 @@ describe('getUserId', () => {
     expect(await getUserId(config, db, cookieHeaders(await signedSessionToken(hanako.token!, 'y'.repeat(40))))).toBeUndefined();
     expect(await getUserId(config, db, cookieHeaders(await signedSessionToken('token-expired-0123456789abcd')))).toBeUndefined();
     expect(await getUserId(config, db, cookieHeaders(await signedSessionToken('token-missing-0123456789abcd')))).toBeUndefined();
+  });
+
+  it('環境変数 BETTER_AUTH_SECRETS を設定しても、OSLAF_AUTH_SECRET で署名を検証する', async () => {
+    const { db, path } = tempDb();
+    seed(path, hanako);
+    const other = 'z'.repeat(40);
+    vi.stubEnv('BETTER_AUTH_SECRETS', `1:${other}`);
+
+    expect(await getUserId(config, db, cookieHeaders(await signedSessionToken(hanako.token!)))).toBe('u-hanako');
+    expect(await getUserId(config, db, cookieHeaders(await signedSessionToken(hanako.token!, other)))).toBeUndefined();
   });
 });
 
