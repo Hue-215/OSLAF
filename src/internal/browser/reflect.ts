@@ -3,7 +3,7 @@
 // ページは完了なし・Cookieなしの状態で生成されるため、ブラウザの保存先から読んだ状態で、サーバー保存の構成と同じ表示にする。
 // ページの既存のスクリプトより前に同期的に実行し、既存のスクリプトが反映後の表示を前提にできるようにする
 import { readCompletions } from '../browser-progress.ts';
-import { computeUnitProgress, withAncestors } from '../unit-status.ts';
+import { computeUnitProgress, unmetPrereqLabeler, withAncestors } from '../unit-status.ts';
 import { COOKIE_MAX_AGE, LAST_SUBJECT_COOKIE, MAP_UNIT_COOKIE, resolveLastSubject, resolveMapUnit } from '../view-state.ts';
 import { REFLECT_DATA_ID, REFLECT_TEMPLATE_ID, type ReflectData, type ReflectPart, type ReflectView } from './reflect-data.ts';
 
@@ -49,6 +49,12 @@ function part(name: ReflectPart): HTMLElement {
   return element;
 }
 
+/** aria-current="true" を付け外す（値が必要なため、toggleAttribute は使えない） */
+function setCurrent(element: Element, current: boolean) {
+  if (current) element.setAttribute('aria-current', 'true');
+  else element.removeAttribute('aria-current');
+}
+
 /** 起動時：前回の科目のユニット一覧へ移る。履歴に / を残さない */
 function reflectIndex(data: ReflectData) {
   const subject = resolveLastSubject(data, readCookie(LAST_SUBJECT_COOKIE));
@@ -62,7 +68,7 @@ function reflectUnitList(data: ReflectData) {
   const mapUnit = resolveMapUnit(data, readCookie(MAP_UNIT_COOKIE));
   const completed = completedLessonIds();
   const progress = computeUnitProgress(data.subjects, completed);
-  const labels = new Map(data.subjects.flatMap((subject) => subject.units.map((unit) => [unit.fullId, `${unit.name}（${subject.name}）`])));
+  const unmetLabelsOf = unmetPrereqLabeler(data.subjects);
 
   for (const section of main.querySelectorAll<HTMLElement>('section[data-unit-id]')) {
     const unitId = section.dataset.unitId!;
@@ -70,13 +76,14 @@ function reflectUnitList(data: ReflectData) {
     section.toggleAttribute('data-map-unit', unitId === mapUnit);
 
     const head = section.querySelector('.unit-head')!;
+    const counter = head.querySelector('.unit-progress')!;
     head.querySelector('.unit-done')?.remove();
     if (unit.state === 'done') {
       const icon = part('check-circle');
       icon.classList.add('unit-done');
-      head.querySelector('.unit-progress')!.before(icon);
+      counter.before(icon);
     }
-    head.querySelector('.unit-progress')!.textContent = `${unit.done} / ${unit.total}`;
+    counter.textContent = `${unit.done} / ${unit.total}`;
 
     const bar = section.querySelector<HTMLElement>('.bar')!;
     bar.setAttribute('aria-valuenow', String(unit.done));
@@ -86,7 +93,7 @@ function reflectUnitList(data: ReflectData) {
     if (unit.unmetPrereqs.length > 0) {
       // 文言の先頭（未完了の前提：）は template にあり、ユニット名の一覧を続ける
       const prereqs = part('unit-prereqs');
-      prereqs.append(unit.unmetPrereqs.map((id) => labels.get(id)).join('、'));
+      prereqs.append(unmetLabelsOf(unit.unmetPrereqs));
       bar.after(prereqs);
     }
 
@@ -119,8 +126,7 @@ function reflectMap(data: ReflectData) {
     if (unit.state === 'doing') state.replaceChildren(`${unit.done} / ${unit.total}`);
     else if (unit.state === 'done') state.replaceChildren(part('check-circle'), part('map-done'));
     else state.replaceChildren();
-    if (unitId === mapUnit) node.setAttribute('aria-current', 'true');
-    else node.removeAttribute('aria-current');
+    setCurrent(node, unitId === mapUnit);
     node.toggleAttribute('data-highlight', highlight.has(unitId) && unitId !== mapUnit);
   }
 
@@ -137,8 +143,7 @@ function reflectMap(data: ReflectData) {
   edgeLayer.append(...off, ...on);
 
   for (const column of document.querySelectorAll<HTMLElement>('[data-testid="map-column"]')) {
-    if (column.dataset.subject === source.id) column.setAttribute('aria-current', 'true');
-    else column.removeAttribute('aria-current');
+    setCurrent(column, column.dataset.subject === source.id);
   }
   document.querySelector('[data-source-link]')!.setAttribute('href', `/${source.id}/?from=map`);
 }

@@ -5,7 +5,7 @@
 import { getCollection } from 'astro:content';
 import curriculum from 'virtual:oslaf/curriculum';
 import type { CurriculumSubject } from '../curriculum.ts';
-import { computeUnitProgress } from '../unit-status.ts';
+import { computeUnitProgress, unmetPrereqLabeler } from '../unit-status.ts';
 import { SCROLL_KEY } from '../view-state.ts';
 import Icon from './Icon.astro';
 import Layout from './Layout.astro';
@@ -25,9 +25,7 @@ const { subject, completed, mapUnit, reflect = false } = Astro.props;
 
 const entries = new Map((await getCollection('lessons')).map((entry) => [entry.id, entry.data]));
 const progress = computeUnitProgress(curriculum.subjects, completed);
-const unitLabels = new Map(
-  curriculum.subjects.flatMap((other) => other.units.map((unit) => [unit.fullId, `${unit.name}（${other.name}）`] as const)),
-);
+const unmetLabelsOf = unmetPrereqLabeler(curriculum.subjects);
 
 const units = subject.units.map((unit) => {
   const unitProgress = progress.get(unit.fullId)!;
@@ -42,7 +40,7 @@ const units = subject.units.map((unit) => {
       next: unitProgress.nextLessonId === lesson.fullId,
     };
   });
-  const unmetLabels = unitProgress.unmetPrereqs.map((id) => unitLabels.get(id)).join('、');
+  const unmetLabels = unmetLabelsOf(unitProgress.unmetPrereqs);
   return { ...unit, ...unitProgress, lessons, picked: unit.fullId === mapUnit, unmetLabels };
 });
 ---

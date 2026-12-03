@@ -49,9 +49,12 @@ const resolvePath = (path: string) => fileURLToPath(new URL(path, import.meta.ur
  * 型では必須だが、JavaScriptの設定ファイルから省略・誤りの値が渡りうるため、実行時に判定する
  */
 function resolveProgress(value: unknown, adapterName: string | undefined): ProgressStorage {
-  if (value === undefined) throw new Error('The progress option is required. Set progress to "browser" or "server" in oslaf()');
-  if (value !== 'browser' && value !== 'server')
+  if (value === undefined) {
+    throw new Error('The progress option is required. Set progress to "browser" or "server" in oslaf()');
+  }
+  if (value !== 'browser' && value !== 'server') {
     throw new Error(`Unsupported progress storage "${String(value)}". Use "browser" or "server"`);
+  }
   if (value === 'browser' && adapterName !== undefined) {
     throw new Error('An adapter cannot be used when progress is "browser". Remove the adapter');
   }

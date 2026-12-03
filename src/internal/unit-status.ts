@@ -80,3 +80,12 @@ export function withAncestors(prereqsOf: (id: string) => readonly string[] | und
   walk(id);
   return result;
 }
+
+/**
+ * 未完了の前提の表示のうち、ユニット名の一覧（「ユニット名（科目名）」を「、」でつなぐ。docs/unit-list.md#ユニット一覧）を返す関数を作る。
+ * サーバー保存の構成の描画と、ブラウザ保存の構成の反映のスクリプトが共有する
+ */
+export function unmetPrereqLabeler(subjects: readonly { name: string; units: readonly { fullId: string; name: string }[] }[]) {
+  const labels = new Map(subjects.flatMap((subject) => subject.units.map((unit) => [unit.fullId, `${unit.name}（${subject.name}）`])));
+  return (unmetPrereqs: readonly string[]): string => unmetPrereqs.map((id) => labels.get(id)).join('、');
+}
