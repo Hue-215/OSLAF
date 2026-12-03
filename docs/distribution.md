@@ -38,7 +38,7 @@ src/actions/index.ts             サーバー保存の構成のみ
 <ディレクトリ>/subject.yaml ...   自作の科目（任意）
 ```
 
-進捗の保存先により、ブラウザ保存の構成（標準）とサーバー保存の構成（試験的な機能）がある（[進捗と表示状態の保存](progress.md#構成)）。本節の例はブラウザ保存の構成とし、サーバー保存の構成の違いは各項に示す。
+進捗の保存先により、ブラウザ保存の構成（標準）とサーバー保存の構成（試験的な機能で、利用を推奨しない）がある（[進捗と表示状態の保存](progress.md#構成)）。本節の例はブラウザ保存の構成とし、サーバー保存の構成の違いは各項に示す。
 
 本節と次節の例のバージョンは、本書の作成時の値とする。最新の値は`examples/`の各ファイルを参照する。
 
@@ -278,7 +278,7 @@ docs/                  仕様書
 - npmのgit依存はリポジトリのルートのパッケージのみを取り込むため、フレームワークのパッケージはルートに置く。`files`には`src`を挙げる。同梱のTypstのパッケージとフォントは`src/internal/typst/`に置き、`src`に含める
 - `.astro`、`.ts`、`.tsx`のソースをそのまま配布し、パッケージのビルド手順と`prepare`スクリプトは設けない。Astroは、`astro`を`peerDependencies`に持つパッケージを、Viteで変換する対象に含めるためである（`node_modules`にコピーしたパッケージで、`.ts`のintegrationのエントリーポイントと`.tsx`のコンポーネントのビルドを確認した）
 - `examples/static`、`examples/curriculum`、`examples/cloudflare`は、フレームワークを`file:../..`、`examples/subject`を`file:../subject`で参照する。`examples/subject`は、`devDependencies`のフレームワークを`file:../..`で参照する。利用者が雛形としてコピーする場合は、gitのタグの参照に書き換える
-- `npm create`による雛形の作成は、名称（仮称）の確定後に検討する
+- `npm create`による雛形の作成は、必要になった時点で検討する
 
 ## 静的ホスティング
 
@@ -295,7 +295,7 @@ src/content.config.ts
 - ビルドはNode.jsのみで行う（`npm ci`と`astro build`）。OSはLinuxかmacOSとする（Windowsでは数式と図を変換できない。[変換の制限](content-schema.md#変換の制限)）
 - `dist/`の内容を、ホスティングのルートに置く。リンクはルートからのパス（`/map/`など）のため、`base`を設定した配置（GitHub Pagesのプロジェクトのサイト`https://<所有者>.github.io/<リポジトリ>/`など）では動作しない。Cloudflare Workersの静的なファイルの配信、GitHub Pagesのユーザー・組織のサイトか独自ドメインなどを使う
 - 認証はなく、進捗は端末のブラウザごとに保存する。公開したURLを共有しても、進捗は端末ごとに分かれる
-- 自動デプロイは設けない。CloudflareのAPIトークンをGitHubに置かずにWorkersへ公開する方法を[Issue #76](https://github.com/Hue-215/OSLAF/issues/76)で調べ、2026年12月時点のCloudflareの仕様では難しいため見送った
+- 自動デプロイは設けない。CloudflareのAPIトークンをGitHubに置かずにWorkersへ公開する方法を[Issue #76](https://github.com/Hue-215/OSLAF/issues/76)で調べ、2026年12月時点のCloudflareの仕様では難しいため見送った（Workers Buildsの扱いは[Cloudflare](#cloudflare)に示す）
 
 ## Node.jsのサーバー
 
@@ -353,7 +353,9 @@ export default defineConfig({
 - npm 11.20以降では`workerd`のインストールスクリプトが既定で実行されないが、承認（`allowScripts`）は不要。実行しなくても、ビルドと`astro preview`が動作することを`examples/cloudflare`のE2Eで確認している（`astro dev`は、`@astrojs/cloudflare` 14.4.9で手動で確認した）
 - ローカルでは、`astro dev`と`astro preview`が、`.wrangler/state`のローカルのD1を使う。`.gitignore`に`.wrangler/`を加える
 
-公開の手順は次のとおり。ビルドはNode.jsのみで行える。Cloudflareのビルド環境（Workers Builds）でのビルドの可否は、[Issue #76](https://github.com/Hue-215/OSLAF/issues/76)で扱う。
+ビルドはNode.jsのみで行える。Cloudflareのビルド環境（Workers Builds）でもビルドできる（[Issue #77](https://github.com/Hue-215/OSLAF/issues/77)で確認した）が、推奨しない。Workers Buildsはビルドと公開を同じ環境で行うため、手順2のようにトークンをビルドのプロセスから分けられない。また、2026年12月時点のCloudflareの仕様では、トークンの範囲をWorkerに限れず、アカウント内のすべてのWorker・KV・R2に及ぶ。使う場合は、カリキュラム専用のアカウントに限る（[Issue #76](https://github.com/Hue-215/OSLAF/issues/76)）。
+
+公開の手順は次のとおり。
 
 1. `npx wrangler d1 create oslaf`でD1を作成し、出力のIDを`wrangler.jsonc`の`database_id`に書く
 2. `astro build`を実行する。Cloudflareのトークンは、ビルドのプロセスの環境変数に置かない。ビルドでは依存のコード（インストールスクリプトを含む）が実行されるため

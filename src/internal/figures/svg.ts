@@ -224,7 +224,7 @@ export function checkFigureSvg(root: Element, prefix: string): string[] {
         return `The ${name} attribute of image must be a PNG or JPEG data: URL`;
       }
     }
-    // 表示の属性もブラウザーがCSSとして解析し、エスケープ（\75 rl( など）を解決するため、すべての属性で禁止する
+    // 表示の属性もブラウザがCSSとして解析し、エスケープ（\75 rl( など）を解決するため、すべての属性で禁止する
     if (value.includes('\\') || (CSS_VALUED.has(name) && value.includes('/*'))) {
       return `The ${name} attribute of ${tagName} must not contain CSS escapes or comments`;
     }
