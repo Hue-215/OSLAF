@@ -634,16 +634,18 @@ describe('段階と図の変換の失敗', () => {
     }
   });
 
-  it('数式の変換結果に書けない要素があると、MDXのパス、理由、数式の行を表示してビルドが失敗する', async () => {
+  it('数式の変換結果に書けない要素があると、MDXのパス、理由、数式の行を表示してビルドが失敗する。キャッシュから読んでも失敗する', async () => {
     const dir = createProject(
       'math-unsafe',
       curriculumWith({ 'a/u1/l1.mdx': lessonMdx('レッスン', '\n$x + #html.elem("script")[alert(1)]$\n') }),
     );
 
-    const { code, output } = await build(dir);
+    for (const attempt of ['1回目', '2回目（キャッシュ）']) {
+      const { code, output } = await build(dir);
 
-    expect(code).not.toBe(0);
-    expect(output).toMatch(/a\/u1\/l1\.mdx: The script element is not allowed in math \(math at line \d+\)/);
+      expect(code, `${attempt}\n${output}`).not.toBe(0);
+      expect(output).toMatch(/a\/u1\/l1\.mdx: The script element is not allowed in math \(math at line \d+\)/);
+    }
   });
 });
 

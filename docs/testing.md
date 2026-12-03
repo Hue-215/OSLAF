@@ -14,7 +14,7 @@
 
 テストは、Node.jsと、E2Eが使うPlaywrightのChromium（`npx playwright install --with-deps chromium`）を導入した環境で実行する。数式と図の変換はNode.jsのみで動作し、専用のイメージを要しない。
 
-システムのフォントを使わないことの確認（[変換の制限](content-schema.md#変換の制限)）は、Linuxでのみ実行する。macOS・Windowsではシステムのフォントの検索を止められないため、スキップする。CIの`ubuntu-latest`で実行される。
+システムのフォントを使わないことの確認（[変換の制限](content-schema.md#変換の制限)）は、Linuxでのみ実行する。macOSではシステムのフォントの検索を止められず、Windowsでは変換自体を行わないため、スキップする。CIの`ubuntu-latest`で実行される。
 
 | コマンド | 内容 |
 | --- | --- |

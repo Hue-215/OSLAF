@@ -2,7 +2,7 @@
 import type { Element, ElementContent, Root } from 'hast';
 import { visit } from 'unist-util-visit';
 
-/** 図の要素か。.tex・.py の図（remark-figures）と画像 */
+/** 図の要素か。.typ の図（remark-figures）と画像 */
 function isFigure(node: ElementContent): boolean {
   if (node.type !== 'element') return false;
   if (node.tagName === 'img') return true;

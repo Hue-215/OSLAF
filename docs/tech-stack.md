@@ -30,7 +30,7 @@ OSLAF（Open-source learning application framework、仮称）の技術選定。
 
 | 項目 | 選定 | 備考 |
 | --- | --- | --- |
-| ライセンス | MIT | 配布物に含まれるnpm依存（フレームワークの`dependencies`と、その推移的な依存）はMIT・BSD・Apache-2.0・ISC・0BSD・パブリックドメイン（Unlicense、CC0-1.0）に限定し、license-checkerで確認。利用者が導入するAstroとアダプター（`@astrojs/node`、`@astrojs/cloudflare`）、`wrangler`、その依存は対象外とする。`OR`の式は、いずれかが許可されていれば可とする。フォントのパッケージは例外とし、`@fontsource-variable/noto-sans-jp`（SIL OFL 1.1）を許可する。フレームワークに同梱するフォントとTypstのパッケージ（[教材の構成](content-schema.md#同梱するtypstのパッケージ)）は、npmの依存でないためlicense-checkerでは確認できず、同梱・更新の時点で確認する。フォントはNoto Sans JPとSTIX Two MathのOTF（SIL OFL 1.1。字形を図に埋め込むことを許可している）。Typstのパッケージは、npm依存と同じ許可の範囲に加え、CeTZ（LGPL-3.0-or-later）を許可する。CeTZは改変せずにソースのまま同梱し、ライセンスの文書を添える。図の出力（SVG）はCeTZの派生物にあたらないと判断した |
+| ライセンス | MIT | 配布物に含まれるnpm依存（フレームワークの`dependencies`と、その推移的な依存）はMIT・BSD・Apache-2.0・ISC・0BSD・パブリックドメイン（Unlicense、CC0-1.0）に限定し、license-checkerで確認。利用者が導入するAstroとアダプター（`@astrojs/node`、`@astrojs/cloudflare`）、`wrangler`、その依存は対象外とする。`OR`の式は、いずれかが許可されていれば可とする。フォントのパッケージは例外とし、`@fontsource-variable/noto-sans-jp`（SIL OFL 1.1）を許可する。フレームワークに同梱するフォントとTypstのパッケージ（[教材の構成](content-schema.md#同梱するtypstのパッケージ)）は、npmの依存でないためlicense-checkerでは確認できず、同梱・更新の時点で確認する。フォントはNoto Sans JP（TTF）とSTIX Two Math（OTF・WOFF2）（SIL OFL 1.1。字形を図に埋め込むことを許可している）。Typstのパッケージは、npm依存と同じ許可の範囲に加え、CeTZ（LGPL-3.0-or-later）を許可する。CeTZは改変せずにソースのまま同梱し、ライセンスの文書を添える。図の出力（SVG）はCeTZの派生物にあたらないと判断した |
 | フレームワーク | Astro（ブラウザ保存の構成はアダプターなし。サーバー保存の構成は@astrojs/node（standalone）または@astrojs/cloudflare） | 標準のブラウザ保存の構成は、全ページを静的生成する（[進捗と表示状態の保存](progress.md#構成)）。試験的な機能のサーバー保存の構成は、教材ページを静的生成し、ユーザーの状態を扱うページのみ`prerender = false`とする。アダプターは利用者が選ぶ（[配布とリポジトリの構成](distribution.md#アダプター)） |
 | UI | React | 出題画面などをislandとして配置 |
 | アイコン | Material Symbols（Outlined）のSVG（`@material-symbols/svg-400`、`@material-symbols/svg-600`） | Apache-2.0。使用するアイコンのみをビルド時にインラインのSVGとして埋め込む（全アイコンを含むフォント（約4.0MB）を配信しないため。[Issue #42](https://github.com/Hue-215/OSLAF/issues/42)で決定）。ウェイトは400と600の2種を使い分ける。パッケージのSVGは光学サイズ48pxの字形のため、24pxで表示すると、可変フォントを光学サイズ24pxで描画した場合より線が約2割細い。フォントから字形を生成する案、`svg-500`・`svg-700`で代用する案と比較し、この差を許容した。使い方は[出題画面と学習フロー](lesson-screen.md#デザイントークン) |
@@ -50,7 +50,7 @@ OSLAF（Open-source learning application framework、仮称）の技術選定。
 | テスト | Vitest + Playwright Test | [テスト](testing.md) |
 | リンター・フォーマッター | Biome | ESLint + Prettierより依存が少なく（プラグインなしで`.astro`・`.tsx`を扱える）、設定が単純なため。型情報を使う規則はないが、型の検査は`tsc --noEmit`（strict）が担う。版ごとに規則・整形の結果が変わるため、版を固定する。`.astro`はテンプレートを含めて扱う（experimentalの機能）。対象と使い方は[テスト](testing.md#静的な検査) |
 | メッセージの言語 | 英語 | フレームワークが出力するメッセージ（ビルド時の検証の誤り、図の変換の失敗、例外、サーバーのログ）。日本語のフォントやロケールのない端末・CIのログでも読めるようにするため。科目名・パス・ツールのエラー出力など、教材やツールに由来する値はそのまま埋め込む。検証の誤りの見出しは`Content validation failed`。学習者が見る画面の文言は日本語 |
-| デプロイ | 静的ホスティング、Docker、Cloudflare Workers（wrangler） | ブラウザ保存の構成は、`dist/`を静的なファイルを配信するホスティングのルートに置く（[静的ホスティング](distribution.md#静的ホスティング)）。ビルドはNode.jsのみで行える。サーバー保存の構成で`@astrojs/node`を使う場合は、`node dist/server/entry.mjs`で起動する（[Node.jsのサーバー](distribution.md#nodejsのサーバー)）。Dockerfileの雛形は、ビルドに専用のツールが不要になったため廃止した。Cloudflare Workersは、ビルドの後に`wrangler deploy`で公開する（[Cloudflare](distribution.md#cloudflare)） |
+| デプロイ | 静的ホスティング、Node.jsのサーバー、Cloudflare Workers（wrangler） | ブラウザ保存の構成は、`dist/`を静的なファイルを配信するホスティングのルートに置く（[静的ホスティング](distribution.md#静的ホスティング)）。ビルドはNode.jsのみで行える。サーバー保存の構成で`@astrojs/node`を使う場合は、`node dist/server/entry.mjs`で起動する（[Node.jsのサーバー](distribution.md#nodejsのサーバー)）。Dockerfileの雛形は、ビルドに専用のツールが不要になったため廃止した。Cloudflare Workersは、ビルドの後に`wrangler deploy`で公開する（[Cloudflare](distribution.md#cloudflare)） |
 
 ## 未決
 

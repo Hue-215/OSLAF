@@ -104,9 +104,10 @@ for (const [colorScheme, foreground] of [
     await page.emulateMedia({ colorScheme });
     await page.goto(`${server.url}/math/trig/unit-circle/`);
 
-    const svg = page.locator('main .oslaf-figure svg').first();
-    await expect(svg).toBeVisible();
-    expect(await svg.evaluate((element) => getComputedStyle(element).fill)).toBe(foreground);
+    // ルートの svg は加工で常に currentColor になるため、図の中の要素（線）で確認する
+    const line = page.locator('main .oslaf-figure svg [stroke]').first();
+    await expect(page.locator('main .oslaf-figure svg').first()).toBeVisible();
+    expect(await line.evaluate((element) => getComputedStyle(element).stroke)).toBe(foreground);
   });
 }
 

@@ -5,7 +5,15 @@ import type { Element, ElementContent, Parent, Root } from 'hast';
 import { fromHtml } from 'hast-util-from-html';
 import { visit } from 'unist-util-visit';
 import type { VFile } from 'vfile';
-import { type CacheOptions, COMMON_CONVERTER_SOURCE, cached, compileTypst, formatDiagnostic, TypstError } from '../typst/compiler.ts';
+import {
+  type CacheOptions,
+  COMMON_CONVERTER_SOURCE,
+  cached,
+  compileTypst,
+  formatDiagnostic,
+  type TypstDiagnostic,
+  TypstError,
+} from '../typst/compiler.ts';
 import { checkMathml } from './mathml.ts';
 
 /** 変換に失敗した場合の誤り。message に、MDX のパスと数式の行、Typst のエラーメッセージを含む */
@@ -49,14 +57,18 @@ function singleMath(html: string): Element | undefined {
   return !outside && found.length === 1 ? found[0] : undefined;
 }
 
-/** 1つの数式を変換し、検査した math 要素を返す */
-async function convertMath(value: string, display: boolean, options: RehypeMathOptions): Promise<Element> {
+/** 数式の中の位置は、$ で包んだソースの位置で、本文の位置とずれるため表示しない。位置は数式の開始の行で示す */
+const withoutPosition = (diagnostic: TypstDiagnostic): string => formatDiagnostic({ ...diagnostic, position: undefined });
+
+/** 1つの数式を変換し、検査した math 要素を返す。警告は warn に渡す（変換したときのみ） */
+async function convertMath(value: string, display: boolean, options: RehypeMathOptions, warn: (message: string) => void): Promise<Element> {
   // Typst では、前後に空白を置いた $ ... $ がディスプレイ数式となる
   const source = display ? `$ ${value} $` : `$${value.trim()}$`;
   const html = await cached(options, display ? 'math-display' : 'math-inline', value, CONVERTER_SOURCE, async () => {
     const result = await compileTypst({ target: 'html', source, lineOffset: 0 });
-    if (result.errors.length > 0) throw new MathError(result.errors.map(formatDiagnostic).join('\n'));
-    return result.output ?? '';
+    if (!result.ok) throw new MathError(result.errors.map(withoutPosition).join('\n'));
+    for (const warning of result.warnings) warn(withoutPosition(warning));
+    return result.output;
   });
   const math = singleMath(html);
   if (!math) throw new MathError('The math must consist of a single equation');
@@ -92,13 +104,14 @@ export default function rehypeMath(options: RehypeMathOptions) {
     // 同じMDXのすべての数式の誤りを、まとめて表示する
     const results = await Promise.allSettled(
       targets.map(async ({ parent, node, source, display }) => {
+        const line = node.position?.start.line;
+        const at = line !== undefined ? ` (math at line ${line})` : '';
+        const warn = (message: string) => console.warn(`[oslaf] ${file.path}: ${message}${at}`);
         try {
-          const math = await convertMath(source, display, options);
+          const math = await convertMath(source, display, options, warn);
           parent.children[parent.children.indexOf(node)] = math;
         } catch (error) {
           if (!(error instanceof MathError || error instanceof TypstError)) throw error;
-          const line = node.position?.start.line;
-          const at = line !== undefined ? ` (math at line ${line})` : '';
           throw new MathError(
             error.message
               .split('\n')

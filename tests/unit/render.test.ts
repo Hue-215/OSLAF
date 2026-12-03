@@ -1,4 +1,5 @@
 // 図の変換と、Typst の変換の制限（docs/content-schema.md#図の変換、docs/content-schema.md#変換の制限）
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -103,13 +104,27 @@ describe('変換の制限', () => {
     expect(message).toContain('cetz:0.5.3');
   });
 
-  it('ワークスペースの外のファイルは読めない', async () => {
+  it('絶対パスは空のワークスペースの中として解決され、ほかのファイルを読めない', async () => {
     const outside = join(mkdtempSync(join(tmpdir(), 'oslaf-outside-')), 'secret.txt');
     writeFileSync(outside, 'secret');
 
     const { error } = await render(`#read("${outside}")`);
 
-    expect(figureMessage(error)).toMatch(/file not found|access denied|outside of project root/i);
+    expect(figureMessage(error)).toMatch(/file not found/i);
+  });
+
+  it('../ でワークスペースの外（隣の fonts.conf など）を読めない', async () => {
+    const { error } = await render('#read("../fonts.conf")');
+
+    expect(figureMessage(error)).toContain('would escape the package root');
+  });
+
+  it('同梱のパッケージの中で起きた誤りは、パッケージの位置と、呼び出したソースの行と列を表示する', async () => {
+    const { error, source } = await render('#import "@preview/cetz:0.5.3"\n#cetz.canvas({ import cetz.draw: *; line((0, 0)) })');
+
+    const lines = figureMessage(error).split('\n');
+    expect(lines).toContainEqual(expect.stringMatching(/^.*: assertion failed: .* \(in @preview\/cetz:0\.5\.3 \/src\/draw\/.*\.typ\)$/));
+    expect(lines).toContain(`${source}: while calling line (line 2, column 37)`);
   });
 
   it('存在しないフォントの指定は、誤りになる', async () => {
@@ -120,6 +135,9 @@ describe('変換の制限', () => {
 
   // macOS・Windows ではシステムのフォントの検索を止められない（docs/testing.md#実行環境）
   it.runIf(process.platform === 'linux')('Linux では、システムのフォントを使わない', async () => {
+    // 前提：システムに DejaVu Sans がある（ない環境では、隠せていなくても誤りになり、確認にならない）
+    expect(execFileSync('fc-list', ['DejaVu Sans'], { encoding: 'utf8' }).trim()).not.toBe('');
+
     const { error } = await render('#set text(font: "DejaVu Sans")\nabc');
 
     expect(figureMessage(error)).toContain('unknown font family: dejavu sans');
@@ -131,6 +149,8 @@ describe('変換の制限', () => {
 
     expect(figureMessage(slow.error)).toContain('The conversion did not finish within 1 seconds');
 
+    // 次の変換は、新しく起動した子プロセスで行われる。起動に時間がかかっても失敗しないよう、上限を戻す
+    limits.timeoutMs = 60_000;
     const next = await render('#box(width: 1cm, height: 1cm)');
     expect(next.error).toBeUndefined();
   });

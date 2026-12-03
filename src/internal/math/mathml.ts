@@ -7,7 +7,17 @@ const EM = /^\d+(\.\d+)?em$/;
 const BOOLEAN = /^(true|false)$/;
 const TABLE_CLASSES = new Set(['aligned', 'multiline-equation', 'cases']);
 
-/** 書ける要素と、属性ごとの値の条件 */
+/**
+ * すべての要素に書ける属性と値の条件。Typst は、詰めた組み方（cramped）と書体の大きさ（display()・script() など）を、
+ * TeX と同じになるよう、これらで指定する
+ */
+const GLOBAL_ATTRIBUTES: Readonly<Record<string, (value: string) => boolean>> = {
+  style: (value) => /^math-shift:\s*(normal|compact);?$/.test(value.trim()),
+  displaystyle: (value) => BOOLEAN.test(value),
+  scriptlevel: (value) => /^[0-9]$/.test(value),
+};
+
+/** 書ける要素と、属性ごとの値の条件（すべての要素に書ける属性を除く） */
 const MATH_ELEMENTS: Readonly<Record<string, Readonly<Record<string, (value: string) => boolean>>>> = {
   math: { display: (value) => value === 'block' },
   mrow: {},
@@ -15,7 +25,7 @@ const MATH_ELEMENTS: Readonly<Record<string, Readonly<Record<string, (value: str
   mtable: { class: (value) => value.split(/\s+/).every((name) => TABLE_CLASSES.has(name)) },
   mtr: {},
   mtd: {},
-  mi: { mathvariant: (value) => value === 'normal', style: (value) => /^math-shift:\s*normal;?$/.test(value.trim()) },
+  mi: { mathvariant: (value) => value === 'normal' },
   mn: {},
   mo: {
     form: (value) => /^(prefix|infix|postfix)$/.test(value),
@@ -54,7 +64,7 @@ export function checkMathml(root: Element): string[] {
     for (const [property, value] of Object.entries(element.properties)) {
       if (value === undefined || value === null || value === false) continue;
       const name = attributeName(property);
-      const valid = attributes[name];
+      const valid = attributes[name] ?? GLOBAL_ATTRIBUTES[name];
       if (!valid?.(stringValue(value))) issues.push(`The ${name} attribute of ${element.tagName} is not allowed in math`);
     }
     for (const child of element.children) {

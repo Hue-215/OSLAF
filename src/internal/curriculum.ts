@@ -277,7 +277,7 @@ class Resolver {
   resolveSource(yamlPath: string, subjectId: string, source: string, dependencies: Record<string, unknown>) {
     if (source.startsWith('.') || source.startsWith('/')) {
       const dir = resolve(this.root, source);
-      // シンボリックリンクでルートの外を指す場合も外とする（Dockerのビルドコンテキストに含まれないため）
+      // シンボリックリンクでルートの外を指す場合も外とする（プロジェクトのディレクトリのみでビルドできるようにするため）
       const real = existsSync(dir) ? realpathSync(dir) : dir;
       const inside = dir.startsWith(this.root + sep) && real.startsWith(realpathSync(this.root) + sep);
       if (!source.startsWith('./') || !inside) {

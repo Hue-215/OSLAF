@@ -12,6 +12,7 @@ import {
   isUnknownFont,
   readTypstSibling,
   TypstError,
+  type TypstResult,
 } from '../typst/compiler.ts';
 import { stripProlog } from './svg.ts';
 
@@ -41,18 +42,22 @@ export type RenderOptions = CacheOptions;
 
 /** 図のソースを変換する。失敗は、図のソースのパスを付けた FigureError とする */
 async function convert(sourcePath: string, source: string): Promise<string> {
-  let result: Awaited<ReturnType<typeof compileTypst>>;
+  let result: TypstResult;
   try {
     result = await compileTypst({ target: 'paged', source: PREAMBLE + source, lineOffset: PREAMBLE_LINES });
   } catch (error) {
     if (error instanceof TypstError) throw new FigureError(`${sourcePath}: ${error.message}`);
     throw error;
   }
-  const errors = [...result.errors, ...result.warnings.filter(isUnknownFont)];
-  if (errors.length > 0) throw new FigureError(errors.map((error) => `${sourcePath}: ${formatDiagnostic(error)}`).join('\n'));
+  // 存在しないフォントの警告は、ビルドの環境によって見た目が変わらないよう、失敗とする
+  const errors = [...(result.ok ? [] : result.errors), ...result.warnings.filter(isUnknownFont)];
+  if (!result.ok || errors.length > 0) {
+    throw new FigureError(errors.map((error) => `${sourcePath}: ${formatDiagnostic(error)}`).join('\n'));
+  }
+  // ほかの警告は、変換したときに表示する（キャッシュから読んだ場合は表示しない）
   for (const warning of result.warnings) console.warn(`[oslaf] ${sourcePath}: ${formatDiagnostic(warning)}`);
   if (result.pages !== 1) throw new FigureError(`${sourcePath}: The figure must be a single page (it has ${result.pages} pages)`);
-  const svg = stripProlog(result.output ?? '');
+  const svg = stripProlog(result.output);
   if (!svg.startsWith('<svg')) throw new FigureError(`${sourcePath}: The conversion result is not SVG`);
   return svg;
 }

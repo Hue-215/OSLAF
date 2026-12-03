@@ -66,6 +66,39 @@ describe('rehypeMath', () => {
     expect(lines).toHaveLength(2);
     expect(lines[0]).toMatch(/^lesson\.mdx: unknown variable: PL.*\(math at line 3\)$/);
     expect(lines[1]).toMatch(/^lesson\.mdx: .*\(math at line 5\)$/);
+    // 数式の中の位置（$ で包んだソースの行と列）は表示しない
+    for (const line of lines) expect(line).not.toMatch(/\(line \d+, column \d+\)/);
+  });
+
+  it('書けない要素は、キャッシュから読んだ場合も誤りになる', async () => {
+    const cacheDir = join(mkdtempSync(join(tmpdir(), 'oslaf-math-')), 'cache');
+    for (const attempt of ['1回目', '2回目（キャッシュ）']) {
+      const { error } = await convert('$x + #html.elem("script")[alert(1)]$', cacheDir);
+
+      expect(mathMessage(error), attempt).toContain('The script element is not allowed in math');
+    }
+    expect(readdirSync(cacheDir)).toHaveLength(1);
+  });
+
+  // MathML の検査の表は Typst の出力から作った。Typst の更新で出力が変わった場合に気付けるようにする
+  it.each([
+    ['cases', '$$\nf(x) = cases(1 &"if" x > 0, 0 &"otherwise")\n$$'],
+    ['根号', '$root(3, x) + sqrt(y)$'],
+    ['総和の上下の添字', '$$\nsum_(i=1)^n i\n$$'],
+    ['二項係数', '$binom(n, k)$'],
+    ['文字列と空白', '$"長さ" L quad x$'],
+    ['左上・左下の添字', '$attach(T, tl: 1, bl: 2)$'],
+    ['行列', '$mat(1, 2; 3, 4)$'],
+    ['アクセントと上下の括弧', '$hat(x) + overbrace(a + b, n) + underbrace(c, m)$'],
+    ['立体と微分', '$upright(d) x + dif y$'],
+    ['書体の大きさ', '$display(a/b) + script(x^2) + sscript(y^2)$'],
+    ['詰めた組み方', '$overbrace(1 + "a" + x^2 + sqrt(y), n) + overparen(sum_i x_i)$'],
+    ['揃えと複数行', '$$\na &= b & c &= d \\\ne &= f & g &= h\n$$'],
+  ])('Typst の%sの出力は、MathML の検査を通る', async (_name, markdown) => {
+    const { html, error } = await convert(markdown);
+
+    expect(error).toBeUndefined();
+    expect(html).toContain('<math');
   });
 
   it.each([
@@ -94,7 +127,11 @@ describe('checkMathml', () => {
       '<math display="block"><mo form="prefix" stretchy="false" lspace="0em" rspace="0.1667em">−</mo></math>',
     ],
     ['揃えの表', '<math><mtable class="multiline-equation aligned"><mtr><mtd><mi>a</mi></mtd></mtr></mtable></math>'],
-    ['立体の文字', '<math><mi mathvariant="normal">d</mi><mi style="math-shift: normal">x</mi></math>'],
+    ['立体の文字', '<math><mi mathvariant="normal">d</mi></math>'],
+    [
+      '組み方と書体の大きさ',
+      '<math><msup displaystyle="true" scriptlevel="1" style="math-shift: compact"><mo style="math-shift: normal">x</mo></msup></math>',
+    ],
     [
       'アクセント',
       '<math><mover accent="true"><mi>x</mi><mo>^</mo></mover><munder accentunder="false"><mi>x</mi><mo>_</mo></munder></math>',
@@ -109,6 +146,12 @@ describe('checkMathml', () => {
     ['表にない値', '<math display="inline"></math>', 'The display attribute of math is not allowed in math'],
     ['表にないクラス', '<math><mtable class="aligned prose"></mtable></math>', 'The class attribute of mtable is not allowed in math'],
     ['表にない style', '<math><mi style="display: none">x</mi></math>', 'The style attribute of mi is not allowed in math'],
+    [
+      '宣言を加えた style',
+      '<math><mi style="math-shift: normal; color: red">x</mi></math>',
+      'The style attribute of mi is not allowed in math',
+    ],
+    ['範囲外の scriptlevel', '<math><mi scriptlevel="-1">x</mi></math>', 'The scriptlevel attribute of mi is not allowed in math'],
     ['長さでない lspace', '<math><mo lspace="calc(1em)">x</mo></math>', 'The lspace attribute of mo is not allowed in math'],
     ['コメント', '<math><!-- x --></math>', 'The comment node is not allowed in math'],
   ])('%sは誤りになる', (_name, html, issue) => {

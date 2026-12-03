@@ -1,6 +1,6 @@
 // 数式と図に共通の Typst の変換（docs/content-schema.md#typstの変換）。
 // コンパイラーは子プロセスで動かし、時間の上限で停止する。科目のソースを信頼しないため、子プロセスの環境変数で、
-// パッケージを同梱のものに、フォントを同梱のものに限り、ネットワークからの取得を失敗させる
+// パッケージを同梱のものに限り（フォントも同梱のものに限るのは Linux のみ）、ネットワークからの取得を失敗させる
 import { type ChildProcess, fork } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -21,19 +21,15 @@ export interface TypstDiagnostic {
   message: string;
   hints: string[];
   /** ソースの1始まりの行と列。前文と、同梱のパッケージの中の位置にはない */
-  line?: number;
-  column?: number;
+  position?: { line: number; column: number };
   /** ソースの外（同梱のパッケージなど）の位置 */
   location?: string;
 }
 
-export interface TypstResult {
-  output?: string;
-  /** ページの出力（paged）のページ数 */
-  pages?: number;
-  errors: TypstDiagnostic[];
-  warnings: TypstDiagnostic[];
-}
+/** 変換の結果。成功した場合のみ出力を持つ。警告は成功・失敗のどちらでも持つ */
+export type TypstResult =
+  | { ok: true; output: string /** ページの出力（paged）のページ数 */; pages?: number; warnings: TypstDiagnostic[] }
+  | { ok: false; errors: TypstDiagnostic[]; warnings: TypstDiagnostic[] };
 
 export interface TypstRequest {
   target: 'paged' | 'html';
@@ -149,24 +145,36 @@ function prepareEnvironment(): Environment {
   return environment;
 }
 
+/** 子プロセスに送るメッセージ（worker.mjs が受け取る） */
+export interface WorkerMessage {
+  id: number;
+  request: TypstRequest;
+}
+
+/** 子プロセスから受け取るメッセージ */
+export interface WorkerReply {
+  id: number;
+  response: TypstResult;
+}
+
 interface Job {
   request: TypstRequest;
   resolve: (result: TypstResult) => void;
   reject: (error: Error) => void;
 }
 
-interface Worker {
+interface TypstWorker {
   child: ChildProcess;
-  job?: Job & { timer: NodeJS.Timeout };
+  job?: Job & { id: number; timer: NodeJS.Timeout };
 }
 
 const MAX_WORKERS = Math.max(1, availableParallelism());
-const workers = new Set<Worker>();
+const workers = new Set<TypstWorker>();
 const queue: Job[] = [];
 let nextId = 0;
 
 /** 待機中の子プロセスが、ビルドのプロセスの終了を妨げないようにする */
-function setActive(worker: Worker, active: boolean): void {
+function setActive(worker: TypstWorker, active: boolean): void {
   const channel = worker.child.channel as { ref?: () => void; unref?: () => void } | undefined;
   if (active) {
     worker.child.ref();
@@ -177,53 +185,66 @@ function setActive(worker: Worker, active: boolean): void {
   }
 }
 
-function startWorker(): Worker {
+/** 子プロセスの変換を失敗させ、子プロセスを割り当ての対象から外す */
+function failWorker(worker: TypstWorker, error: TypstError): void {
+  workers.delete(worker);
+  const job = worker.job;
+  worker.job = undefined;
+  if (job) {
+    clearTimeout(job.timer);
+    job.reject(error);
+  }
+}
+
+function startWorker(): TypstWorker {
   const { workspace, env } = prepareEnvironment();
   // 標準エラー出力は、ビルドのプロセスのものを引き継ぐ（異常終了の理由をそのまま表示する）。
   // パイプにすると、待機中の子プロセスがビルドのプロセスの終了を妨げる
   const child = fork(WORKER, [workspace, ...FONTS], { env, execArgv: [], stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
-  const worker: Worker = { child };
-  child.on('message', (message: { response: TypstResult }) => {
+  const worker: TypstWorker = { child };
+  child.on('message', (message: WorkerReply) => {
     const job = worker.job;
-    if (!job) return;
+    // 時間切れで見切った変換の応答は捨てる
+    if (!job || message.id !== job.id) return;
     clearTimeout(job.timer);
     worker.job = undefined;
     job.resolve(message.response);
-    dispatch(worker);
+    pumpSafely(() => dispatch(worker));
+  });
+  // 起動の失敗（EAGAIN など）と、送信の失敗は exit を伴わないことがあるため、ここでも変換を失敗させる
+  child.on('error', (error) => {
+    failWorker(worker, new TypstError(`The Typst compiler failed (${error.message})`));
+    child.kill('SIGKILL');
+    pumpSafely(pump);
   });
   child.on('exit', (code, signal) => {
-    workers.delete(worker);
-    const job = worker.job;
-    worker.job = undefined;
-    if (job) {
-      clearTimeout(job.timer);
-      job.reject(new TypstError(`The Typst compiler exited unexpectedly (${signal ?? `exit code ${code}`})`));
-    }
+    failWorker(worker, new TypstError(`The Typst compiler exited unexpectedly (${signal ?? `exit code ${code}`})`));
     // 残りの変換を、ほかの子プロセスか、新しく起動した子プロセスで続ける
-    pump();
+    pumpSafely(pump);
   });
   workers.add(worker);
   return worker;
 }
 
 /** 子プロセスに次の変換を割り当てる。なければ待機させる */
-function dispatch(worker: Worker): void {
+function dispatch(worker: TypstWorker): void {
   const job = queue.shift();
   if (!job) {
     setActive(worker, false);
     return;
   }
   setActive(worker, true);
+  const id = nextId++;
   const timer = setTimeout(() => {
-    const current = worker.job;
-    worker.job = undefined;
     // 停止中の子プロセスに、次の変換を割り当てない
-    workers.delete(worker);
+    failWorker(worker, new TypstError(`The conversion did not finish within ${limits.timeoutMs / 1000} seconds`));
     worker.child.kill('SIGKILL');
-    current?.reject(new TypstError(`The conversion did not finish within ${limits.timeoutMs / 1000} seconds`));
   }, limits.timeoutMs);
-  worker.job = { ...job, timer };
-  worker.child.send({ id: nextId++, request: job.request });
+  worker.job = { ...job, id, timer };
+  const message: WorkerMessage = { id, request: job.request };
+  worker.child.send(message, (error) => {
+    if (error) failWorker(worker, new TypstError(`Cannot send the source to the Typst compiler (${error.message})`));
+  });
 }
 
 function pump(): void {
@@ -234,19 +255,21 @@ function pump(): void {
   while (queue.length > 0 && workers.size < MAX_WORKERS) dispatch(startWorker());
 }
 
+/** 子プロセスの起動などに失敗した場合は、待っているすべての変換を失敗させる（Promise を未解決のまま残さない） */
+function pumpSafely(run: () => void): void {
+  try {
+    run();
+  } catch (error) {
+    const reason = error instanceof Error ? error : new Error(String(error));
+    for (const job of queue.splice(0)) job.reject(reason);
+  }
+}
+
 /** Typst で変換する。時間の上限を超えた場合と、子プロセスが異常終了した場合は TypstError で失敗する */
 export function compileTypst(request: TypstRequest): Promise<TypstResult> {
   return new Promise((resolve, reject) => {
     queue.push({ request, resolve, reject });
-    try {
-      pump();
-    } catch (error) {
-      queue.splice(
-        queue.findIndex((job) => job.request === request),
-        1,
-      );
-      reject(error);
-    }
+    pumpSafely(pump);
   });
 }
 
@@ -258,18 +281,20 @@ export function formatDiagnostic(diagnostic: TypstDiagnostic): string {
   if (download) {
     return `Package @preview/${download[1]}:${download[2]} is not bundled with OSLAF (bundled: ${bundledPackages().join(', ')})`;
   }
-  const position =
-    diagnostic.line !== undefined
-      ? ` (line ${diagnostic.line}, column ${diagnostic.column})`
-      : diagnostic.location
-        ? ` (in ${diagnostic.location})`
-        : '';
+  const position = diagnostic.position
+    ? ` (line ${diagnostic.position.line}, column ${diagnostic.position.column})`
+    : diagnostic.location
+      ? ` (in ${diagnostic.location})`
+      : '';
   const hints = diagnostic.hints.map((hint) => `; hint: ${hint}`).join('');
   return `${diagnostic.message}${position}${hints}`;
 }
 
 /** 存在しないフォントの警告。ビルドの環境によって見た目が変わらないよう、失敗とする */
 export const isUnknownFont = (diagnostic: TypstDiagnostic): boolean => /^unknown font family/i.test(diagnostic.message);
+
+/** 変換の種類。図は SVG、数式は HTML（MathML）として保存する */
+export type CacheKind = 'figure' | 'math-inline' | 'math-display';
 
 export interface CacheOptions {
   /** 変換の結果を保存するディレクトリ */
@@ -282,7 +307,7 @@ export interface CacheOptions {
  */
 export async function cached(
   options: CacheOptions,
-  kind: string,
+  kind: CacheKind,
   source: string,
   converterSource: string,
   convert: () => Promise<string>,
@@ -291,7 +316,13 @@ export async function cached(
     .update(JSON.stringify([kind, source, converterSource, compilerVersion, bundleHash()]))
     .digest('hex');
   const path = join(options.cacheDir, `${key}.${kind === 'figure' ? 'svg' : 'html'}`);
-  if (existsSync(path)) return readFileSync(path, 'utf8');
+  if (existsSync(path)) {
+    try {
+      return readFileSync(path, 'utf8');
+    } catch (error) {
+      throw new TypstError(`Cannot read the conversion result from the cache (${options.cacheDir}) (${(error as Error).message})`);
+    }
+  }
   const output = await convert();
   try {
     mkdirSync(dirname(path), { recursive: true });
