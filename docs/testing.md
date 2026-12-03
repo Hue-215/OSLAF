@@ -47,7 +47,7 @@
 - 保存先が使えない場合と、書き込みの失敗は、`page.addInitScript`で`localStorage`などを差し替えて再現する
 - 進捗の確認は、`localStorage`の`oslaf:progress`を`page.evaluate`で読んで行う
 - サーバー保存の構成と同じ期待値の確認は、期待値を求める処理（サンプルの進捗からの完了数など）を共有し、構成ごとに同じ確認を行う
-- `examples/static`は、ビルドと起動、レッスンの完了の反映のみを確認する
+- `examples/static`は、ビルドと起動、レッスンの完了の反映を確認する。開発サーバー（`astro dev`）の確認も`examples/static`で行う。`tests/.tmp/projects/`のプロジェクトはフレームワークをシンボリックリンクで参照するため、開発サーバーではislandのファイルがViteの配信の許可の範囲の外になり、出題画面が動かないためである
 - 記録の関数の単体テストは、Vitestの実行環境（node）のまま、保存先の代わりのオブジェクト（`getItem`・`setItem`を持つ）を渡して行う
 
 ## 静的な検査
