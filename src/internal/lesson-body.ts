@@ -201,11 +201,11 @@ const ALLOWED_ELEMENTS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
   ALLOWED_ELEMENT_NAMES.map((name) => [name, new Set([...GLOBAL_ATTRIBUTES, ...(ELEMENT_ATTRIBUTES[name] ?? [])])]),
 );
 
-/** ASCIIの英大文字のみを小文字にする。ブラウザーはHTMLの要素名・属性名をこの規則で照合し、ASCII以外の文字（U+212A など）は変換しないため */
+/** ASCIIの英大文字のみを小文字にする。ブラウザはHTMLの要素名・属性名をこの規則で照合し、ASCII以外の文字（U+212A など）は変換しないため */
 const asciiLowerCase = (name: string) => name.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
 
 /**
- * javascript: のURLか（docs/content-schema.md#書けるhtmlの要素と属性）。ブラウザーのURLの解釈に合わせ、
+ * javascript: のURLか（docs/content-schema.md#書けるhtmlの要素と属性）。ブラウザのURLの解釈に合わせ、
  * 先頭の空白と制御文字（U+0000〜U+0020）と、途中のタブ・改行を除き、大文字・小文字を区別せずに判定する。
  * 末尾は前方一致の判定に影響しないため除かない
  */

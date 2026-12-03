@@ -22,7 +22,7 @@ astro.config.mjs          プレビュー用
 src/content.config.ts     プレビュー用
 subject.yaml
 <ユニットID>/<レッスンID>.mdx
-<ユニットID>/figures/<名前>.typ
+<ユニットID>/figures/<名前>.typ   図を使う場合
 ```
 
 `package.json`
@@ -89,7 +89,7 @@ $x^n$の導関数は$n x^(n-1)$です。
 </Choice>
 ```
 
-`npm install`の後、`npm run dev`で科目単体をプレビューできます。問題タイプや数式・図の書き方は[教材の構成](docs/content-schema.md)、科目のバージョンの上げ方は[配布とリポジトリの構成](docs/distribution.md#科目のリポジトリ)を参照してください。
+`npm install`の後、`npm run dev`で科目単体をプレビューできます。問題タイプや数式・図の書き方は[教材の構成](docs/content-schema.md)、科目のバージョンの上げ方は[配布とリポジトリの構成](docs/distribution.md#科目のバージョン)を参照してください。
 
 ## カリキュラムの作成
 
@@ -137,15 +137,15 @@ sources:
 
 `npm install`と`npm run build`の後、生成された`dist/`の内容を静的ホスティングのルートに配置します。サブディレクトリへの配置（`base`の設定）には対応していません。
 
-科目を跨ぐ依存関係の書き方は[教材の構成](docs/content-schema.md#curriculumyaml)、ログイン機能を使い進捗をサーバーに保存する構成（試験的な機能）は[配布とリポジトリの構成](docs/distribution.md)を参照してください。
+科目を跨ぐ依存関係の書き方は[教材の構成](docs/content-schema.md#curriculumyaml)、進捗をサーバーに保存する構成（試験的な機能）は[配布とリポジトリの構成](docs/distribution.md)を参照してください。
 
 ## ユーザーのデータの扱い
 
-標準の構成では、進捗と画面の表示状態を学習者のブラウザ（`localStorage`、Cookie、`sessionStorage`）に保存し、サーバーには送信しません。
+標準の構成では、進捗と画面の表示状態を学習者のブラウザ（`localStorage`、Cookie、`sessionStorage`）に保存します。Cookie（前回の科目など）はページの要求とともにホスティングへ送られますが、サーバー側では使用しません。また、科目が外部の画像を参照している場合は、ブラウザがその画像のサーバーから読み込みます。
 
-OAuth認証によるログイン機能は現在試験的な段階であり、セキュリティ面に複数の懸念があるため利用を推奨しません。
+進捗をサーバーに保存する構成（OAuth認証によるログイン機能を含む）は現在試験的な段階であり、セキュリティ面に複数の懸念があるため利用を推奨しません。
 
-ログイン機能を使う場合の秘密情報の管理、レート制限、バックアップは、[配布とリポジトリの構成](docs/distribution.md)と[認証](docs/auth.md#保存する個人情報)を参照してください。
+この構成を使う場合は、[秘密情報の管理](docs/distribution.md#設定値の保管場所)、[レート制限](docs/distribution.md#認証の設定)、[バックアップ](docs/distribution.md#バックアップと復元)を参照してください。
 
 ## ライセンス
 
