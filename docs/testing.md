@@ -6,22 +6,19 @@
 
 | 種類 | ツール | 対象 | 配置 |
 | --- | --- | --- | --- |
-| 単体 | Vitest | 構成の解決と検証、問題数、SVGの加工と検査、図の変換とその隔離、完了の記録の関数（DBとブラウザの保存先）、D1のバインディングの確認、回答の状態の関数（並び替え・組み合わせ）、ユニットの状態の関数、マップの配置の関数、表示状態のCookieの値の解決、教材の組み替え（remarkプラグイン）、パッケージの内容、リンターの設定、CIのジョブ、自動デプロイの雛形のワークフロー、リポジトリの設定（Dependabotの設定とアクションの固定）、認証の設定と戻り先の解決、認証のテーブルの定義、ログインの後に保存する内容 | `tests/unit/` |
+| 単体 | Vitest | 構成の解決と検証、問題数、SVG・MathMLの加工と検査、数式と図の変換とその制限、完了の記録の関数（DBとブラウザの保存先）、D1のバインディングの確認、回答の状態の関数（並び替え・組み合わせ）、ユニットの状態の関数、マップの配置の関数、表示状態のCookieの値の解決、教材の組み替え（remarkプラグイン）、パッケージの内容、リンターの設定、CIのジョブ、自動デプロイの雛形のワークフロー、リポジトリの設定（Dependabotの設定とアクションの固定）、認証の設定と戻り先の解決、認証のテーブルの定義、ログインの後に保存する内容 | `tests/unit/` |
 | ビルド | Vitest | 一時ディレクトリに生成したプロジェクトで`astro build`を実行し、終了コードと出力を確認する | `tests/build/` |
 | E2E | Playwright Test（Chromium） | ビルドしたプロジェクトのサーバーを起動し、ブラウザで操作する。開発サーバーでの監視のテストのみ、開発サーバーを起動する。Cloudflareの構成（`examples/cloudflare`）は、`astro preview`（ローカルのworkerdとD1）で起動する。ブラウザ保存の構成は、`astro preview`（静的なファイルの配信）で起動する。自動デプロイのartifactの確認のスクリプトと`wrangler deploy --dry-run`は、グローバルのセットアップのビルドの成果物と`examples/cloudflare`のwranglerを使うためE2Eに置き、ブラウザを使わずに実行する | `tests/e2e/` |
-| Docker | シェルスクリプトとPlaywright Test | [配布とリポジトリの構成](distribution.md#確認項目)の手順で`docker build`し、起動したコンテナに対してE2Eのテストの一部を実行する | `tests/docker/` |
 
 ## 実行環境
 
-図の変換にTeX LiveとPythonが必要なため、単体・ビルド・E2Eのテストは、`docker/dev.Dockerfile`のイメージで実行する。このイメージは、[Dockerfile](distribution.md#dockerfile)のビルド用のステージと同じパッケージを含む。
+テストは、Node.jsと、E2Eが使うPlaywrightのChromium（`npx playwright install --with-deps chromium`）を導入した環境で実行する。数式と図の変換はNode.jsのみで動作し、専用のイメージを要しない。
 
-図の変換の隔離（[変換の隔離](content-schema.md#変換の隔離)）には、Landlockが有効なLinux 6.2以降のカーネルが必要である。条件を満たさない環境では、単体（図の変換）・ビルド・E2Eのテストは、スキップせずに失敗する。CIで隔離のテストが実行されないまま成功しないようにするため。GitHub Actionsの`ubuntu-latest`は条件を満たす。Docker Desktop（macOS・Windows）のVMのカーネルは未確認。
+システムのフォントを使わないことの確認（[変換の制限](content-schema.md#変換の制限)）は、Linuxでのみ実行する。macOS・Windowsではシステムのフォントの検索を止められないため、スキップする。CIの`ubuntu-latest`で実行される。
 
 | コマンド | 内容 |
 | --- | --- |
-| `npm run test:container` | テスト用のイメージを作成し、その中で`npm test`を実行する |
-| `npm test` | 単体・ビルド・E2Eのテストを実行する。必要なツールを導入した環境で使う |
-| `npm run test:docker` | Dockerのテストを実行する。Dockerが必要 |
+| `npm test` | 単体・ビルド・E2Eのテストを実行する |
 | `npm run check:licenses` | 依存のライセンスを確認する（[技術選定](tech-stack.md#決定)） |
 | `npm run typecheck` | 型チェック（[静的な検査](#静的な検査)） |
 | `npm run lint` | リンター・整形・importの並びの検査（[静的な検査](#静的な検査)） |
@@ -52,7 +49,7 @@
 
 ## 静的な検査
 
-型チェック（`tsc --noEmit`）と、Biomeによるリンター・整形の検査を行う。どちらもTeX LiveやPythonが不要なため、テスト用のイメージを使わずに実行できる。
+型チェック（`tsc --noEmit`）と、Biomeによるリンター・整形の検査を行う。どちらもE2EのChromiumを要しない。
 
 | 項目 | 内容 |
 | --- | --- |
@@ -145,17 +142,16 @@ E2Eは、次の属性・ロール・文言で画面の要素を取得する。�
 
 ## 外部への通信
 
-E2Eは、外部への通信を遮断して実行する（開発サーバーでの監視のテストを含む）。`examples/cloudflare`のビルド、`astro preview`、`wrangler`は、`WRANGLER_SEND_METRICS=false`で実行し、wranglerのテレメトリを送らない。フォントとKaTeXは自己ホスト、アイコンはインラインのSVGのため、遮断しても表示は変わらない。
+E2Eは、外部への通信を遮断して実行する（開発サーバーでの監視のテストを含む）。`examples/cloudflare`のビルド、`astro preview`、`wrangler`は、`WRANGLER_SEND_METRICS=false`で実行し、wranglerのテレメトリを送らない。フォント（本文、数式）は自己ホスト、Typstのパッケージは同梱、アイコンはインラインのSVGのため、遮断しても表示は変わらない。
 
 アカウント画面とヘッダーのプロバイダーの画像は、例外としてブラウザが外部から読み込む（[ヘッダー](auth.md#ヘッダー)、[アカウント画面](auth.md#アカウント画面)）。E2Eでは、画像のURLへの要求をPlaywrightで置換して画像を返すか、失敗させる。
 
 ## CI
 
-GitHub Actionsで、pull requestと`develop`・`main`へのpushのたびに次の2ジョブを実行する。
+GitHub Actionsで、pull requestと`develop`・`main`へのpushのたびに次のジョブを実行する。
 
 | ジョブ | 内容 |
 | --- | --- |
-| `test` | ランナーで型チェック、リンター、ライセンスの確認を実行し、テスト用のイメージで単体・ビルド・E2Eのテストを実行する |
-| `docker` | Dockerのテスト |
+| `test` | ランナーで型チェック、リンター、ライセンスの確認と、単体・ビルド・E2Eのテストを実行する。E2Eの前に、PlaywrightのChromiumを導入する |
 
-ジョブ名の`test`と`docker`は、公開後のブランチのRulesetで必須のチェックとして参照する（[ブランチとタグの保護](repository.md#ブランチとタグの保護)）。ジョブ名を変える場合は、Rulesetも変更する。変更しないと、PRを取り込めなくなる。ワークフローのアクションは、コミットのSHAで固定する（[アクションの固定](repository.md#アクションの固定)）。
+ジョブ名の`test`は、公開後のブランチのRulesetで必須のチェックとして参照する（[ブランチとタグの保護](repository.md#ブランチとタグの保護)）。ジョブ名を変える場合は、Rulesetも変更する。変更しないと、PRを取り込めなくなる。ワークフローのアクションは、コミットのSHAで固定する（[アクションの固定](repository.md#アクションの固定)）。

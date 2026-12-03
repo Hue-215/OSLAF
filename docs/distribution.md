@@ -9,7 +9,7 @@
 | リポジトリ | 内容 | 依存 |
 | --- | --- | --- |
 | フレームワーク | integration、ページ、出題画面、DB、Actions、認証 | Astro（peerDependencies） |
-| カリキュラムのプロジェクト | `curriculum.yaml`、自作の科目、Astroの設定、Dockerfile（サーバー保存の構成で`@astrojs/node`の場合） | フレームワーク、Astro、他のリポジトリの科目。サーバー保存の構成では、加えてアダプター（`@astrojs/node`か`@astrojs/cloudflare`） |
+| カリキュラムのプロジェクト | `curriculum.yaml`、自作の科目、Astroの設定 | フレームワーク、Astro、他のリポジトリの科目。サーバー保存の構成では、加えてアダプター（`@astrojs/node`か`@astrojs/cloudflare`） |
 | 科目 | `subject.yaml`とレッスンのMDX、図のソース | フレームワーク（peerDependencies） |
 
 フレームワークと科目は、カリキュラムのプロジェクトの`npm install`で`node_modules`に取得し、`package-lock.json`でバージョンを固定する。
@@ -35,7 +35,6 @@ astro.config.mjs
 curriculum.yaml
 src/content.config.ts
 src/actions/index.ts             サーバー保存の構成のみ
-Dockerfile                       サーバー保存の構成で@astrojs/nodeの場合のみ
 <ディレクトリ>/subject.yaml ...   自作の科目（任意）
 ```
 
@@ -58,7 +57,7 @@ Dockerfile                       サーバー保存の構成で@astrojs/nodeの�
 }
 ```
 
-利用者が依存に追加するのは、フレームワーク、科目、Astro、[アダプター](#アダプター)とする。MDX、React、`@astrojs/markdown-remark`とremark・rehypeのプラグイン、Playwright（rehype-mermaidが使用）は、フレームワークの`dependencies`に含める。
+利用者が依存に追加するのは、フレームワーク、科目、Astro、[アダプター](#アダプター)とする。MDX、React、`@astrojs/markdown-remark`とremark・rehypeのプラグイン、Typstのコンパイラー（typst.ts）は、フレームワークの`dependencies`に含める。
 
 ### astro.config.mjs
 
@@ -116,7 +115,7 @@ export default defineConfig({
 
 | アダプター | 実行環境 | DB |
 | --- | --- | --- |
-| `@astrojs/node`（standalone） | Node.js（[Dockerfile](#dockerfile)） | SQLite |
+| `@astrojs/node`（standalone） | Node.js（[Node.jsのサーバー](#nodejsのサーバー)） | SQLite |
 | `@astrojs/cloudflare` | Cloudflare Workers（[Cloudflare](#cloudflare)） | D1 |
 
 サーバー保存の構成で、上記以外のアダプターを指定した場合と、アダプターを指定しない場合は、`astro build`、`astro dev`などのコマンドを失敗させる。設定の誤りのため、[ビルド時の検証](#ビルド時の検証)の誤りとは別に、教材の検証より前に表示する。
@@ -159,7 +158,7 @@ prereqs:
 | --- | --- | --- |
 | `sources` | 科目IDから、取得元への対応 | `.`か`/`で始まる値はパス、それ以外はパッケージ名とする。省略した科目は`./<科目ID>`とする |
 
-- パスは、`./`で始まり、プロジェクトのルートの中のディレクトリ（ルート自体を除く）を指すものとする（Dockerのビルドコンテキストに含めるため）
+- パスは、`./`で始まり、プロジェクトのルートの中のディレクトリ（ルート自体を除く）を指すものとする（プロジェクトのディレクトリのみでビルドできるようにするため）
 - パッケージは、カリキュラムのプロジェクトの`package.json`の`dependencies`に挙げたものとする。プロジェクトのルートを起点に`<パッケージ名>/package.json`をNode.jsの解決方法で探し、そのディレクトリを取得元とする
 - 2つの科目IDの取得元が同じかは、取得元のディレクトリの実パスで判定する
 
@@ -259,11 +258,8 @@ src/actions/index.ts           プレビュー用（再エクスポート）
 package.json           name: oslaf
 src/                   integrationと、公開APIのエントリーポイント
 src/internal/          integrationが内部で参照するエントリーポイント
-requirements.txt       ビルドに使うPythonのパッケージ
-tex-packages.txt       ビルドに使うTeX Liveと図の変換のaptのパッケージ
-docker/dev.Dockerfile  テスト用のイメージ
 examples/static/       ブラウザ保存の構成のカリキュラムのプロジェクトの雛形
-examples/curriculum/   サーバー保存の構成（Docker）のカリキュラムのプロジェクトの雛形
+examples/curriculum/   サーバー保存の構成（Node.js）のカリキュラムのプロジェクトの雛形
 examples/cloudflare/   サーバー保存の構成（Cloudflare Workers）のカリキュラムのプロジェクトの雛形
 examples/subject/      科目のリポジトリの雛形
 tests/                 テストとテスト用の教材
@@ -275,13 +271,11 @@ docs/                  仕様書
 | `.` | `src/index.ts`（integration） |
 | `./content` | `src/content.ts`（コレクション） |
 | `./actions` | `src/actions.ts`（Actions） |
-| `./internal/*` | `src/internal/*`（ページ、コンポーネント、loader、remarkプラグイン、DB、認証、図の変換） |
+| `./internal/*` | `src/internal/*`（ページ、コンポーネント、loader、remarkプラグイン、DB、認証、数式と図の変換、同梱のTypstのパッケージとフォント） |
 
-- `requirements.txt`は、matplotlibとnumpyをバージョンを固定して挙げる。科目のmatplotlibのスクリプトは、このパッケージのみを使える。ほかのパッケージが必要な場合は、フレームワークの`requirements.txt`に追加する（利用者がDockerfileを変更せずに済むようにするため）
-- `tex-packages.txt`は、Debianのaptのパッケージ名を1行に1つ挙げる。`mupdf-tools`は`dvisvgm --pdf`が使う（Debian trixieのGhostscript 10.05には`dvisvgm`が対応していないため）
 - `peerDependencies`と`engines`は、[対応するバージョン](#対応するバージョン)の表のとおりとする
 
-- npmのgit依存はリポジトリのルートのパッケージのみを取り込むため、フレームワークのパッケージはルートに置く。`files`には`src`、`requirements.txt`、`tex-packages.txt`を挙げる
+- npmのgit依存はリポジトリのルートのパッケージのみを取り込むため、フレームワークのパッケージはルートに置く。`files`には`src`を挙げる。同梱のTypstのパッケージとフォントは`src/internal/typst/`に置き、`src`に含める
 - `.astro`、`.ts`、`.tsx`のソースをそのまま配布し、パッケージのビルド手順と`prepare`スクリプトは設けない。Astroは、`astro`を`peerDependencies`に持つパッケージを、Viteで変換する対象に含めるためである（`node_modules`にコピーしたパッケージで、`.ts`のintegrationのエントリーポイントと`.tsx`のコンポーネントのビルドを確認した）
 - `examples/static`、`examples/curriculum`、`examples/cloudflare`は、フレームワークを`file:../..`、`examples/subject`を`file:../subject`で参照する。`examples/subject`は、`devDependencies`のフレームワークを`file:../..`で参照する。利用者が雛形としてコピーする場合は、gitのタグの参照に書き換える
 - `npm create`による雛形の作成は、名称（仮称）の確定後に検討する
@@ -298,26 +292,20 @@ src/content.config.ts
 ```
 
 - `package.json`の`dependencies`は、フレームワーク、科目、Astroとする。アダプターと`src/actions/index.ts`は置かない
-- ビルドには、図の変換のツールと、図の変換の隔離（[変換の隔離](content-schema.md#変換の隔離)）が必要なため、[Dockerfile](#dockerfile)のビルド用のステージと同じパッケージのコンテナ（フレームワークの`docker/dev.Dockerfile`など）の中で`astro build`を実行する
+- ビルドはNode.jsのみで行う（`npm ci`と`astro build`）。OSは問わない
 - `dist/`の内容を、ホスティングのルートに置く。リンクはルートからのパス（`/map/`など）のため、`base`を設定した配置（GitHub Pagesのプロジェクトのサイト`https://<所有者>.github.io/<リポジトリ>/`など）では動作しない。Cloudflare Workersの静的なファイルの配信、GitHub Pagesのユーザー・組織のサイトか独自ドメインなどを使う
 - 認証はなく、進捗は端末のブラウザごとに保存する。公開したURLを共有しても、進捗は端末ごとに分かれる
 - 自動デプロイは設けない。CloudflareのAPIトークンをGitHubに置かずにWorkersへ公開する方法を[Issue #76](https://github.com/Hue-215/OSLAF/issues/76)で調べ、2026年12月時点のCloudflareの仕様では難しいため見送った
 
-## Dockerfile
+## Node.jsのサーバー
 
-サーバー保存の構成（試験的な機能）で、`@astrojs/node`を使う場合に、カリキュラムのプロジェクトに置き、ビルドコンテキストはプロジェクトのルートとする。`examples/curriculum/Dockerfile`を雛形とする。
+サーバー保存の構成（試験的な機能）で、`@astrojs/node`を使う場合の動かし方。`examples/curriculum`を雛形とする。
 
-- ビルド用のステージに、Node.js、git（ベースのイメージに含まれる）、Python、TeX Live、Chromiumを導入し、`npm ci`と`astro build`を実行する。実行用のステージは、Node.js、`dist`、本番用の`node_modules`のみとする
-- PythonとTeX Liveのパッケージは、`node_modules/oslaf/requirements.txt`と`node_modules/oslaf/tex-packages.txt`から導入する。Chromiumは、フレームワークの依存に含まれるPlaywrightのバージョンで導入する。フレームワークの更新で必要なパッケージが変わっても、利用者がDockerfileを変更する必要はない
-- フレームワークの`dependencies`は、ビルドにのみ使うもの（Playwrightなど）も本番用の`node_modules`に含まれるため、[ライセンス](tech-stack.md#決定)の確認の対象とする
-- 科目のmatplotlibのスクリプトは、フレームワークの`requirements.txt`のパッケージのみを使える（[フレームワークのリポジトリ](#フレームワークのリポジトリ)）。Pythonの`venv`の作成に使う`python3-venv`は、フレームワークの更新で変わらないため、Dockerfileに直接書く
-
-| ステージ | ベース | 内容 |
-| --- | --- | --- |
-| ビルド | `node:22-trixie` | `npm ci`、`python3-venv`と`tex-packages.txt`のaptのパッケージ、`/opt/venv`に`requirements.txt`、`npx playwright install --with-deps chromium`、`astro build`、`npm prune --omit=dev`、図の変換のキャッシュ（`node_modules/.cache`）の削除 |
-| 実行 | `node:22-trixie-slim` | `dist`、`node_modules`、`package.json`。作業ディレクトリは`/app`、`NODE_ENV=production`、`HOST=0.0.0.0`、`PORT=4321`。`/app/data`をボリュームとし、`node`ユーザーに書き込みを許可する。`node`ユーザーで`node dist/server/entry.mjs`を起動 |
-
-DBのファイルは`/app/data/oslaf.db`となる（[進捗と表示状態の保存](progress.md#dbの実装)）。認証の環境変数（[認証の設定](#認証の設定)）は、`docker run -e`などで実行時に与える。Dockerfileには書かない。
+- `npm ci`と`astro build`でビルドし、`node dist/server/entry.mjs`で起動する。実行には`dist`、`node_modules`、`package.json`を使う。ビルドの後に`npm prune --omit=dev`で開発用の依存を除いてよい。変換のキャッシュ（`node_modules/.cache`）は実行に使わない
+- 待ち受けのアドレスとポートは、`@astrojs/node`の環境変数`HOST`・`PORT`で指定する
+- DBのファイルは、環境変数`OSLAF_DB_PATH`、省略時は作業ディレクトリの`data/oslaf.db`となる（[DBの実装](progress.md#dbの実装)）。コンテナで動かす場合は、このディレクトリを永続化する
+- 認証の環境変数（[認証の設定](#認証の設定)）は、実行時に与える
+- Dockerfileの雛形は設けない。ビルドに専用のツールが不要になり（[Issue #77](https://github.com/Hue-215/OSLAF/issues/77)）、Node.jsの一般的なDockerfileで足りるため
 
 ## Cloudflare
 
@@ -365,13 +353,11 @@ export default defineConfig({
 - npm 11.20以降では`workerd`のインストールスクリプトが既定で実行されないが、承認（`allowScripts`）は不要。実行しなくても、ビルドと`astro preview`が動作することを`examples/cloudflare`のE2Eで確認している（`astro dev`は、`@astrojs/cloudflare` 14.4.9で手動で確認した）
 - ローカルでは、`astro dev`と`astro preview`が、`.wrangler/state`のローカルのD1を使う。`.gitignore`に`.wrangler/`を加える
 
-公開の手順は次のとおり。ビルドには図の変換のツール（TeX Live、Python、Chromium）と、図の変換の隔離（[変換の隔離](content-schema.md#変換の隔離)。Landlockが有効なLinux 6.2以降）が必要なため、Cloudflareのビルド環境（Workers Builds）ではなく、ツールを導入したLinuxのコンテナでビルドしてから公開する。コンテナには、[Dockerfile](#dockerfile)のビルド用のステージと同じパッケージのイメージ（フレームワークの`docker/dev.Dockerfile`など）を使う。
+公開の手順は次のとおり。ビルドはNode.jsのみで行える。Cloudflareのビルド環境（Workers Builds）でのビルドの可否は、[Issue #76](https://github.com/Hue-215/OSLAF/issues/76)で扱う。
 
 1. `npx wrangler d1 create oslaf`でD1を作成し、出力のIDを`wrangler.jsonc`の`database_id`に書く
-2. コンテナの中で`astro build`を実行する。Cloudflareのトークンは、コンテナに渡さない。科目の図のスクリプトがビルドの環境で実行されるため
-3. コンテナの外で`npx wrangler deploy`を実行する
-
-macOSなどでネイティブにビルドする場合は、図の変換を隔離できないため、ビルドが失敗する。すべての科目を信頼できる場合のみ、`OSLAF_UNSAFE_FIGURES=1`で隔離せずにビルドできる（公開のビルドでは使わない）。
+2. `astro build`を実行する。Cloudflareのトークンは、ビルドのプロセスの環境変数に置かない。ビルドでは依存のコード（インストールスクリプトを含む）が実行されるため
+3. `npx wrangler deploy`を実行する
 
 認証の環境変数（[認証の設定](#認証の設定)）の保管場所は、[設定値の保管場所](#設定値の保管場所)に従う。ローカルでは、シークレットを`.dev.vars`に書く。`.dev.vars`はシークレットを含むため、`.gitignore`に加える。
 
@@ -392,11 +378,11 @@ wranglerは、使う設定ファイルの隣の`.dev.vars`を読む。`astro pre
 
 | ジョブ | 環境 | 内容 | シークレット |
 | --- | --- | --- | --- |
-| `build` | `ubuntu-latest`の上の`node:22-trixie`のコンテナ | `npm ci`、`node_modules/oslaf`の`tex-packages.txt`と`requirements.txt`のパッケージと、Chromium（`npx playwright install --with-deps chromium`）の導入、`astro build`。`dist`をartifactとして保存する | なし |
+| `build` | `ubuntu-latest` | Node.jsの導入（`actions/setup-node`）、`npm ci`、`astro build`。`dist`をartifactとして保存する | なし |
 | `deploy` | `ubuntu-latest` | 設定の確認、`npm ci --ignore-scripts`、artifactの取得と確認、`node_modules/.bin/wrangler deploy --config dist/server/wrangler.json` | `CLOUDFLARE_API_TOKEN`（設定の確認と`wrangler deploy`のステップのみ） |
 
-- ジョブは別の仮想マシンで実行されるため、`build`で動く科目の図のスクリプトと依存のコードは、トークンに直接は到達できない。`build`のジョブは、シークレットを参照しない
-- `build`は、[Dockerfile](#dockerfile)のビルド用のステージと同じベースのイメージとパッケージを使う。`tex-packages.txt`はDebianのパッケージ名のため、Ubuntuのランナーに直接導入しない。`tex-packages.txt`が空か読めない場合は失敗する。図の変換の隔離（Landlock）は、GitHub Actionsのランナーのカーネルで動作する（フレームワークのCIで、コンテナの中のビルドを実行している）
+- ジョブは別の仮想マシンで実行されるため、`build`で動く依存のコードは、トークンに直接は到達できない。`build`のジョブは、シークレットを参照しない
+- `build`は、ランナーに直接Node.jsを導入する。ビルドにNode.js以外のツールを要しないため、コンテナを使わない
 - artifactは`dist`のみとする。`actions/upload-artifact`は既定で`.`で始まるファイルを除くため、`include-hidden-files: true`を指定する（`dist/client/.assetsignore`を含めるため）。ファイルがなければ失敗させ（`if-no-files-found: error`）、保持期間は1日とする（公開にのみ使い、`dist`は再ビルドで作れるため）
 - `deploy`は、トークンを渡すステップでパッケージを取得しないよう、`package-lock.json`で固定した依存を別のステップで導入する。インストールスクリプトは、後に実行するwranglerを改ざんできるため実行しない（`npm ci --ignore-scripts`）。インストールスクリプトを実行せずに導入したwranglerで公開できることは、`wrangler deploy --dry-run`で手動で確認した（自動テストの対象外）。wranglerは`npx`でなく`node_modules/.bin/wrangler`で実行する（`npx`は、ない場合に取得するため）
 - `deploy`は、同じ名前のartifactを`dist`にのみ取得する。ワークスペースの直下に展開すると、artifactに含めたファイルが`node_modules`などを上書きできるためである
@@ -416,7 +402,7 @@ wranglerは、使う設定ファイルの隣の`.dev.vars`を読む。`astro pre
 - `deploy`は、`CLOUDFLARE_API_TOKEN`か`CLOUDFLARE_ACCOUNT_ID`が空の場合、最初のステップで名前を表示して失敗する
 - `wrangler deploy`に`--env`を付けない（[環境の分け方](#環境の分け方)）。ステージングに公開するワークフローを作る場合は、`build`のジョブに`CLOUDFLARE_ENV=staging`を与える
 - アクションの版と固定は、[アクションの固定](repository.md#アクションの固定)に従う。雛形でもコミットのSHAで固定し、利用者が雛形を複製したときに固定も引き継がれるようにする。`cloudflare/wrangler-action`は使わない。wranglerのバージョンを`package-lock.json`で固定し、サードパーティのアクションを増やさないためである
-- ビルドのキャッシュ（aptのパッケージ、図の変換のキャッシュ）は設けない。必要になった時点で検討する
+- ビルドのキャッシュ（npmのパッケージ、数式と図の変換のキャッシュ）は設けない。必要になった時点で検討する
 - 公開に失敗した場合と、公開後にテーブルの移行が失敗した場合は、[テーブルの移行](#テーブルの移行)に従う。`npx wrangler rollback`は、手元で実行する
 
 GitHubのリポジトリには、次の値を設定する。認証のシークレットは、[設定値の保管場所](#設定値の保管場所)のとおりWorkersのみに置き、GitHubに置かない。
@@ -518,7 +504,7 @@ D1のバックアップは、Time Travelのみとする。Time Travelは設定�
 | 構成 | 方法 |
 | --- | --- |
 | Cloudflare Workers | CloudflareのWAFのレート制限のルールで、`/api/auth/`で始まるパスへの要求を制限する |
-| Docker | 前段のリバースプロキシ（nginxの`limit_req`など）で、`/api/auth/`で始まるパスへの要求を制限する |
+| Node.js | 前段のリバースプロキシ（nginxの`limit_req`など）で、`/api/auth/`で始まるパスへの要求を制限する |
 
 ## 確認項目
 
@@ -528,7 +514,7 @@ Cloudflareへの公開（[公開の手順](#cloudflare)）、[自動デプロイ
 
 `examples/`のプロジェクトは、`npm install --install-links`でインストールしてテストする。`file:`の依存を`npm pack`と同じ内容で取り込み、gitのタグで取得した場合と揃えるためである。
 
-Dockerfileの確認項目は、Dockerを必要とするため、通常のテストと分けてCIで実行する。フレームワークと`examples/subject`を`npm pack`し、`examples/curriculum`を一時ディレクトリにコピーして、依存をtarballの参照に書き換えてからビルドする。gitのタグで依存を取得する経路は、自動テストの対象外とする。
+gitのタグで依存を取得する経路は、自動テストの対象外とする。
 
 | 仕様 | 確認項目 |
 | --- | --- |
@@ -540,7 +526,7 @@ Dockerfileの確認項目は、Dockerを必要とするため、通常のテス�
 | 静的ホスティング | `progress: 'browser'`で認証の環境変数を設定してビルドしても失敗せず、`Authentication is disabled`の警告を出さない |
 | 静的ホスティング | `examples/static`をビルドして静的なファイルとして配信し、レッスンを完了するとユニット一覧で完了と表示される |
 | 科目の取得元 | `sources`でパッケージを指定した科目、パスの科目、`sources`を省略した科目（`./<科目ID>`）が、すべてユニット一覧に表示される |
-| 科目の取得元 | パッケージの科目のレッスンで、数式がKaTeXで変換され、問題数が数えられる |
+| 科目の取得元 | パッケージの科目のレッスンで、数式がMathMLに変換され、図がSVGに変換され、問題数が数えられる |
 | 科目のディレクトリ | ルートの直下の`subject.yaml`を含まないディレクトリ（`scripts`）と、取得元に指定した`./subjects/phys`の親の`subjects`が、未列挙の科目として誤りにならない |
 | 再エクスポート | 再エクスポートの2ファイルのみで、レッスンの完了の記録（`completeLesson`）が動作する |
 | integrationの設定 | `subject`と`curriculum.yaml`の4通りの組み合わせが、表のとおりに動作する |
@@ -555,8 +541,7 @@ Dockerfileの確認項目は、Dockerを必要とするため、通常のテス�
 | アダプター | 対応しないアダプター（名前が`@astrojs/vercel`の最小のアダプター）を指定すると、`Unsupported adapter`とアダプター名を表示してビルドが失敗する。アダプターを指定しないと、`No adapter is set`を表示してビルドが失敗する |
 | アダプター | 対応しないアダプターと教材の誤り（`curriculum.yaml`がない）を同時に含むと、`Unsupported adapter`を表示し、教材の誤りの行を表示しない |
 | アダプター | フレームワークの`package.json`の`peerDependencies`に`@astrojs/node`と`@astrojs/cloudflare`があり、`peerDependenciesMeta`で両方が省略可能である |
-| Cloudflare | ローカルのD1の状態を消して、認証なしの`examples/cloudflare`を`astro preview`で起動し、レッスンを完了画面まで進めると、D1に`user_id`が`local`、`lesson_id`がそのレッスンの行が追加され、ユニット一覧で完了と表示される。workerdで静的生成したレッスンのページで、数式がKaTeXで変換され、出題画面が操作できる |
-| Dockerfile | `examples/curriculum`の`docker build`が成功し、起動したコンテナでユニット一覧を表示する。レッスンを完了画面まで進めると、ユニット一覧で完了と表示される（実行用のステージでDBが動作する） |
+| Cloudflare | ローカルのD1の状態を消して、認証なしの`examples/cloudflare`を`astro preview`で起動し、レッスンを完了画面まで進めると、D1に`user_id`が`local`、`lesson_id`がそのレッスンの行が追加され、ユニット一覧で完了と表示される。workerdで静的生成したレッスンのページで、数式がMathMLに変換され、出題画面が操作できる |
 | 自動デプロイ | 雛形のワークフローが、`main`へのpushと`workflow_dispatch`でのみ実行され、両方のジョブが`main`以外のブランチでは実行されない（`if`） |
 | 自動デプロイ | 雛形のワークフローの`permissions`が`contents: read`のみで（ジョブごとの`permissions`を指定しない）、`concurrency`の`group`が`github.ref`を含み、`cancel-in-progress: false`である |
 | 自動デプロイ | すべての`actions/checkout`が`persist-credentials: false`である |
@@ -564,7 +549,7 @@ Dockerfileの確認項目は、Dockerを必要とするため、通常のテス�
 | 自動デプロイ | `CLOUDFLARE_API_TOKEN`を参照するステップは、`npm`と`npx`を実行せず、`GITHUB_ENV`などで後続のステップに値を渡さない |
 | 自動デプロイ | 設定の確認のステップが、トークンとアカウントIDの両方があれば成功し、どちらかが空なら名前を表示して失敗する |
 | 自動デプロイ | 依存は、`wrangler deploy`より前の別のステップで、`--ignore-scripts`を付けて`npm ci`で導入する |
-| 自動デプロイ | `build`のジョブが`node:22-trixie`のコンテナで実行され、artifactに`dist`を保存し、`include-hidden-files: true`、`if-no-files-found: error`、`retention-days: 1`を指定する |
+| 自動デプロイ | `build`のジョブがコンテナを使わずに`ubuntu-latest`で実行され、artifactに`dist`を保存し、`include-hidden-files: true`、`if-no-files-found: error`、`retention-days: 1`を指定する |
 | 自動デプロイ | `deploy`のジョブが、`build`と同じ名前のartifactを`dist`にのみ取得し、`wrangler deploy`の前に、シークレットを参照しないステップで`check-artifact.mjs`により確認する |
 | 自動デプロイ | `deploy`のジョブが`build`に依存し、`wrangler deploy`を`--config dist/server/wrangler.json`で、`--env`なしで実行し、`CLOUDFLARE_ACCOUNT_ID`を変数から与える |
 | 自動デプロイ | ワークフローとジョブに`defaults`がなく、両方のジョブとそのすべてのステップが失敗を無視しない |

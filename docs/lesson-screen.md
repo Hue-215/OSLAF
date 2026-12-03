@@ -191,8 +191,8 @@
 | --- | --- | --- | --- | --- |
 | 背景色 | `--bg` | 背景、アクセントで塗った要素の文字 | `#FAFAFA` | `#000000` |
 | 前景色 | `--fg` | 文字 | `#1F1B1A` | `#EDE7E4` |
-| 薄い前景色 | `--fg-muted` | ヒント、無効なボタンの文字、Mermaidの図の枠線と線（[教材の構成](content-schema.md#mermaidの図の見た目)） | `#6E6461` | `#A0938E` |
-| 最も薄い前景色 | `--fg-faint` | 枠線、仕切り線、ホバー、進捗バーの下地、無効なボタンの背景、Mermaidの図のノードの塗り | `#E4DEDB` | `#2A2422` |
+| 薄い前景色 | `--fg-muted` | ヒント、無効なボタンの文字 | `#6E6461` | `#A0938E` |
+| 最も薄い前景色 | `--fg-faint` | 枠線、仕切り線、ホバー、進捗バーの下地、無効なボタンの背景 | `#E4DEDB` | `#2A2422` |
 | アクセント | `--accent` | 選択中の項目、主ボタン、進捗バー、並び替えの番号、組み合わせのバッジ、フォーカス。ユニット一覧とマップでの用途は[ユニット一覧とマップ](unit-list.md#デザイントークンの追加)を参照 | `#8D3A1F`（赤褐色） | `#D9805F` |
 | 正解 | `--correct` | 正解の表示 | `#1E7A4C` | `#5CC48E` |
 | 不正解 | `--incorrect` | 不正解の表示 | `#B4234F`（紫寄りの赤） | `#F0789A` |
@@ -225,7 +225,7 @@
 | 読み上げ | `aria-hidden="true"`。読み上げる場合は、別の要素で文言を添える |
 | 属性 | `class="icon"`、`data-icon`（アイコン名）、`data-weight`（ウェイト）、`viewBox="0 -960 960 960"`、`width`・`height`（24）、`focusable="false"` |
 
-本実装では、フォントを自己ホストとする。Noto Sans JPは`@fontsource-variable/noto-sans-jp`、KaTeXのCSSとフォントは`katex`のパッケージから読み込む（外部への通信なしで表示できるようにするため）。
+本実装では、フォントを自己ホストとする。Noto Sans JPは`@fontsource-variable/noto-sans-jp`、数式のフォント（STIX Two Math）は`@fontsource/stix-two-math`のファイルから読み込む（外部への通信なしで表示できるようにするため。[教材の構成](content-schema.md#フォント)）。
 
 テーマは`prefers-color-scheme`に従う。
 
@@ -234,7 +234,7 @@
 - 単一のHTMLファイルとし、Artifactでも表示できるようにする
 - 画面上の文言と教材の内容は、ファイル内のJSONにまとめる（図の中の文字は、ビルド時に生成するSVGの代用のため対象外）
 - Noto Sans JPとMaterial Symbolsは、Google Fontsから読み込む
-- KaTeXはcdnjsから読み込み、MathML出力で描画する。HTML出力に必要なKaTeXのCSSとフォントは、Artifactの読み込み先の制限により読み込めないため。本番はrehype-katexの出力のため、数式の見た目は評価の対象外とする
+- KaTeXはcdnjsから読み込み、MathML出力で描画する。HTML出力に必要なKaTeXのCSSとフォントは、Artifactの読み込み先の制限により読み込めないため。本番はTypstが出力するMathMLをSTIX Two Mathで表示するため、数式の見た目は評価の対象外とする
 - ドラッグでの並び替えには、cdnjsから読み込んだSortableJSを使う。本番はPointer Eventsによる自前の実装とする（[並び替え](#並び替え)）
 - ライブラリを読み込めなかった場合は、画面にその旨を表示する
 - 図はビルド時に生成されるSVGを想定し、手書きのSVGで代用する

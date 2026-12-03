@@ -51,7 +51,7 @@ SQLite
 
 - ネイティブのビルドを要するドライバー（better-sqlite3など）は、npm 11.20以降で依存のインストールスクリプトが既定で実行されず、利用者のプロジェクトごとに承認（`allowScripts`）が必要になるため使わない。Node.js 22（`engines`の下限の系列）では、起動時に`node:sqlite`の実験的な機能の警告が出る
 - DBのファイルのパスは、環境変数`OSLAF_DB_PATH`、省略時は`data/oslaf.db`とする。相対パスは、サーバーのプロセスの作業ディレクトリを基準とする。ディレクトリがなければ作成する
-- Dockerでは`/app/data`をボリュームとする（[Dockerfile](distribution.md#dockerfile)）
+- コンテナで動かす場合は、このディレクトリを永続化する（[Node.jsのサーバー](distribution.md#nodejsのサーバー)）
 
 D1（[Issue #36](https://github.com/Hue-215/OSLAF/issues/36)）
 
