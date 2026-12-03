@@ -134,7 +134,7 @@ const nodes = layout.nodes.map((node) => {
   <script is:inline define:vars={{ cookieName: MAP_UNIT_COOKIE, cookieMaxAge: COOKIE_MAX_AGE, nodeWidth: NODE_WIDTH }}>
     // 強調の切り替え、ユニットの選択、遷移元の科目の列へのスクロール（docs/unit-list.md#マップ）
     const scroller = document.querySelector('[data-testid="map-scroll"]');
-    // no-store でも、ブラウザによってはページキャッシュから復元される。古い状態の表示が残らないよう読み込み直す
+    // ページキャッシュから復元された場合（サーバー保存の構成の no-store でも、ブラウザによっては起こる）は、古い状態の表示が残らないよう読み込み直す
     window.addEventListener('pageshow', (event) => {
       if (event.persisted) window.location.reload();
     });
@@ -151,6 +151,7 @@ const nodes = layout.nodes.map((node) => {
     function updateHighlight() {
       const target = pointer.hovered ?? pointer.focused ?? picked;
       const set = new Set();
+      // 画面を開いた時点の強調（unit-status.ts の withAncestors）と同じ規則でたどる。インラインのスクリプトは import できないため重複する
       const walk = (id) => {
         if (set.has(id)) return;
         set.add(id);

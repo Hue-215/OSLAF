@@ -1,6 +1,6 @@
 // ユニット一覧とマップの要素の取得と、色・位置の計算（docs/unit-list.md、docs/testing.md#e2eが依存する画面の要素）
 import { expect, type Locator, type Page } from '@playwright/test';
-import { sampleCompletedLessonIds } from './sample-map.ts';
+import { sampleCompletedLessonIds, sampleCurriculum } from './sample-map.ts';
 import type { TestServer } from './server.ts';
 
 /** ユニット一覧のユニット */
@@ -108,4 +108,34 @@ export async function expectNotScrolled(page: Page) {
   await page.waitForLoadState('load');
   await waitSettled(page);
   expect(await scrollY(page)).toBe(0);
+}
+
+/** サンプルデータの全ユニット */
+export const sampleUnits = sampleCurriculum().subjects.flatMap((subject) => subject.units);
+/** サンプルデータの前提の関係（前提 → 対象） */
+export const prereqPairs = sampleUnits.flatMap((unit) => unit.prereqs.map((prereq) => [prereq, unit.fullId] as const));
+
+/** マップで強調中のユニットの枠と矢印 */
+export async function highlighted(page: Page) {
+  const nodes = await page.locator('button[data-unit][data-highlight]').evaluateAll((els) => els.map((el) => el.getAttribute('data-unit')));
+  const edges = await page
+    .locator('path[data-from][data-to][data-highlight]')
+    .evaluateAll((els) => els.map((el) => `${el.getAttribute('data-from')} → ${el.getAttribute('data-to')}`));
+  return { nodes: nodes.sort(), edges: edges.sort() };
+}
+
+/** サンプルデータで、target と前提をたどったユニット（exclude を除く）と、その間の矢印 */
+export function expectedHighlight(target: string, exclude?: string) {
+  const set = new Set<string>([target]);
+  const walk = (id: string) => {
+    for (const prereq of sampleUnits.find((unit) => unit.fullId === id)!.prereqs) {
+      if (!set.has(prereq)) {
+        set.add(prereq);
+        walk(prereq);
+      }
+    }
+  };
+  walk(target);
+  const edges = prereqPairs.filter(([from, to]) => set.has(from) && set.has(to)).map(([from, to]) => `${from} → ${to}`);
+  return { nodes: [...set].filter((id) => id !== exclude).sort(), edges: edges.sort() };
 }

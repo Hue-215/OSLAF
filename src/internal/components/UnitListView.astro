@@ -127,7 +127,7 @@ const units = subject.units.map((unit) => {
     // 再読み込みと履歴の移動で、ブラウザにスクロール位置を復元させない（復元は保存した値でのみ行う）
     history.scrollRestoration = 'manual';
 
-    // no-store でも、ブラウザによってはページキャッシュから復元される。古い表示と、保存したスクロール位置が残らないよう読み込み直す
+    // ページキャッシュから復元された場合（サーバー保存の構成の no-store でも、ブラウザによっては起こる）は、古い表示と、保存したスクロール位置が残らないよう読み込み直す
     window.addEventListener('pageshow', (event) => {
       if (event.persisted) window.location.reload();
     });

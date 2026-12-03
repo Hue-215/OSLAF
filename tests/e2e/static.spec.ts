@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 import { answer, graph, icon, mainButton, openLesson, press } from '../helpers/lesson.ts';
 import { sampleCompletedLessonIds } from '../helpers/sample-map.ts';
 import { blockExternal, type SpawnedServer } from '../helpers/server.ts';
-import { seedBrowserProgress, startStatic } from '../helpers/static.ts';
+import { readBrowserProgress, seedBrowserProgress, startStatic } from '../helpers/static.ts';
 import { unitRegion } from '../helpers/unit-list.ts';
 import { exampleDirs } from './global-setup.ts';
 
@@ -41,6 +41,17 @@ test.describe('開発サーバー', () => {
 
     await expect(unitRegion(page, '三角関数').getByTestId('unit-progress')).toHaveText(/^\s*4\s*\/\s*4\s*$/);
     await expect(unitRegion(page, '微積分').getByTestId('unit-progress')).toHaveText(/^\s*2\s*\/\s*4\s*$/);
+  });
+
+  test('レッスンを完了すると、localStorage に保存される', async ({ page }) => {
+    await blockExternal(page, dev.url);
+    await openLesson(page, `${dev.url}/phys/dim/l1/`);
+    await press(page, '次へ');
+    await answer(page, [0]);
+    await press(page, '結果を見る');
+    await expect(mainButton(page)).toBeEnabled();
+
+    expect(Object.keys((await readBrowserProgress(page)) ?? {})).toEqual(['phys/dim/l1']);
   });
 });
 

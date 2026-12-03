@@ -7,7 +7,9 @@ import { blockExternal, type SpawnedServer } from '../helpers/server.ts';
 import { readBrowserProgress, seedBrowserProgress, startStatic } from '../helpers/static.ts';
 import {
   expectCentered,
+  expectedHighlight,
   expectNotScrolled,
+  highlighted,
   lessonRow,
   listLink,
   mapColumns,
@@ -224,8 +226,12 @@ test.describe('反映', () => {
 
 test.describe('表示状態の読み書き', () => {
   test('/ を開くと前回の科目のユニット一覧へ移る。保存がない場合と教材にない科目の場合は先頭の科目', async ({ page, context }) => {
+    await open(page, '/map/');
     await open(page, '/');
     await expect(page).toHaveURL(`${server.url}/math/`);
+    // 履歴に / を残さない（戻る操作で、リダイレクトを繰り返さない）
+    await page.goBack();
+    await expect(page).toHaveURL(`${server.url}/map/`);
 
     await open(page, '/phys/');
     await expect(unitRegion(page, '力学')).toBeVisible();
@@ -254,9 +260,12 @@ test.describe('表示状態の読み書き', () => {
     await open(page, '/map/');
     await page.reload();
     await expect(mapNode(page, 'mat/bmd')).toHaveAttribute('aria-current', 'true');
-    // ポインターもフォーカスもないときは、最後に選んだユニットの前提を強調する
-    await expect(mapNode(page, 'phys/mech')).toHaveAttribute('data-highlight');
-    await expect(mapNode(page, 'phys/dim')).not.toHaveAttribute('data-highlight');
+    // ポインターもフォーカスもないときは、最後に選んだユニットの前提の枠と矢印を強調する（サーバー保存の構成と同じ期待値）
+    const expected = expectedHighlight('mat/bmd', 'mat/bmd');
+    expect(await highlighted(page)).toEqual(expected);
+    // 強調した矢印を前面に描くため、DOMの後ろに並べる
+    const order = await page.locator('path[data-from][data-to]').evaluateAll((els) => els.map((el) => el.hasAttribute('data-highlight')));
+    expect(order.slice(order.length - expected.edges.length).every(Boolean)).toBe(true);
   });
 
   test('教材にないユニットの場合は、ユニット一覧のアクセントもマップの塗った枠も表示されない', async ({ page, context }) => {

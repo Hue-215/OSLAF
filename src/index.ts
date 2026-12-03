@@ -67,8 +67,8 @@ async function bundleReflectScript(): Promise<{ code: string; sources: string[] 
   try {
     const [chunk] = (await bundle.generate({ format: 'iife', minify: true })).output;
     return {
-      // インラインの script の要素を閉じる文字列を含めない（HTMLのパーサーは大文字と小文字を区別しない）
-      code: chunk.code.replace(/<\/(script)/gi, '<\\/$1'),
+      // インラインの script の要素を閉じる文字列と、閉じる位置の判定を変える <!-- を含めない（HTMLのパーサーは大文字と小文字を区別しない）
+      code: chunk.code.replace(/<\/(script)/gi, '<\\/$1').replaceAll('<!--', '<\\!--'),
       sources: chunk.moduleIds.filter((id) => isAbsolute(id) && existsSync(id)),
     };
   } finally {
@@ -198,7 +198,7 @@ export default function oslaf(options: OslafOptions): AstroIntegration {
         // 科目IDに map は使えないため（docs/distribution.md#予約名）、ユニット一覧のURLと重ならない
         injectRoute({ pattern: '/map', entrypoint: `${pages}/map.astro` });
         if (progress === 'server') {
-          // 認証（docs/auth.md）。login・account・api も科目IDの予約名とする（ブラウザ保存の構成でも予約する）
+          // 認証（docs/auth.md）。login・account・api は、構成によらず科目IDの予約名とする（curriculum.ts の RESERVED_SUBJECT_IDS）
           injectRoute({ pattern: '/login', entrypoint: 'oslaf/internal/pages/login.astro' });
           injectRoute({ pattern: '/account', entrypoint: 'oslaf/internal/pages/account.astro' });
           injectRoute({ pattern: '/api/auth/[...all]', entrypoint: 'oslaf/internal/pages/auth-api.ts' });

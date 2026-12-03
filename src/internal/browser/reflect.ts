@@ -124,7 +124,7 @@ function reflectMap(data: ReflectData) {
     node.toggleAttribute('data-highlight', highlight.has(unitId) && unitId !== mapUnit);
   }
 
-  // 強調した矢印を前面に描くため、後ろに並べる（DOMの順は、生成時の順を保つ）
+  // 強調した矢印を前面に描くため、後ろに並べる（強調の有無ごとに、生成時の順を保つ）
   const edgeLayer = document.querySelector('[data-edges]')!;
   const edges = [...edgeLayer.querySelectorAll<SVGElement>('path[data-from]')];
   const on: SVGElement[] = [];
@@ -143,8 +143,21 @@ function reflectMap(data: ReflectData) {
   document.querySelector('[data-source-link]')!.setAttribute('href', `/${source.id}/?from=map`);
 }
 
-const view = (document.currentScript as HTMLScriptElement | null)?.dataset.view as ReflectView | undefined;
+const view = (document.currentScript as HTMLScriptElement | null)?.dataset.view as ReflectView;
 const data = JSON.parse(document.getElementById(REFLECT_DATA_ID)!.textContent!) as ReflectData;
-if (view === 'index') reflectIndex(data);
-else if (view === 'unit-list') reflectUnitList(data);
-else if (view === 'map') reflectMap(data);
+switch (view) {
+  case 'index':
+    reflectIndex(data);
+    break;
+  case 'unit-list':
+    reflectUnitList(data);
+    break;
+  case 'map':
+    reflectMap(data);
+    break;
+  default: {
+    // ReflectScript.astro の view の指定の誤り。完了なしの表示のまま黙って続けない
+    const unknown: never = view;
+    throw new Error(`Unknown reflect view "${String(unknown)}"`);
+  }
+}

@@ -5,7 +5,7 @@
 export const REFLECT_DATA_ID = 'oslaf-reflect-data';
 /**
  * 反映のスクリプトが複製する要素（アイコンと、画面の文言）を置く template の要素のID。
- * アイコンのSVGはビルド時に Icon.astro が解決し、画面の文言は .astro・.tsx のテンプレートに置く（.ts の文字列は英語のメッセージのみ）。
+ * アイコンのSVGはビルド時に Icon.astro が解決し、画面の語句は .astro・.tsx のテンプレートに置く（tests/unit/messages.test.ts が .ts の文字列の日本語を誤りとする）。
  * サーバー保存の構成の描画と同じコンポーネントで出力し、表示を一致させる
  */
 export const REFLECT_TEMPLATE_ID = 'oslaf-reflect-parts';
@@ -25,6 +25,7 @@ export interface ReflectData {
   }[];
 }
 
+/** 教材の構成から、反映に使う部分のみを抜き出す（ページに埋め込むJSONを小さくするため） */
 export function reflectData(curriculum: ReflectData): ReflectData {
   return {
     subjects: curriculum.subjects.map((subject) => ({
