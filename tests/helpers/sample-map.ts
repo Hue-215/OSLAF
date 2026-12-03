@@ -128,3 +128,21 @@ export function sampleProjectFiles(): Files {
   }
   return files;
 }
+
+/**
+ * サンプルの進捗での、科目ごとの次のレッスンの名前（ユニット一覧の表示順）。
+ * 学習中のユニットと、科目内で最初の未完了のユニットの、最初の未完了のレッスン（docs/unit-list.md#ユニット一覧）
+ */
+export const sampleNextLessons: Record<string, string[]> = {
+  math: ['微積分のレッスン3'],
+  phys: ['次元解析のレッスン1'],
+  mat: ['せん断力と曲げモーメントのレッスン2'],
+};
+
+/** サンプルの進捗での、材料力学のユニットの未完了の前提の表示（表示しないユニットは null） */
+export const sampleMatPrereqs: Record<string, string | null> = {
+  応力とひずみ: null,
+  はりの反力: null,
+  せん断力と曲げモーメント: '微積分（数学基礎）',
+  はりのたわみ: 'せん断力と曲げモーメント（材料力学）、微積分（数学基礎）',
+};

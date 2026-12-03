@@ -4,5 +4,5 @@ import oslaf from 'oslaf';
 
 export default defineConfig({
   adapter: node({ mode: 'standalone' }),
-  integrations: [oslaf()],
+  integrations: [oslaf({ progress: 'server' })],
 });
