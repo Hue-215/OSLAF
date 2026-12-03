@@ -2,7 +2,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { checkLicenses } from '../check-licenses.mjs';
@@ -35,7 +35,7 @@ function pkg(name: string, license: unknown, extra: Manifest = {}): Manifest {
   return { name, version: '1.0.0', ...(license === undefined ? {} : { license }), ...extra };
 }
 
-/** 依存を持つルートの package.json */
+/** ルートの package.json */
 function rootManifest(extra: Manifest): Manifest {
   return { name: 'root', version: '0.0.0', ...extra };
 }
@@ -85,10 +85,16 @@ describe('checkLicenses', () => {
     expect(violationIds(root)).toEqual([]);
   });
 
-  it('T4: AND の式と SEE LICENSE IN は不可', () => {
-    const root = flat({ and: '(MIT AND CC-BY-4.0)', see: 'SEE LICENSE IN LICENSE.txt' });
+  it('T4: AND・WITH を含む式と SEE LICENSE IN は、OR との組み合わせを含めて不可', () => {
+    const root = flat({
+      and: '(MIT AND CC-BY-4.0)',
+      'or-and': '(MIT OR Apache-2.0) AND GPL-3.0',
+      'and-or': 'GPL-3.0 AND (MIT OR Apache-2.0)',
+      with: 'Apache-2.0 WITH LLVM-exception',
+      see: 'SEE LICENSE IN LICENSE.txt',
+    });
 
-    expect(violationIds(root)).toEqual(['and@1.0.0', 'see@1.0.0']);
+    expect(violationIds(root)).toEqual(['and-or@1.0.0', 'and@1.0.0', 'or-and@1.0.0', 'see@1.0.0', 'with@1.0.0']);
   });
 
   it('T5: フォントの例外は、名前と OFL-1.1 の組に限る', () => {
@@ -104,11 +110,12 @@ describe('checkLicenses', () => {
 
   it('T6: 古い形式の license オブジェクトと licenses 配列を読み、両方あれば license を使う', () => {
     const root = project({
-      '': rootManifest({ dependencies: { object: '1.0.0', list: '1.0.0', mixed: '1.0.0', both: '1.0.0' } }),
+      '': rootManifest({ dependencies: { object: '1.0.0', list: '1.0.0', mixed: '1.0.0', both: '1.0.0', 'object-list': '1.0.0' } }),
       'node_modules/object': pkg('object', { type: 'MIT' }),
       'node_modules/list': pkg('list', undefined, { licenses: [{ type: 'MIT' }, 'ISC'] }),
       'node_modules/mixed': pkg('mixed', undefined, { licenses: [{ type: 'MIT' }, { type: 'GPL-3.0' }] }),
       'node_modules/both': pkg('both', 'MIT', { licenses: ['GPL-3.0'] }),
+      'node_modules/object-list': pkg('object-list', { type: 'MIT' }, { licenses: ['GPL-3.0'] }),
     });
 
     expect(violationIds(root)).toEqual(['mixed@1.0.0']);
@@ -136,7 +143,7 @@ describe('checkLicenses', () => {
     expect(checkLicenses(root)).toMatchObject({ count: 1, missing: [], violations: [] });
   });
 
-  it('T9: 導入されていない dependencies は見つからない依存になり、optionalDependencies は無視する', () => {
+  it('T9: 導入されていない dependencies は見つからない依存になり、導入されていない optionalDependencies は無視する', () => {
     const root = project({
       '': rootManifest({ dependencies: { a: '1.0.0', absent: '1.0.0' }, optionalDependencies: { 'absent-optional': '1.0.0' } }),
       'node_modules/a': pkg('a', 'MIT', {
@@ -204,6 +211,18 @@ describe('checkLicenses', () => {
     expect(missing[0]).toMatch(/^outside（/);
   });
 
+  it('T14: 末尾に区切り文字のあるルートでも、途中のパッケージからルートより上を探さない', () => {
+    const parent = project({
+      'node_modules/outside': pkg('outside', 'MIT'),
+      child: rootManifest({ dependencies: { a: '1.0.0' } }),
+      'child/node_modules/a': pkg('a', 'MIT', { dependencies: { outside: '1.0.0' } }),
+    });
+    const { missing } = checkLicenses(`${join(parent, 'child')}${sep}`);
+
+    expect(missing).toHaveLength(1);
+    expect(missing[0]).toMatch(/^outside（/);
+  });
+
   it('T19: ルートの devDependencies はたどらない', () => {
     const root = project({
       '': rootManifest({ dependencies: { a: '1.0.0' }, devDependencies: { dev: '1.0.0' } }),
@@ -233,6 +252,29 @@ describe('checkLicenses', () => {
 
     expect(checkLicenses(root)).toEqual({ count: 2, missing: [], violations: [] });
   });
+
+  it('T22: 名前かバージョンのないパッケージは、1件にまとめずに失敗にする', () => {
+    const root = project({
+      '': rootManifest({ dependencies: { a: '1.0.0', b: '1.0.0' } }),
+      'node_modules/a': { license: 'MIT' },
+      'node_modules/b': { name: 'b', license: 'GPL-3.0' },
+    });
+    const { missing } = checkLicenses(root);
+
+    expect(missing).toHaveLength(2);
+    expect(missing.every((item: string) => item.startsWith('名前・バージョンのないパッケージ（'))).toBe(true);
+  });
+
+  it('T23: 入れ子のディレクトリに package.json がなければ、上位の別のバージョンで代えずに、パスを示して失敗する', () => {
+    const root = project({
+      '': rootManifest({ dependencies: { a: '1.0.0', b: '1.0.0' } }),
+      'node_modules/a': pkg('a', 'MIT', { dependencies: { b: '2.0.0' } }),
+      'node_modules/b': pkg('b', 'MIT'),
+    });
+    mkdirSync(join(root, 'node_modules/a/node_modules/b'), { recursive: true });
+
+    expect(() => checkLicenses(root)).toThrow(join('node_modules', 'a', 'node_modules', 'b', 'package.json'));
+  });
 });
 
 describe('直接実行', () => {
@@ -248,11 +290,19 @@ describe('直接実行', () => {
     expect(result.stderr).toContain('gpl@1.0.0: GPL-3.0');
   });
 
-  it('T15: ライセンスのない依存は unknown と出力する', () => {
-    const result = run(flat({ nolicense: undefined }));
+  it('T15: ライセンスのない依存は unknown、空や配列の値は JSON で出力する', () => {
+    const root = project({
+      '': rootManifest({ dependencies: { nolicense: '1.0.0', blank: '1.0.0', list: '1.0.0' } }),
+      'node_modules/nolicense': pkg('nolicense', undefined),
+      'node_modules/blank': pkg('blank', ''),
+      'node_modules/list': pkg('list', undefined, { licenses: [{ type: 'MIT' }, {}] }),
+    });
+    const result = run(root);
 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('nolicense@1.0.0: unknown');
+    expect(result.stderr).toContain('blank@1.0.0: ""');
+    expect(result.stderr).toContain('list@1.0.0: ["MIT",null]');
   });
 
   it('T15: 対象の依存がなければ、終了コード1で終わる', () => {
