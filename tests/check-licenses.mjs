@@ -85,10 +85,13 @@ export function checkLicenses(root) {
     const manifest = readManifest(dir);
     if (dir !== base) {
       const { name, version } = manifest;
-      const id = `${name}@${version}`;
       // 名前とバージョンで1件にまとめるため、ないものは区別できない
-      if (typeof name !== 'string' || typeof version !== 'string') missing.push(`名前・バージョンのないパッケージ（${dir}）`);
-      else if (!packages.has(id)) packages.set(id, { name, licenses: licenseOf(manifest) });
+      if (typeof name !== 'string' || typeof version !== 'string') {
+        missing.push(`名前・バージョンのないパッケージ（${dir}）`);
+      } else {
+        const id = `${name}@${version}`;
+        if (!packages.has(id)) packages.set(id, { name, licenses: licenseOf(manifest) });
+      }
     }
     const optional = new Set(Object.keys(manifest.optionalDependencies ?? {}));
     for (const name of [...Object.keys(manifest.dependencies ?? {}), ...optional]) {
