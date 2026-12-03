@@ -29,8 +29,17 @@ export function astroConfigSource(options: { integration: string; adapter?: stri
   ].join('\n');
 }
 
-/** astro を実行する環境変数。テレメトリを送らず、出力の色を付けない（docs/testing.md#外部への通信） */
-export const astroEnv: NodeJS.ProcessEnv = { ...process.env, ASTRO_TELEMETRY_DISABLED: '1', NO_COLOR: '1' };
+/**
+ * astro を実行する環境変数。テレメトリを送らず（docs/testing.md#外部への通信）、出力の色を付けない。
+ * AIエージェントからの実行でも、開発サーバーと preview を切り離さずにフォアグラウンドで動かす（docs/testing.md#実行環境）
+ */
+export const astroEnv: NodeJS.ProcessEnv = {
+  ...process.env,
+  ASTRO_TELEMETRY_DISABLED: '1',
+  NO_COLOR: '1',
+  ASTRO_DEV_BACKGROUND: '0',
+  ASTRO_PREVIEW_BACKGROUND: '0',
+};
 
 /** astro のCLI。dir に導入したもの（examples/）か、なければリポジトリのもの（tests/.tmp/projects/）を使う */
 export function astroBin(dir?: string): string {
