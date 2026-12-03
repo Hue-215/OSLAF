@@ -1,4 +1,5 @@
-// ブラウザ保存の構成のE2Eで、静的なファイルを配信するサーバーを起動し、ブラウザの進捗を読み書きする（docs/testing.md#ブラウザ保存の構成）
+// astro preview・astro dev でプロジェクトのサーバーを起動し（開発サーバーでの監視のテストでも使う）、
+// ブラウザ保存の構成のE2Eで、ブラウザの進捗を読み書きする（docs/testing.md#ブラウザ保存の構成）
 import type { Page } from '@playwright/test';
 import { PROGRESS_KEY } from '../../src/internal/browser-progress.ts';
 import { astroBin, astroEnv } from './project.ts';

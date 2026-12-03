@@ -4,7 +4,7 @@
 import { type ChildProcess, fork } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { availableParallelism, platform, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -304,20 +304,6 @@ export interface CacheOptions {
   cacheDir: string;
 }
 
-/**
- * 1つのMDXの変換の結果（Promise.allSettled）から、想定した誤り（ErrorClass）を集める。想定外の例外はそのまま投げる。
- * 数式と図で、1つのMDXの誤りをまとめて表示するために使う（docs/content-schema.md#失敗）
- */
-export function expectedFailures<E extends Error>(
-  results: PromiseSettledResult<unknown>[],
-  ErrorClass: abstract new (...args: never[]) => E,
-): E[] {
-  const failures = results.flatMap((result) => (result.status === 'rejected' ? [result.reason as unknown] : []));
-  const other = failures.find((reason) => !(reason instanceof ErrorClass));
-  if (other) throw other;
-  return failures as E[];
-}
-
 /** 変換処理のファイルの内容ごとの、typst.ts の版と同梱物を合わせたハッシュ。数式ごとに大きな文字列をハッシュし直さないよう、1回だけ求める */
 const converterDigests = new Map<string, string>();
 function converterDigest(converterSource: string): string {
@@ -354,13 +340,15 @@ export async function cached(
     }
   }
   const output = await convert();
+  // 同じソースを並行して変換した場合（同じMDXの同じ数式など）も衝突しないよう、書き込みごとに別のファイルにする
+  const partial = `${path}.${process.pid}.${randomUUID()}.tmp`;
   try {
     await mkdir(dirname(path), { recursive: true });
-    // 同じソースを並行して変換した場合（同じMDXの同じ数式など）も衝突しないよう、書き込みごとに別のファイルにする
-    const partial = `${path}.${process.pid}.${randomUUID()}.tmp`;
     await writeFile(partial, output);
     await rename(partial, path);
   } catch (error) {
+    // 一時ファイルは書き込みごとに名前が異なるため、失敗した場合は消す（消せない場合も、保存の失敗を伝える）
+    await rm(partial, { force: true }).catch(() => {});
     throw new TypstError(`Cannot save the conversion result to the cache (${options.cacheDir}) (${(error as Error).message})`);
   }
   return output;

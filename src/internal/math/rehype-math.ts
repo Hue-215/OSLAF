@@ -5,13 +5,13 @@ import type { Element, ElementContent, Parent, Root } from 'hast';
 import { fromHtml } from 'hast-util-from-html';
 import { visit } from 'unist-util-visit';
 import type { VFile } from 'vfile';
+import { expectedFailures } from '../errors.ts';
 import { hasClass, isElement } from '../hast.ts';
 import {
   type CacheOptions,
   COMMON_CONVERTER_SOURCE,
   cached,
   compileTypst,
-  expectedFailures,
   formatDiagnostic,
   type TypstDiagnostic,
   TypstError,

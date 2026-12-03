@@ -37,6 +37,7 @@ export const astroEnv: NodeJS.ProcessEnv = {
   ...process.env,
   ASTRO_TELEMETRY_DISABLED: '1',
   NO_COLOR: '1',
+  FORCE_COLOR: '0',
   ASTRO_DEV_BACKGROUND: '0',
   ASTRO_PREVIEW_BACKGROUND: '0',
 };
@@ -122,7 +123,7 @@ export function runAstro(dir: string, args: string[], env: NodeJS.ProcessEnv = {
   return new Promise((resolvePromise, reject) => {
     const child = spawn(process.execPath, [astroBin(), ...args], {
       cwd: dir,
-      env: { ...astroEnv, FORCE_COLOR: '0', ...env },
+      env: { ...astroEnv, ...env },
     });
     let output = '';
     child.stdout.on('data', (chunk) => (output += chunk));

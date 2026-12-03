@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { addMissingColumns, type SqlRunner } from '../../src/internal/db/migrate.ts';
 import { authSchema, lessonCompletions } from '../../src/internal/db/schema.ts';
 import { openDatabase } from '../../src/internal/db/sqlite.ts';
+import { withDb } from '../helpers/server.ts';
 
 /** 列の定義のうち、3か所で一致させる部分 */
 interface Column {
@@ -58,8 +59,7 @@ function drizzleColumns(table: SQLiteTable): Column[] {
 }
 
 function sqliteColumns(path: string, table: string): Column[] {
-  const db = new DatabaseSync(path, { readOnly: true });
-  try {
+  return withDb(path, (db) => {
     const uniqueColumns = new Set(
       (db.prepare(`PRAGMA index_list(${table})`).all() as { name: string; unique: number; origin: string }[])
         .filter((index) => index.unique === 1 && index.origin === 'u')
@@ -74,9 +74,7 @@ function sqliteColumns(path: string, table: string): Column[] {
         unique: uniqueColumns.has(column.name),
       })),
     );
-  } finally {
-    db.close();
-  }
+  });
 }
 
 describe('認証のテーブルの定義', () => {
@@ -108,16 +106,11 @@ function drizzlePrimaryKey(table: SQLiteTable): string[] {
 }
 
 function sqlitePrimaryKey(path: string, table: string): string[] {
-  const db = new DatabaseSync(path, { readOnly: true });
-  try {
-    const info = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string; pk: number }[];
-    return info
-      .filter((column) => column.pk > 0)
-      .sort((a, b) => a.pk - b.pk)
-      .map((column) => column.name);
-  } finally {
-    db.close();
-  }
+  const info = withDb(path, (db) => db.prepare(`PRAGMA table_info(${table})`).all() as { name: string; pk: number }[]);
+  return info
+    .filter((column) => column.pk > 0)
+    .sort((a, b) => a.pk - b.pk)
+    .map((column) => column.name);
 }
 
 /** フレームワークのすべてのテーブル（進捗と認証） */
@@ -128,13 +121,11 @@ describe('Drizzle の定義と CREATE_TABLES の一致', () => {
   openDatabase(path).close();
 
   it('CREATE_TABLES が作るテーブルが、Drizzle で定義したテーブルと一致する', () => {
-    const db = new DatabaseSync(path, { readOnly: true });
-    try {
-      const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as { name: string }[];
-      expect(tables.map((table) => table.name)).toEqual(TABLES.map((table) => getTableConfig(table).name).sort());
-    } finally {
-      db.close();
-    }
+    const tables = withDb(
+      path,
+      (db) => db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as { name: string }[],
+    );
+    expect(tables.map((table) => table.name)).toEqual(TABLES.map((table) => getTableConfig(table).name).sort());
   });
 
   it.each(TABLES.map((table) => [getTableConfig(table).name, table] as const))(

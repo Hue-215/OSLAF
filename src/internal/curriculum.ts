@@ -113,7 +113,7 @@ class Resolver {
     this.issues.push({ file: this.rel(path), message });
   }
 
-  /** YAML を読む。読めない場合と構文の誤りは、誤りを加えて undefined を返す（空のファイルは { data: undefined }） */
+  /** YAML を読む。読めない場合と構文の誤りは、誤りを加えて undefined を返す（空のファイルは { data: null }） */
   readYaml(path: string): { data: unknown } | undefined {
     let text: string;
     try {

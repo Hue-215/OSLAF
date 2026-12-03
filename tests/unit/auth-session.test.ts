@@ -201,7 +201,7 @@ describe('Googleのログインの模擬', () => {
       stubGoogleToken();
       const { db, path } = tempDb();
       seedDb(path, existing);
-      // seed は既存のセッションを作るため、ログインの前の行を数えておく
+      // seedDb は既存のセッションを作るため、ログインの前の行を数えておく
       const sessionsBefore = query(path, 'SELECT id FROM auth_session').length;
       profile = { ...profile, email_verified: false };
 

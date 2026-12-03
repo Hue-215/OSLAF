@@ -6,8 +6,9 @@ import { fromHtml } from 'hast-util-from-html';
 import type { Image, Parent, Root } from 'mdast';
 import { visit } from 'unist-util-visit';
 import type { VFile } from 'vfile';
+import { expectedFailures } from '../errors.ts';
 import { imageRefIssues } from '../lesson-body.ts';
-import { type CacheOptions, expectedFailures } from '../typst/compiler.ts';
+import type { CacheOptions } from '../typst/compiler.ts';
 import { FigureError, isFigureSource, renderFigure } from './render.ts';
 import { checkFigureSvg, transformSvg } from './svg.ts';
 

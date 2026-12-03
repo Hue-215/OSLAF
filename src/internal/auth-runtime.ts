@@ -34,7 +34,7 @@ export function appendSetCookies(responseHeaders: Headers, setCookies: readonly 
 }
 
 /**
- * ユニット一覧とマップのページの認証と進捗。セッションを延長して Set-Cookie を応答に加え、完了したレッスンを読む。
+ * ユニット一覧とマップのページの認証と進捗。必要に応じてセッションを延長し、延長した場合は Set-Cookie を応答に加え、完了したレッスンを読む。
  * 認証ありのモードで未ログインの場合は、すべてのレッスンを未完了とする（docs/auth.md#未ログインでの学習）
  */
 export async function loadPageProgress(request: Request, responseHeaders: Headers): Promise<{ auth: RequestAuth; completed: Set<string> }> {
