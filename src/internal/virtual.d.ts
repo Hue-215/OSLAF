@@ -8,3 +8,14 @@ declare module 'virtual:oslaf/curriculum' {
 declare module 'virtual:oslaf/db' {
   export const getDatabase: import('./db/schema.ts').GetDatabase;
 }
+
+// 進捗の保存先に応じた、出題画面の完了の記録（docs/progress.md#ブラウザでの完了の記録）
+declare module 'virtual:oslaf/progress-client' {
+  export function recordCompletion(lessonId: string): Promise<{ saved: boolean }>;
+}
+
+// ブラウザ保存の構成の反映のスクリプト（docs/progress.md#ユニット一覧とマップへの反映）。rolldown でまとめたIIFEのソース
+declare module 'virtual:oslaf/reflect-script' {
+  const code: string;
+  export default code;
+}

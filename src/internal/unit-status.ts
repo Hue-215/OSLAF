@@ -65,3 +65,18 @@ export function computeUnitProgress(subjects: readonly StatusSubject[], complete
   }
   return result;
 }
+
+/**
+ * id と、前提をたどったすべてのユニットの完全ID（マップの強調。docs/unit-list.md#マップ）。
+ * prereqsOf はユニットの完全IDから直接の前提を返す。教材にないIDは前提なしとする
+ */
+export function withAncestors(prereqsOf: (id: string) => readonly string[] | undefined, id: string): Set<string> {
+  const result = new Set<string>();
+  const walk = (current: string) => {
+    if (result.has(current)) return;
+    result.add(current);
+    for (const prereq of prereqsOf(current) ?? []) walk(prereq);
+  };
+  walk(id);
+  return result;
+}

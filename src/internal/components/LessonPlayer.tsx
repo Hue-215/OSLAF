@@ -1,7 +1,9 @@
 // 出題画面の island（docs/lesson-screen.md）。
 // ページの本文はAstroのコンポーネントが出力した静的なHTMLを子要素として受け取り、
 // ページの切り替え、回答、判定、ヘッダー・フッター・フィードバック・完了画面の表示を制御する
-import { actions } from 'astro:actions';
+/// <reference path="../virtual.d.ts" />
+
+import { recordCompletion } from 'virtual:oslaf/progress-client';
 import {
   type KeyboardEvent,
   type MouseEvent,
@@ -519,15 +521,9 @@ export default function LessonPlayer({ subjectName, lessonTitle, lessonId, backH
   const saveCompletion = useCallback(async () => {
     setSave('saving');
     try {
-      const { data, error } = await actions.completeLesson({ lessonId });
-      if (error) {
-        console.error(`[oslaf] Failed to record the completion (${error.code})`, error.message);
-        setSave('failed');
-      } else if (data.saved) {
-        setSave('saved');
-      } else {
-        setSave('guest');
-      }
+      // 進捗の保存先（Action か localStorage）は、integration が仮想モジュールで切り替える（docs/progress.md#ブラウザでの完了の記録）
+      const { saved } = await recordCompletion(lessonId);
+      setSave(saved ? 'saved' : 'guest');
     } catch (error) {
       console.error('[oslaf] Failed to record the completion', error);
       setSave('failed');

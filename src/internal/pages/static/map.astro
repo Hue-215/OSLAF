@@ -1,0 +1,8 @@
+---
+// ブラウザ保存の構成のマップ（docs/progress.md#ページの生成）。
+// 完了なし・Cookieなし（遷移元は先頭の科目）の状態で静的に生成し、反映のスクリプトがブラウザの保存先の状態を反映する
+import curriculum from 'virtual:oslaf/curriculum';
+import MapView from '../../components/MapView.astro';
+---
+
+<MapView completed={new Set()} source={curriculum.subjects[0]} mapUnit={undefined} reflect />

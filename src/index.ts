@@ -9,6 +9,7 @@ import type { AstroIntegration } from 'astro';
 import rehypeKatex from 'rehype-katex';
 import rehypeMermaid from 'rehype-mermaid';
 import remarkMath from 'remark-math';
+import { rolldown } from 'rolldown';
 import { resolveCurriculum } from './internal/curriculum.ts';
 import rehypeFigureParagraphs from './internal/figures/rehype-figure-paragraphs.ts';
 import remarkFigures from './internal/figures/remark-figures.ts';
@@ -16,7 +17,12 @@ import { hasLessonSourceIssues, lessonKey, validBody } from './internal/lesson-s
 import { mermaidConfigs } from './internal/mermaid-theme.ts';
 import remarkQuestions from './internal/questions/remark-questions.ts';
 
+/** 進捗の保存先（docs/progress.md#構成）。browser が標準、server は試験的な機能 */
+export type ProgressStorage = 'browser' | 'server';
+
 export interface OslafOptions {
+  /** 進捗の保存先。省略できない（docs/distribution.md#astroconfigmjs） */
+  progress: ProgressStorage;
   /** 指定すると科目単体のプロジェクトとなり、プロジェクトのルートをこの科目IDの科目として読む */
   subject?: string;
 }
@@ -24,6 +30,53 @@ export interface OslafOptions {
 const VIRTUAL_ID = 'virtual:oslaf/curriculum';
 const RESOLVED_VIRTUAL_ID = `\0${VIRTUAL_ID}`;
 const DB_VIRTUAL_ID = 'virtual:oslaf/db';
+const PROGRESS_CLIENT_VIRTUAL_ID = 'virtual:oslaf/progress-client';
+const REFLECT_SCRIPT_VIRTUAL_ID = 'virtual:oslaf/reflect-script';
+const RESOLVED_REFLECT_SCRIPT_VIRTUAL_ID = `\0${REFLECT_SCRIPT_VIRTUAL_ID}`;
+
+/** 進捗の保存先ごとの、出題画面の完了の記録の実装（docs/progress.md#ブラウザでの完了の記録）。選ばれなかった実装はバンドルに含まれない */
+const PROGRESS_CLIENT_MODULES: Record<ProgressStorage, string> = {
+  server: './internal/progress-client/server.ts',
+  browser: './internal/progress-client/browser.ts',
+};
+/** 反映のスクリプトの入口（docs/progress.md#ユニット一覧とマップへの反映） */
+const REFLECT_ENTRY = './internal/browser/reflect.ts';
+/** 反映のスクリプトがまとめるファイル。開発サーバーで監視し、変更すると再起動して作り直す */
+const REFLECT_SOURCES = [
+  REFLECT_ENTRY,
+  './internal/browser/reflect-data.ts',
+  './internal/browser-progress.ts',
+  './internal/unit-status.ts',
+  './internal/view-state.ts',
+];
+
+const resolvePath = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+
+/**
+ * 進捗の保存先の設定を検証する（docs/distribution.md#astroconfigmjs）。
+ * 型では必須だが、JavaScriptの設定ファイルから省略・誤りの値が渡りうるため、実行時に判定する
+ */
+function resolveProgress(value: unknown, adapterName: string | undefined): ProgressStorage {
+  if (value === undefined) throw new Error('The progress option is required. Set progress to "browser" or "server" in oslaf()');
+  if (value !== 'browser' && value !== 'server')
+    throw new Error(`Unsupported progress storage "${String(value)}". Use "browser" or "server"`);
+  if (value === 'browser' && adapterName !== undefined) {
+    throw new Error('An adapter cannot be used when progress is "browser". Remove the adapter');
+  }
+  return value;
+}
+
+/** 反映のスクリプトを、ページにインラインで埋め込むIIFEにまとめる（rolldown。docs/progress.md#ユニット一覧とマップへの反映） */
+async function bundleReflectScript(): Promise<string> {
+  const bundle = await rolldown({ input: resolvePath(REFLECT_ENTRY), platform: 'browser' });
+  try {
+    const { output } = await bundle.generate({ format: 'iife', minify: true });
+    // インラインの script の要素を閉じる文字列を含めない
+    return output[0].code.replaceAll('</script', '<\\/script');
+  } finally {
+    await bundle.close();
+  }
+}
 
 /** アダプターごとのDBの実装（docs/progress.md#dbの実装）。選ばれなかった実装はバンドルに含まれない */
 const DB_MODULES = new Map([
@@ -37,17 +90,22 @@ function dbModuleFor(adapterName: string | undefined): string {
   if (adapterName === undefined) throw new Error(`No adapter is set. ${supported}`);
   const module = DB_MODULES.get(adapterName);
   if (!module) throw new Error(`Unsupported adapter "${adapterName}". ${supported}`);
-  return fileURLToPath(new URL(module, import.meta.url));
+  return resolvePath(module);
 }
 
-export default function oslaf(options: OslafOptions = {}): AstroIntegration {
+export default function oslaf(options: OslafOptions): AstroIntegration {
   return {
     name: 'oslaf',
     hooks: {
-      'astro:config:setup': ({ config, updateConfig, injectRoute, addWatchFile }) => {
+      'astro:config:setup': async ({ config, updateConfig, injectRoute, addWatchFile }) => {
         // 設定の誤りのため、教材の検証より前に判定する
-        const dbModule = dbModuleFor(config.adapter?.name);
+        const progress = resolveProgress((options as Partial<OslafOptions> | undefined)?.progress, config.adapter?.name);
+        // ブラウザ保存の構成はアダプターがなく、DBを使わない（docs/progress.md#ページの生成）
+        const dbModule = progress === 'server' ? dbModuleFor(config.adapter?.name) : undefined;
         const root = fileURLToPath(config.root);
+        // サーバー保存の構成のページも反映のコンポーネントを読み込むため、空のスクリプトを渡す
+        const reflectScript = progress === 'browser' ? await bundleReflectScript() : '';
+        if (progress === 'browser') for (const source of REFLECT_SOURCES) addWatchFile(resolvePath(source));
         // 誤りがあれば OslafValidationError（見出しと、1件につき1行の「相対パス: 理由」）でビルドを失敗させる
         const curriculum = resolveCurriculum({ root, subject: options.subject, config });
 
@@ -98,6 +156,16 @@ export default function oslaf(options: OslafOptions = {}): AstroIntegration {
                 resolveId: (id: string) => (id === DB_VIRTUAL_ID ? dbModule : undefined),
               },
               {
+                name: 'oslaf:progress-client',
+                resolveId: (id: string) => (id === PROGRESS_CLIENT_VIRTUAL_ID ? resolvePath(PROGRESS_CLIENT_MODULES[progress]) : undefined),
+              },
+              {
+                name: 'oslaf:reflect-script',
+                resolveId: (id: string) => (id === REFLECT_SCRIPT_VIRTUAL_ID ? RESOLVED_REFLECT_SCRIPT_VIRTUAL_ID : undefined),
+                load: (id: string) =>
+                  id === RESOLVED_REFLECT_SCRIPT_VIRTUAL_ID ? `export default ${JSON.stringify(reflectScript)};` : undefined,
+              },
+              {
                 // 開発サーバーで、検証の誤りのあるレッスンを評価せず、ストアにある直前の正しい本文を描画する。
                 // MDXのエントリは描画を遅延するため、ストアではなくディスクのMDXがコンパイルされる。
                 // loader がファイルの変更を処理する前に要求されても評価しないよう、読み込むたびに自ら検証する。
@@ -126,14 +194,18 @@ export default function oslaf(options: OslafOptions = {}): AstroIntegration {
           },
         });
 
-        injectRoute({ pattern: '/', entrypoint: 'oslaf/internal/pages/index.astro' });
+        // 構成ごとに入口のページを分ける（docs/progress.md#ページの生成）。ブラウザ保存の構成は、全ページを静的に生成する
+        const pages = progress === 'server' ? 'oslaf/internal/pages' : 'oslaf/internal/pages/static';
+        injectRoute({ pattern: '/', entrypoint: `${pages}/index.astro` });
         // 科目IDに map は使えないため（docs/distribution.md#予約名）、ユニット一覧のURLと重ならない
-        injectRoute({ pattern: '/map', entrypoint: 'oslaf/internal/pages/map.astro' });
-        // 認証（docs/auth.md）。login・account・api も科目IDの予約名とする
-        injectRoute({ pattern: '/login', entrypoint: 'oslaf/internal/pages/login.astro' });
-        injectRoute({ pattern: '/account', entrypoint: 'oslaf/internal/pages/account.astro' });
-        injectRoute({ pattern: '/api/auth/[...all]', entrypoint: 'oslaf/internal/pages/auth-api.ts' });
-        injectRoute({ pattern: '/[subject]', entrypoint: 'oslaf/internal/pages/unit-list.astro' });
+        injectRoute({ pattern: '/map', entrypoint: `${pages}/map.astro` });
+        if (progress === 'server') {
+          // 認証（docs/auth.md）。login・account・api も科目IDの予約名とする（ブラウザ保存の構成でも予約する）
+          injectRoute({ pattern: '/login', entrypoint: 'oslaf/internal/pages/login.astro' });
+          injectRoute({ pattern: '/account', entrypoint: 'oslaf/internal/pages/account.astro' });
+          injectRoute({ pattern: '/api/auth/[...all]', entrypoint: 'oslaf/internal/pages/auth-api.ts' });
+        }
+        injectRoute({ pattern: '/[subject]', entrypoint: `${pages}/unit-list.astro` });
         injectRoute({ pattern: '/[subject]/[unit]/[lesson]', entrypoint: 'oslaf/internal/pages/lesson.astro' });
       },
     },
