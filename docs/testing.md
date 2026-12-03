@@ -6,9 +6,9 @@
 
 | 種類 | ツール | 対象 | 配置 |
 | --- | --- | --- | --- |
-| 単体 | Vitest | 構成の解決と検証、問題数、SVGの加工と検査、図の変換とその隔離、完了の記録の関数、D1のバインディングの確認、回答の状態の関数（並び替え・組み合わせ）、ユニットの状態の関数、マップの配置の関数、表示状態のCookieの値の解決、教材の組み替え（remarkプラグイン）、パッケージの内容、リンターの設定、CIのジョブ、自動デプロイの雛形のワークフロー、リポジトリの設定（Dependabotの設定とアクションの固定）、認証の設定と戻り先の解決、認証のテーブルの定義、ログインの後に保存する内容 | `tests/unit/` |
+| 単体 | Vitest | 構成の解決と検証、問題数、SVGの加工と検査、図の変換とその隔離、完了の記録の関数（DBとブラウザの保存先）、D1のバインディングの確認、回答の状態の関数（並び替え・組み合わせ）、ユニットの状態の関数、マップの配置の関数、表示状態のCookieの値の解決、教材の組み替え（remarkプラグイン）、パッケージの内容、リンターの設定、CIのジョブ、自動デプロイの雛形のワークフロー、リポジトリの設定（Dependabotの設定とアクションの固定）、認証の設定と戻り先の解決、認証のテーブルの定義、ログインの後に保存する内容 | `tests/unit/` |
 | ビルド | Vitest | 一時ディレクトリに生成したプロジェクトで`astro build`を実行し、終了コードと出力を確認する | `tests/build/` |
-| E2E | Playwright Test（Chromium） | ビルドしたプロジェクトのサーバーを起動し、ブラウザで操作する。開発サーバーでの監視のテストのみ、開発サーバーを起動する。Cloudflareの構成（`examples/cloudflare`）は、`astro preview`（ローカルのworkerdとD1）で起動する。自動デプロイのartifactの確認のスクリプトと`wrangler deploy --dry-run`は、グローバルのセットアップのビルドの成果物と`examples/cloudflare`のwranglerを使うためE2Eに置き、ブラウザを使わずに実行する | `tests/e2e/` |
+| E2E | Playwright Test（Chromium） | ビルドしたプロジェクトのサーバーを起動し、ブラウザで操作する。開発サーバーでの監視のテストのみ、開発サーバーを起動する。Cloudflareの構成（`examples/cloudflare`）は、`astro preview`（ローカルのworkerdとD1）で起動する。ブラウザ保存の構成は、`astro preview`（静的なファイルの配信）で起動する。自動デプロイのartifactの確認のスクリプトと`wrangler deploy --dry-run`は、グローバルのセットアップのビルドの成果物と`examples/cloudflare`のwranglerを使うためE2Eに置き、ブラウザを使わずに実行する | `tests/e2e/` |
 | Docker | シェルスクリプトとPlaywright Test | [配布とリポジトリの構成](distribution.md#確認項目)の手順で`docker build`し、起動したコンテナに対してE2Eのテストの一部を実行する | `tests/docker/` |
 
 ## 実行環境
@@ -38,6 +38,18 @@
 - 各レッスンは説明1ページと選択の問題からなる。問題数はユニット内で2番目のレッスンのみ10問、それ以外は1問とする（「n問」の桁数が異なる行で、位置の揃いを確認するため）
 - サンプルの進捗は、テストの中でDBに行を追加して再現する
 
+## ブラウザ保存の構成
+
+ブラウザ保存の構成（[進捗と表示状態の保存](progress.md#ブラウザ保存の構成)）のE2Eは、サンプルデータのプロジェクトを`progress: 'browser'`でビルドしたもの（`tests/.tmp/projects/sample-map-browser/`）を使う。
+
+- E2Eのグローバルセットアップで、`sample-map`と同じ教材から生成してビルドする（`OSLAF_E2E_SKIP_SETUP=1`で省略できる）
+- サンプルの進捗は、テストの中で、ページを開く前に`localStorage`の`oslaf:progress`に値を書いて再現する（`page.addInitScript`か、同じオリジンのページで書いてから移る）
+- 保存先が使えない場合と、書き込みの失敗は、`page.addInitScript`で`localStorage`などを差し替えて再現する
+- 進捗の確認は、`localStorage`の`oslaf:progress`を`page.evaluate`で読んで行う
+- サーバー保存の構成と同じ期待値の確認は、期待値を求める処理（サンプルの進捗からの完了数など）を共有し、構成ごとに同じ確認を行う
+- `examples/static`は、ビルドと起動、レッスンの完了の反映のみを確認する
+- 記録の関数の単体テストは、Vitestの実行環境（node）のまま、保存先の代わりのオブジェクト（`getItem`・`setItem`を持つ）を渡して行う
+
 ## 静的な検査
 
 型チェック（`tsc --noEmit`）と、Biomeによるリンター・整形の検査を行う。どちらもTeX LiveやPythonが不要なため、テスト用のイメージを使わずに実行できる。
@@ -55,6 +67,7 @@
 ## DBとAction
 
 - DBへの記録は、単体テストでは、一時ディレクトリのDBに対して記録の関数を呼んで確認する
+- 本節はサーバー保存の構成についてのものである。ブラウザ保存の構成は[ブラウザ保存の構成](#ブラウザ保存の構成)に従う
 - E2Eでは、テストのファイルごとに一時ディレクトリの`OSLAF_DB_PATH`でサーバーを起動する。テストの前にDBの行を削除し、DBのファイルを直接読んで確認する
 - CloudflareのE2Eでは、テストのファイルの`beforeAll`で`examples/cloudflare/.wrangler/state`（ローカルのD1の状態）を削除してから、`astro preview`を起動する。D1の行は`wrangler d1 execute OSLAF_DB --local --json`で読む（ローカルのD1のファイルの配置はwranglerの内部の仕様のため、直接読まない）
 - `completeLesson`の応答の遅延と失敗は、Playwrightで通信を置換して再現する

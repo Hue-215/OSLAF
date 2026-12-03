@@ -9,7 +9,7 @@
 | リポジトリ | 内容 | 依存 |
 | --- | --- | --- |
 | フレームワーク | integration、ページ、出題画面、DB、Actions、認証 | Astro（peerDependencies） |
-| カリキュラムのプロジェクト | `curriculum.yaml`、自作の科目、Astroの設定、Dockerfile（`@astrojs/node`の場合） | フレームワーク、Astro、アダプター（`@astrojs/node`か`@astrojs/cloudflare`）、他のリポジトリの科目 |
+| カリキュラムのプロジェクト | `curriculum.yaml`、自作の科目、Astroの設定、Dockerfile（サーバー保存の構成で`@astrojs/node`の場合） | フレームワーク、Astro、他のリポジトリの科目。サーバー保存の構成では、加えてアダプター（`@astrojs/node`か`@astrojs/cloudflare`） |
 | 科目 | `subject.yaml`とレッスンのMDX、図のソース | フレームワーク（peerDependencies） |
 
 フレームワークと科目は、カリキュラムのプロジェクトの`npm install`で`node_modules`に取得し、`package-lock.json`でバージョンを固定する。
@@ -34,10 +34,12 @@ package.json
 astro.config.mjs
 curriculum.yaml
 src/content.config.ts
-src/actions/index.ts
-Dockerfile
+src/actions/index.ts             サーバー保存の構成のみ
+Dockerfile                       サーバー保存の構成で@astrojs/nodeの場合のみ
 <ディレクトリ>/subject.yaml ...   自作の科目（任意）
 ```
+
+進捗の保存先により、ブラウザ保存の構成（標準）とサーバー保存の構成（試験的な機能）がある（[進捗と表示状態の保存](progress.md#構成)）。本節の例はブラウザ保存の構成とし、サーバー保存の構成の違いは各項に示す。
 
 本節と次節の例のバージョンは、本書の作成時の値とする。最新の値は`examples/`の各ファイルを参照する。
 
@@ -61,20 +63,32 @@ Dockerfile
 ### astro.config.mjs
 
 ```js
+// ブラウザ保存の構成
+import { defineConfig } from 'astro/config';
+import oslaf from 'oslaf';
+
+export default defineConfig({
+  integrations: [oslaf({ progress: 'browser' })],
+});
+```
+
+```js
+// サーバー保存の構成（試験的な機能）
 import { defineConfig } from 'astro/config';
 import node from '@astrojs/node';
 import oslaf from 'oslaf';
 
 export default defineConfig({
   adapter: node({ mode: 'standalone' }),
-  integrations: [oslaf()],
+  integrations: [oslaf({ progress: 'server' })],
 });
 ```
 
-アダプターは利用者が指定する（[アダプター](#アダプター)）。MDX、React、Markdownの処理系は、integrationが追加・設定する。`srcDir`、`publicDir`、`outDir`は既定値とする。
+サーバー保存の構成では、アダプターを利用者が指定する（[アダプター](#アダプター)）。MDX、React、Markdownの処理系は、integrationが追加・設定する。`srcDir`、`publicDir`、`outDir`は既定値とする。
 
 | 設定 | 型 | 内容 |
 | --- | --- | --- |
+| `progress` | `'browser'`か`'server'`（必須） | 進捗の保存先（[進捗と表示状態の保存](progress.md#構成)）。`'browser'`はブラウザ保存の構成、`'server'`はサーバー保存の構成（試験的な機能）とする |
 | `subject` | 文字列 | 指定すると科目単体のプロジェクトとなり、プロジェクトのルートを、この値を科目IDとする科目として読む（[科目単体のプレビュー](#科目単体のプレビュー)）。省略時は、カリキュラムのプロジェクトとして読む |
 
 | `subject` | ルートの`curriculum.yaml` | 動作 |
@@ -84,16 +98,28 @@ export default defineConfig({
 | 指定 | なし | 科目単体のプロジェクトとして読む |
 | 指定 | あり | ビルドを失敗させる |
 
+`progress`は省略できない。ブラウザ保存の構成を標準とし、サーバー保存の構成を試験的な機能とするため、どちらの構成かを暗黙に決めず、常に明示させる（[Issue #37](https://github.com/Hue-215/OSLAF/issues/37)で追加した。v0.1.0の公開前のため、版は変えない）。`subject`とは組み合わせてよい。
+
+| 条件 | エラー |
+| --- | --- |
+| `progress`を省略した | `The progress option is required. Set progress to "browser" or "server" in oslaf()` |
+| `progress`が`'browser'`・`'server'`以外 | `Unsupported progress storage "<値>". Use "browser" or "server"` |
+| `progress: 'browser'`で、アダプターを指定した | `An adapter cannot be used when progress is "browser". Remove the adapter` |
+
+- ブラウザ保存の構成では、要求ごとに描画するページがなく、アダプターは使われない。組み合わせを1つに限り、確認する構成を増やさないため、アダプターの指定を誤りとする
+- ブラウザ保存の構成では、`src/actions/index.ts`を置かない。置いた場合は、Astro自身の誤り（`ActionsWithoutServerOutputError`。アダプターがなく、要求ごとに描画するページもない構成でActionsを定義した場合の誤り）でビルドが失敗する
+- これらの判定は、アダプターの判定と同じく、教材の検証より前に行う
+
 ### アダプター
 
-アダプターは、`@astrojs/node`（standalone）か`@astrojs/cloudflare`とする。integrationが`config.adapter`の名前を見て、進捗のDBを切り替える（[DBの実装](progress.md#dbの実装)）。
+サーバー保存の構成のアダプターは、`@astrojs/node`（standalone）か`@astrojs/cloudflare`とする。integrationが`config.adapter`の名前を見て、進捗のDBを切り替える（[DBの実装](progress.md#dbの実装)）。
 
 | アダプター | 実行環境 | DB |
 | --- | --- | --- |
 | `@astrojs/node`（standalone） | Node.js（[Dockerfile](#dockerfile)） | SQLite |
 | `@astrojs/cloudflare` | Cloudflare Workers（[Cloudflare](#cloudflare)） | D1 |
 
-上記以外のアダプターを指定した場合と、アダプターを指定しない場合は、`astro build`、`astro dev`などのコマンドを失敗させる。設定の誤りのため、[ビルド時の検証](#ビルド時の検証)の誤りとは別に、教材の検証より前に表示する。
+サーバー保存の構成で、上記以外のアダプターを指定した場合と、アダプターを指定しない場合は、`astro build`、`astro dev`などのコマンドを失敗させる。設定の誤りのため、[ビルド時の検証](#ビルド時の検証)の誤りとは別に、教材の検証より前に表示する。
 
 | 条件 | エラー |
 | --- | --- |
@@ -110,7 +136,7 @@ export { collections } from 'oslaf/content';
 ```
 
 ```ts
-// src/actions/index.ts
+// src/actions/index.ts（サーバー保存の構成のみ）
 export { server } from 'oslaf/actions';
 ```
 
@@ -192,7 +218,7 @@ src/actions/index.ts           プレビュー用（再エクスポート）
 
 ### 科目単体のプレビュー
 
-`astro.config.mjs`で`oslaf({ subject: '<科目ID>' })`を設定し、`npm run dev`でその科目だけを表示する。ここで指定する科目IDはプレビュー用で、カリキュラムで使う科目IDとは無関係とする。
+`astro.config.mjs`で`oslaf({ subject: '<科目ID>', progress: 'browser' })`を設定し、`npm run dev`でその科目だけを表示する。`progress`はどちらの構成でもよい（`examples/subject`は、出題画面と完了の記録のE2Eに使うため、サーバー保存の構成とする）。ここで指定する科目IDはプレビュー用で、カリキュラムで使う科目IDとは無関係とする。
 
 ### 科目のバージョン
 
@@ -210,7 +236,7 @@ src/actions/index.ts           プレビュー用（再エクスポート）
 
 科目IDとユニットIDに`src`、`public`、`dist`、`data`を使うと、予約名であることを理由としてビルドを失敗させる（`node_modules`と`.`で始まる名前は、[ID](content-schema.md#id)の規則により使えない）。
 
-科目IDには、さらに`map`、`login`、`account`、`api`を使えない。マップのURL（`/map/`。[ユニット一覧とマップ](unit-list.md#url)）、ログイン画面とアカウント画面のURL（`/login/`、`/account/`）、Better AuthのエンドポイントのURL（`/api/auth/*`。[認証](auth.md#サーバーの構成)）が、ユニット一覧のURL（`/<科目ID>/`）や出題画面のURLと重なるためである。`curriculum.yaml`の科目IDと、科目単体のプロジェクトのintegrationの設定の`subject`のどちらでも、予約名であることを理由としてビルドを失敗させる。ユニットIDはURLの1階層目に現れないため、これらの名前を使える。
+科目IDには、さらに`map`、`login`、`account`、`api`を使えない。マップのURL（`/map/`。[ユニット一覧とマップ](unit-list.md#url)）、ログイン画面とアカウント画面のURL（`/login/`、`/account/`）、Better AuthのエンドポイントのURL（`/api/auth/*`。[認証](auth.md#サーバーの構成)）が、ユニット一覧のURL（`/<科目ID>/`）や出題画面のURLと重なるためである。`curriculum.yaml`の科目IDと、科目単体のプロジェクトのintegrationの設定の`subject`のどちらでも、予約名であることを理由としてビルドを失敗させる。ユニットIDはURLの1階層目に現れないため、これらの名前を使える。`login`・`account`・`api`は、それらのURLがないブラウザ保存の構成でも予約名とする。構成を変えても、科目IDが使えなくならないようにするため。
 
 ## ビルド時の検証
 
@@ -236,8 +262,9 @@ src/internal/          integrationが内部で参照するエントリーポイ�
 requirements.txt       ビルドに使うPythonのパッケージ
 tex-packages.txt       ビルドに使うTeX Liveと図の変換のaptのパッケージ
 docker/dev.Dockerfile  テスト用のイメージ
-examples/curriculum/   カリキュラムのプロジェクトの雛形
-examples/cloudflare/   Cloudflare Workersで動かすカリキュラムのプロジェクトの雛形
+examples/static/       ブラウザ保存の構成のカリキュラムのプロジェクトの雛形
+examples/curriculum/   サーバー保存の構成（Docker）のカリキュラムのプロジェクトの雛形
+examples/cloudflare/   サーバー保存の構成（Cloudflare Workers）のカリキュラムのプロジェクトの雛形
 examples/subject/      科目のリポジトリの雛形
 tests/                 テストとテスト用の教材
 docs/                  仕様書
@@ -256,12 +283,29 @@ docs/                  仕様書
 
 - npmのgit依存はリポジトリのルートのパッケージのみを取り込むため、フレームワークのパッケージはルートに置く。`files`には`src`、`requirements.txt`、`tex-packages.txt`を挙げる
 - `.astro`、`.ts`、`.tsx`のソースをそのまま配布し、パッケージのビルド手順と`prepare`スクリプトは設けない。Astroは、`astro`を`peerDependencies`に持つパッケージを、Viteで変換する対象に含めるためである（`node_modules`にコピーしたパッケージで、`.ts`のintegrationのエントリーポイントと`.tsx`のコンポーネントのビルドを確認した）
-- `examples/curriculum`と`examples/cloudflare`は、フレームワークを`file:../..`、`examples/subject`を`file:../subject`で参照する。`examples/subject`は、`devDependencies`のフレームワークを`file:../..`で参照する。利用者が雛形としてコピーする場合は、gitのタグの参照に書き換える
+- `examples/static`、`examples/curriculum`、`examples/cloudflare`は、フレームワークを`file:../..`、`examples/subject`を`file:../subject`で参照する。`examples/subject`は、`devDependencies`のフレームワークを`file:../..`で参照する。利用者が雛形としてコピーする場合は、gitのタグの参照に書き換える
 - `npm create`による雛形の作成は、名称（仮称）の確定後に検討する
+
+## 静的ホスティング
+
+ブラウザ保存の構成（[進捗と表示状態の保存](progress.md#ブラウザ保存の構成)）を、静的なファイルを配信するホスティングで動かす。[Issue #37](https://github.com/Hue-215/OSLAF/issues/37)で追加した。`examples/static`を雛形とする。
+
+```
+package.json
+astro.config.mjs
+curriculum.yaml
+src/content.config.ts
+```
+
+- `package.json`の`dependencies`は、フレームワーク、科目、Astroとする。アダプターと`src/actions/index.ts`は置かない
+- ビルドには、図の変換のツールと、図の変換の隔離（[変換の隔離](content-schema.md#変換の隔離)）が必要なため、[Dockerfile](#dockerfile)のビルド用のステージと同じパッケージのコンテナ（フレームワークの`docker/dev.Dockerfile`など）の中で`astro build`を実行する
+- `dist/`の内容を、ホスティングのルートに置く。リンクはルートからのパス（`/map/`など）のため、`base`を設定した配置（GitHub Pagesのプロジェクトのサイト`https://<所有者>.github.io/<リポジトリ>/`など）では動作しない。Cloudflare Workersの静的なファイルの配信、GitHub Pagesのユーザー・組織のサイトか独自ドメインなどを使う
+- 認証はなく、進捗は端末のブラウザごとに保存する。公開したURLを共有しても、進捗は端末ごとに分かれる
+- 自動デプロイは設けない。CloudflareのAPIトークンをGitHubに置かずにWorkersへ公開する方法を[Issue #76](https://github.com/Hue-215/OSLAF/issues/76)で調べ、2026年12月時点のCloudflareの仕様では難しいため見送った
 
 ## Dockerfile
 
-カリキュラムのプロジェクトに置き、ビルドコンテキストはプロジェクトのルートとする。`examples/curriculum/Dockerfile`を雛形とする。
+サーバー保存の構成（試験的な機能）で、`@astrojs/node`を使う場合に、カリキュラムのプロジェクトに置き、ビルドコンテキストはプロジェクトのルートとする。`examples/curriculum/Dockerfile`を雛形とする。
 
 - ビルド用のステージに、Node.js、git（ベースのイメージに含まれる）、Python、TeX Live、Chromiumを導入し、`npm ci`と`astro build`を実行する。実行用のステージは、Node.js、`dist`、本番用の`node_modules`のみとする
 - PythonとTeX Liveのパッケージは、`node_modules/oslaf/requirements.txt`と`node_modules/oslaf/tex-packages.txt`から導入する。Chromiumは、フレームワークの依存に含まれるPlaywrightのバージョンで導入する。フレームワークの更新で必要なパッケージが変わっても、利用者がDockerfileを変更する必要はない
@@ -277,7 +321,7 @@ DBのファイルは`/app/data/oslaf.db`となる（[進捗と表示状態の保
 
 ## Cloudflare
 
-アダプターに`@astrojs/cloudflare`を指定し、Cloudflare Workersで動かす構成。[Issue #36](https://github.com/Hue-215/OSLAF/issues/36)で、試運転のために追加した。`examples/cloudflare`を雛形とする。
+サーバー保存の構成（試験的な機能）で、アダプターに`@astrojs/cloudflare`を指定し、Cloudflare Workersで動かす構成。[Issue #36](https://github.com/Hue-215/OSLAF/issues/36)で、試運転のために追加した。`examples/cloudflare`を雛形とする。
 
 ```
 package.json
@@ -300,7 +344,7 @@ import oslaf from 'oslaf';
 export default defineConfig({
   adapter: cloudflare({ imageService: 'compile' }),
   session: false,
-  integrations: [oslaf()],
+  integrations: [oslaf({ progress: 'server' })],
 });
 ```
 
@@ -463,7 +507,7 @@ D1のバックアップは、Time Travelのみとする。Time Travelは設定�
 
 ## 認証の設定
 
-ユーザーごとに進捗を保存するには、GoogleかGitHub（または両方）のOAuthのクライアントを作成し、環境変数を設定する。環境変数の一覧と誤りの扱いは[認証](auth.md#設定)に従う。
+サーバー保存の構成（試験的な機能）で、ユーザーごとに進捗を保存するには、GoogleかGitHub（または両方）のOAuthのクライアントを作成し、環境変数を設定する。環境変数の一覧と誤りの扱いは[認証](auth.md#設定)に従う。
 
 1. GoogleはGoogle Cloudのコンソールで「OAuthクライアントID」（ウェブアプリケーション）を、GitHubは「OAuth App」を作成する。リダイレクトURIは`<OSLAF_AUTH_URL>/api/auth/callback/google`、`<OSLAF_AUTH_URL>/api/auth/callback/github`とする
 2. `OSLAF_AUTH_SECRET`に、32文字以上のランダムな文字列（`openssl rand -base64 32`の出力など）を設定する
@@ -489,6 +533,12 @@ Dockerfileの確認項目は、Dockerを必要とするため、通常のテス�
 | 仕様 | 確認項目 |
 | --- | --- |
 | 構成 | `examples/curriculum`が、ビルドでき、起動したサーバーでユニット一覧とレッスンのページを表示する |
+| integrationの設定 | `progress`を省略すると、必須であることを表示してビルドが失敗し、教材の誤りを表示しない。不正な値では、値を表示してビルドが失敗する（[Issue #37](https://github.com/Hue-215/OSLAF/issues/37)で実装。以下、`progress`と静的ホスティングの項目も同じ） |
+| integrationの設定 | `progress: 'browser'`とアダプターを指定すると、`An adapter cannot be used when progress is "browser"`を表示してビルドが失敗する |
+| integrationの設定 | `progress: 'browser'`と`subject`を指定した科目単体のプロジェクトをビルドできる |
+| 静的ホスティング | `progress: 'browser'`でアダプターなしでビルドでき、`dist/`に`index.html`、`map/index.html`、科目ごとの`index.html`、レッスンの`index.html`があり、`login/`・`account/`・`dist/server/`がない |
+| 静的ホスティング | `progress: 'browser'`で認証の環境変数を設定してビルドしても失敗せず、`Authentication is disabled`の警告を出さない |
+| 静的ホスティング | `examples/static`をビルドして静的なファイルとして配信し、レッスンを完了するとユニット一覧で完了と表示される |
 | 科目の取得元 | `sources`でパッケージを指定した科目、パスの科目、`sources`を省略した科目（`./<科目ID>`）が、すべてユニット一覧に表示される |
 | 科目の取得元 | パッケージの科目のレッスンで、数式がKaTeXで変換され、問題数が数えられる |
 | 科目のディレクトリ | ルートの直下の`subject.yaml`を含まないディレクトリ（`scripts`）と、取得元に指定した`./subjects/phys`の親の`subjects`が、未列挙の科目として誤りにならない |
