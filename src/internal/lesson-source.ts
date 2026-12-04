@@ -9,19 +9,39 @@ import { analyzeLessonBody, type LessonBodyAnalysis, PAGE_TYPES } from './lesson
 
 const frontmatterSchema = z.object({ title: z.string() });
 
+/**
+ * frontmatter の検証のスキーマ。表にない項目は誤りとする（@astrojs/mdx は layout の値をモジュールとして読み込むため）。
+ * questionCount・pageTypes は、互換性のため型を問わず許可する（本文から求めた値で上書きする）
+ */
+const strictFrontmatterSchema = z.strictObject({
+  ...frontmatterSchema.shape,
+  questionCount: z.unknown().optional(),
+  pageTypes: z.unknown().optional(),
+});
+
 /** コレクションのスキーマ。questionCount と pageTypes は、loader が本文から求めて加える */
 export const collectionSchema = frontmatterSchema.extend({
   questionCount: z.number().int().min(1),
   pageTypes: z.array(z.enum(PAGE_TYPES)).min(1),
 });
 
-/** zod の誤りを、frontmatter の項目ごとの理由にする */
+/** zod の誤りを、frontmatter の項目ごとの理由にする。値の誤りの後に、表にない項目の誤りをキーの文字コードの順に並べる */
 function frontmatterIssues(data: Record<string, unknown>, error: z.ZodError): string[] {
-  return error.issues.map((issue) => {
+  const issues: string[] = [];
+  const unknownKeys: string[] = [];
+  for (const issue of error.issues) {
+    if (issue.code === 'unrecognized_keys') {
+      unknownKeys.push(...issue.keys);
+      continue;
+    }
     const key = issue.path.join('.');
-    if (key === '') return `Invalid frontmatter (${issue.message})`;
-    return data[key] === undefined ? `frontmatter is missing ${key}` : `frontmatter ${key} has the wrong type (${issue.message})`;
-  });
+    if (key === '') issues.push(`Invalid frontmatter (${issue.message})`);
+    else
+      issues.push(data[key] === undefined ? `frontmatter is missing ${key}` : `frontmatter ${key} has the wrong type (${issue.message})`);
+  }
+  // 既定の比較は、UTF-16 のコード単位の順
+  for (const key of unknownKeys.sort()) issues.push(`frontmatter has an unknown key ${JSON.stringify(key)}`);
+  return issues;
 }
 
 /** MDXの構文の誤り（remark-mdx・micromark が投げる VFileMessage）か */
@@ -64,7 +84,7 @@ export function readLessonSource(source: string): LessonSource {
     return { issues: [frontmatterSyntaxIssue(source, error)] };
   }
 
-  const parsed = frontmatterSchema.safeParse(frontmatter);
+  const parsed = strictFrontmatterSchema.safeParse(frontmatter);
   const issues = parsed.success ? [] : frontmatterIssues(frontmatter, parsed.error);
   let analysis: LessonBodyAnalysis | undefined;
   try {
@@ -79,7 +99,7 @@ export function readLessonSource(source: string): LessonSource {
   if (first !== undefined) return { issues: [first, ...rest] };
   // frontmatter の検証の失敗と本文の構文の誤りは、どちらも誤りを1件以上加える
   if (!parsed.success || !analysis) throw new Error('The lesson source failed validation without issues');
-  // zod が表にない項目を取り除く。frontmatter の questionCount・pageTypes も、本文から求めた値で上書きされる
+  // frontmatter の questionCount・pageTypes は、本文から求めた値で上書きする
   const data = { ...parsed.data, questionCount: analysis.questionCount, pageTypes: analysis.pageTypes };
   return { issues: [], data, body: content.trim() };
 }

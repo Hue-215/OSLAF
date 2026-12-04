@@ -724,6 +724,26 @@ describe('本文の式', () => {
   });
 });
 
+describe('frontmatter の表にない項目', () => {
+  it('layout で指定したモジュールを評価せずに、表にない項目の誤りでビルドが失敗する', async () => {
+    // 評価されると、ビルドの出力に oslaf-evaluated が現れる。科目の外（プロジェクトのルート）に置く
+    const dir = createProject(
+      'frontmatter-layout',
+      curriculumWith({
+        // layout のモジュールは default のエクスポートが必要（ないと、評価の前にバンドルが失敗する）
+        'evil.mjs': "throw new Error('oslaf-evaluated');\nexport default () => null;\n",
+        'a/u1/l1.mdx': lessonMdx().replace('title: レッスン', 'title: レッスン\nlayout: ../../evil.mjs'),
+      }),
+    );
+
+    const { code, output } = await build(dir);
+
+    expect(code, output).not.toBe(0);
+    expect(allIssueLines(output), output).toEqual(['a/u1/l1.mdx: frontmatter has an unknown key "layout"']);
+    expect(output).not.toContain('oslaf-evaluated');
+  });
+});
+
 describe('本文の誤りの行番号と見出し', () => {
   it('本文の誤りの行番号が、frontmatterを含むファイルの行番号になる', async () => {
     // 1〜3行が frontmatter、4行が空行、5行から Prompt のない Choice
