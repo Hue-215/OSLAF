@@ -1,6 +1,6 @@
 // ビルド時の検証（docs/content-schema.md#ビルド時の検証、docs/distribution.md#ビルド時の検証）。
 // 誤りを1つだけ含むプロジェクトのビルドが、ファイルと理由を表示して失敗することを確認する。
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { lessonMdx, minimalCurriculum, minimalSubject, subjectFiles } from '../helpers/content.ts';
@@ -741,6 +741,35 @@ describe('frontmatter の表にない項目', () => {
     expect(code, output).not.toBe(0);
     expect(allIssueLines(output), output).toEqual(['a/u1/l1.mdx: frontmatter has an unknown key "layout"']);
     expect(output).not.toContain('oslaf-evaluated');
+  });
+
+  it('questionCount・pageTypes は型を問わず許可し、表にない項目のみを誤りとする', async () => {
+    const dir = createProject(
+      'frontmatter-unknown',
+      curriculumWith({
+        'a/u1/l1.mdx': lessonMdx().replace('title: レッスン', 'title: レッスン\nquestionCount: a\npageTypes: x\nextra: 1'),
+      }),
+    );
+
+    const { code, output } = await build(dir);
+
+    expect(code, output).not.toBe(0);
+    expect(allIssueLines(output), output).toEqual(['a/u1/l1.mdx: frontmatter has an unknown key "extra"']);
+  });
+
+  it('frontmatter の questionCount・pageTypes を書いても、ビルドが成功し、問題数が本文から求めた値になる', async () => {
+    const dir = createProject(
+      'frontmatter-overwrite',
+      curriculumWith({ 'a/u1/l1.mdx': lessonMdx().replace('title: レッスン', 'title: レッスン\nquestionCount: 99\npageTypes: [choice]') }),
+      { progress: 'browser' },
+    );
+
+    const { code, output } = await build(dir);
+
+    expect(code, output).toBe(0);
+    const html = readFileSync(join(dir, 'dist/a/index.html'), 'utf8');
+    expect(html).toContain('1問');
+    expect(html).not.toContain('99問');
   });
 });
 

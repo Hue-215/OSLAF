@@ -11,7 +11,8 @@ const frontmatterSchema = z.object({ title: z.string() });
 
 /**
  * frontmatter の検証のスキーマ。表にない項目は誤りとする（@astrojs/mdx は layout の値をモジュールとして読み込むため）。
- * questionCount・pageTypes は、互換性のため型を問わず許可する（本文から求めた値で上書きする）
+ * questionCount・pageTypes は、書いても上書きすると定めてきたため、型を問わず許可する。
+ * collectionSchema で本文から求める項目を加えるときは、ここにも加える
  */
 const strictFrontmatterSchema = z.strictObject({
   ...frontmatterSchema.shape,
@@ -25,7 +26,7 @@ export const collectionSchema = frontmatterSchema.extend({
   pageTypes: z.array(z.enum(PAGE_TYPES)).min(1),
 });
 
-/** zod の誤りを、frontmatter の項目ごとの理由にする。値の誤りの後に、表にない項目の誤りをキーの文字コードの順に並べる */
+/** zod の誤りを、frontmatter の項目ごとの理由にする。値の誤りの後に、表にない項目の誤りをキーの順に並べる */
 function frontmatterIssues(data: Record<string, unknown>, error: z.ZodError): string[] {
   const issues: string[] = [];
   const unknownKeys: string[] = [];
