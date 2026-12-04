@@ -1,7 +1,7 @@
 ---
 // ユニット一覧の本体（docs/unit-list.md#ユニット一覧）。表示状態の保存は docs/progress.md#表示状態の保存。
 // 構成ごとの入口のページ（pages/unit-list.astro、pages/static/unit-list.astro）が、進捗とマップから最後に選んだユニットを渡す
-// （docs/progress.md#ページの生成）。reflect を指定すると、ブラウザ保存の構成の反映のスクリプトを、既存のスクリプトより前に置く
+// （docs/progress.md#ページの生成）。reflect を指定すると、ブラウザ保存の構成の反映のスクリプトを、画面のスクリプトより前に置く
 import { getCollection } from 'astro:content';
 import curriculum from 'virtual:oslaf/curriculum';
 import type { CurriculumSubject } from '../curriculum.ts';

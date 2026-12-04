@@ -2,7 +2,7 @@
 // マップの本体（docs/unit-list.md#マップ）。配置は map-layout.ts、画面を開いた時点の強調は描画時に付ける
 // （ブラウザ保存の構成では、反映のスクリプトが付け直す）。
 // 構成ごとの入口のページ（pages/map.astro、pages/static/map.astro）が、進捗・遷移元の科目・マップから最後に選んだユニットを渡す
-// （docs/progress.md#ページの生成）。reflect を指定すると、ブラウザ保存の構成の反映のスクリプトを、既存のスクリプトより前に置く
+// （docs/progress.md#ページの生成）。reflect を指定すると、ブラウザ保存の構成の反映のスクリプトを、画面のスクリプトより前に置く
 import curriculum from 'virtual:oslaf/curriculum';
 import type { CurriculumSubject } from '../curriculum.ts';
 import { HEAD_HEIGHT, layoutMap, NODE_HEIGHT, NODE_WIDTH } from '../map-layout.ts';

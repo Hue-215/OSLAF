@@ -6,12 +6,12 @@ import { writeCookie } from './cookie.ts';
 import { reloadOnRestore } from './page-cache.ts';
 
 /** アニメーションで移行するプロパティ（Web Animations API のキーフレームの名前から、CSSのプロパティ名への対応） */
-type Props = Record<string, string>;
+type AnimatedProps = Record<string, string>;
 
 /** 強調の移行のアニメーションの id。CSSのトランジションと区別して取り消すため */
 const HIGHLIGHT_ID = 'oslaf-map-highlight';
-const NODE_PROPS: Props = { borderColor: 'border-top-color' };
-const EDGE_PROPS: Props = { stroke: 'stroke', strokeWidth: 'stroke-width' };
+const NODE_PROPS: AnimatedProps = { borderColor: 'border-top-color' };
+const EDGE_PROPS: AnimatedProps = { stroke: 'stroke', strokeWidth: 'stroke-width' };
 
 const scroller = document.querySelector<HTMLElement>('[data-testid="map-scroll"]')!;
 // 古い状態の表示が残らないよう読み込み直す
@@ -26,7 +26,7 @@ const picked = nodes.find((node) => node.getAttribute('aria-current') === 'true'
 const pointer: { hovered: string | undefined; focused: string | undefined } = { hovered: undefined, focused: undefined };
 
 /** 要素の現在の値（実行中のアニメーションを含む）を、キーフレームの形で返す */
-function styleOf(element: Element, props: Props): Keyframe {
+function styleOf(element: Element, props: AnimatedProps): Keyframe {
   const style = getComputedStyle(element);
   return Object.fromEntries(Object.entries(props).map(([key, property]) => [key, style.getPropertyValue(property)]));
 }
@@ -34,10 +34,9 @@ function styleOf(element: Element, props: Props): Keyframe {
 /** 対象と、前提をたどったすべてのユニットを強調する。対象は、ポインター、フォーカス、最後に選んだユニットの順に優先する */
 function updateHighlight() {
   const target = pointer.hovered ?? pointer.focused ?? picked;
-  // 画面を開いた時点の強調（MapView.astro）と同じ規則でたどる
   const set = target ? withAncestors((id) => prereqs.get(id), target) : new Set<string>();
   /** 強調が変わる枠と矢印（変更前の値と、移行するプロパティ） */
-  const changes: { element: Element; highlighted: boolean; props: Props; from: Keyframe }[] = [];
+  const changes: { element: Element; highlighted: boolean; props: AnimatedProps; from: Keyframe }[] = [];
   for (const node of nodes) {
     const unit = node.dataset.unit!;
     const highlighted = set.has(unit) && unit !== picked;

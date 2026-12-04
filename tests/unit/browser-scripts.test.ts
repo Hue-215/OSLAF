@@ -1,14 +1,15 @@
 // ページのスクリプト（docs/distribution.md#ページのスクリプト）。
 // 入口ごとに rolldown で1つのスクリプト（IIFE）にまとめ、ページにインラインで埋め込む
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative } from 'node:path';
 import { Script } from 'node:vm';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   BROWSER_SCRIPTS,
   type BrowserScriptName,
   type BundledScript,
   bundleBrowserScripts,
+  bundleFile,
   escapeInlineScript,
   SCRIPTS_BY_PROGRESS,
 } from '../../src/internal/browser-scripts.ts';
@@ -40,9 +41,9 @@ describe('bundleBrowserScripts', () => {
     expect(code).not.toContain('<!--');
   });
 
-  it.each(ALL_NAMES)('%s のまとめたファイルは、すべて存在する絶対パスである', (name) => {
+  it.each(ALL_NAMES)('%s のまとめたファイルは入口を含み、すべて存在する絶対パスである', (name) => {
     const { sources } = scripts[name]!;
-    expect(sources.length).toBeGreaterThan(0);
+    expect(sources).toContain(internal(BROWSER_SCRIPTS[name]));
     for (const source of sources) {
       expect(isAbsolute(source), source).toBe(true);
       expect(existsSync(source), source).toBe(true);
@@ -65,6 +66,32 @@ describe('bundleBrowserScripts', () => {
   });
 });
 
+describe('bundleFile', () => {
+  const tmpDirs: string[] = [];
+  afterAll(() => {
+    for (const dir of tmpDirs) rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** source を入口とする一時ファイルのパス */
+  function entryOf(source: string): string {
+    const root = join(repoRoot, 'tests/.tmp');
+    mkdirSync(root, { recursive: true });
+    const dir = mkdtempSync(join(root, 'browser-script-'));
+    tmpDirs.push(dir);
+    const entry = join(dir, 'entry.ts');
+    writeFileSync(entry, source);
+    return entry;
+  }
+
+  // 警告のみでは、存在しないグローバル変数の参照として出力され、ブラウザでの実行時に初めて失敗する
+  it.each([
+    ['Node.js の標準モジュール', "import { readFileSync } from 'node:fs';\nconsole.log(readFileSync);\n"],
+    ['存在しないパッケージ', "import { x } from 'oslaf-test-missing-package';\nconsole.log(x);\n"],
+  ])('解決できない import（%s）を含む入口は、まとめるのに失敗する', async (_, source) => {
+    await expect(bundleFile(entryOf(source))).rejects.toThrow();
+  });
+});
+
 describe('SCRIPTS_BY_PROGRESS', () => {
   it('ブラウザ保存の構成は反映・ユニット一覧・マップ、サーバー保存の構成はユニット一覧・マップ・ヘッダー・ログイン・アカウントをまとめる', () => {
     expect([...SCRIPTS_BY_PROGRESS.browser].sort()).toEqual(['map', 'reflect', 'unitList']);
@@ -74,15 +101,24 @@ describe('SCRIPTS_BY_PROGRESS', () => {
 
 describe('escapeInlineScript', () => {
   it.each([
-    ['a</script>b', 'a<\\/script>b'],
-    ['a</SCRIPT>b', 'a<\\/SCRIPT>b'],
-    ['a</Script b', 'a<\\/Script b'],
-    ['a<!--b', 'a<\\!--b'],
+    ['a</script>b', 'a\\x3C/script>b'],
+    ['a</SCRIPT>b', 'a\\x3C/SCRIPT>b'],
+    ['a</Script b', 'a\\x3C/Script b'],
+    ['a<!--b', 'a\\x3C!--b'],
     ['const s = "<script>";', 'const s = "<script>";'],
     ['a < b && c > d', 'a < b && c > d'],
   ])('%s を %s にする', (input, expected) => {
     expect(escapeInlineScript(input)).toBe(expected);
   });
+
+  // 符号化の前後で、式の値が変わらない（u・v フラグの正規表現で構文エラーにならない）
+  it.each(['"a</script>b<!--c"', '`a</SCRIPT>b<!--c`', "/<\\/script>/i.test('</SCRIPT>')", "/<!--/u.test('<!--')", "/<!--/v.test('<!--')"])(
+    '%s の値が、符号化の前後で同じである',
+    (expression) => {
+      const before = new Script(expression).runInNewContext();
+      expect(new Script(escapeInlineScript(expression)).runInNewContext()).toBe(before);
+    },
+  );
 });
 
 describe('.astro のスクリプト', () => {
@@ -108,5 +144,13 @@ describe('.astro のスクリプト', () => {
       }
     }
     expect(found).toEqual(['src/internal/components/InlineScript.astro']);
+  });
+
+  // .astro は型チェックの対象外のため、InlineScript に渡す名前の誤りと、使われていない入口を検出する
+  it('InlineScript に渡す名前の集合が、BROWSER_SCRIPTS の名前と一致する', () => {
+    const used = new Set(
+      listAstroFiles(srcDir).flatMap((file) => [...readFileSync(file, 'utf8').matchAll(/<InlineScript\s+name="(\w+)"/g)].map((m) => m[1])),
+    );
+    expect([...used].sort()).toEqual([...ALL_NAMES].sort());
   });
 });

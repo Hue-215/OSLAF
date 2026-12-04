@@ -46,11 +46,16 @@ test('開発サーバーの起動中に subject.yaml のユニット名を変更
   const yamlPath = join(server.dir, 'subject.yaml');
   const url = `${server.url}/math/`;
   const firstUnit = page.locator('main h2').first();
+  const errors: Error[] = [];
+  page.on('pageerror', (error) => errors.push(error));
 
   try {
     await blockExternal(page, url);
     await page.goto(url);
     await expect(firstUnit).toHaveText('三角関数');
+    // ページのスクリプト（docs/distribution.md#ページのスクリプト）が、シンボリックリンクの node_modules の開発サーバーでも実行される
+    expect(await page.evaluate(() => history.scrollRestoration)).toBe('manual');
+    expect(errors).toEqual([]);
 
     writeFileSync(yamlPath, readFileSync(yamlPath, 'utf8').replace('name: 三角関数', 'name: 三角関数（変更）'));
 

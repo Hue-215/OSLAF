@@ -1,7 +1,7 @@
 // ブラウザ保存の構成の反映のスクリプト（docs/progress.md#ユニット一覧とマップへの反映、#表示状態の読み書き）。
-// integration が rolldown で1つのスクリプト（IIFE）にまとめ、ReflectScript.astro がインラインで埋め込む（docs/distribution.md#ページのスクリプト）。
+// integration が rolldown で1つのスクリプト（IIFE）にまとめ、ReflectScript.astro が InlineScript.astro でインラインで埋め込む（docs/distribution.md#ページのスクリプト）。
 // ページは完了なし・Cookieなしの状態で生成されるため、ブラウザの保存先から読んだ状態で、サーバー保存の構成と同じ表示にする。
-// ページの既存のスクリプトより前に同期的に実行し、既存のスクリプトが反映後の表示を前提にできるようにする
+// 他のページのスクリプト（unitList・map）より前に同期的に実行し、それらが反映後の表示を前提にできるようにする
 import { readCompletions } from '../browser-progress.ts';
 import { computeUnitProgress, unmetPrereqLabeler, withAncestors } from '../unit-status.ts';
 import { LAST_SUBJECT_COOKIE, MAP_UNIT_COOKIE, resolveLastSubject, resolveMapUnit } from '../view-state.ts';
