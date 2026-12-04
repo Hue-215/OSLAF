@@ -106,11 +106,8 @@ export interface LessonBodyAnalysis {
 }
 
 export interface AnalyzeOptions {
-  /**
-   * 本文の1行目より前にある、MDXのファイルの行数（frontmatter など）。行番号に加える。
-   * null は行数が分からないことを表し、誤ったファイルの行番号を示さないよう、行番号を付けない
-   */
-  lineOffset?: number | null;
+  /** 本文の1行目より前にある、MDXのファイルの行数（frontmatter など）。行番号に加える */
+  lineOffset?: number;
 }
 
 // MDXのページ（src/index.ts の markdown.processor と @astrojs/mdx）と同じ構文の拡張を、同じ順序（remark-mdx、GFM、
@@ -223,11 +220,11 @@ interface Page {
 class BodyValidator {
   readonly issues: string[] = [];
 
-  constructor(private readonly lineOffset: number | null) {}
+  constructor(private readonly lineOffset: number) {}
 
   add(message: string, node?: Nodes) {
     const line = node?.position?.start.line;
-    this.issues.push(line === undefined || this.lineOffset === null ? message : `${message} (line ${line + this.lineOffset})`);
+    this.issues.push(line === undefined ? message : `${message} (line ${line + this.lineOffset})`);
   }
 
   notAllowed(element: JsxElement, where: string) {
@@ -519,8 +516,7 @@ class BodyValidator {
 
 export function analyzeLessonBody(body: string, options: AnalyzeOptions = {}): LessonBodyAnalysis {
   const tree = parser.parse(body) as Root;
-  // null（行のずれが分からない）は 0 にせず、行番号を付けない
-  const validator = new BodyValidator(options.lineOffset === undefined ? 0 : options.lineOffset);
+  const validator = new BodyValidator(options.lineOffset ?? 0);
 
   const pages = validator.checkTopLevel(tree);
   const lastPage = pages.at(-1);

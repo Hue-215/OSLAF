@@ -1,14 +1,125 @@
-// 開発サーバーでのレッスンのソースの検証と、直前の正しい本文の記録（docs/content-schema.md#ビルド時の検証）
+// レッスンのソースの分割と検証、直前の正しい本文の記録（docs/content-schema.md#ビルド時の検証、#レッスンの読み込み）
 import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { clearValidBodies, hasLessonSourceIssues, lessonKey, recordValidBody, validBody } from '../../src/internal/lesson-source.ts';
+import {
+  clearValidBodies,
+  collectionSchema,
+  hasLessonSourceIssues,
+  lessonKey,
+  readLessonSource,
+  recordValidBody,
+  validBody,
+} from '../../src/internal/lesson-source.ts';
 import { lessonMdx } from '../helpers/content.ts';
 
+/** Prompt のない単一選択の問題（誤りは「Choice has no Prompt」の1件） */
+const choiceWithoutPrompt = [
+  '<Choice>',
+  '  <Option correct>A</Option>',
+  '  <Option>B</Option>',
+  '  <Explanation>Aが正しいです。</Explanation>',
+  '</Choice>',
+].join('\n');
+
+describe('readLessonSource', () => {
+  it('正しいレッスンでは、frontmatter に問題数とページの種類を加えたデータと、前後の空白を除いた本文を返す', () => {
+    const source = lessonMdx('レッスン', '', 2);
+
+    const result = readLessonSource(source);
+
+    expect(result.issues).toEqual([]);
+    if (!('data' in result)) throw new Error('data is missing');
+    expect(result.data).toEqual({ title: 'レッスン', questionCount: 2, pageTypes: ['explain', 'choice', 'choice'] });
+    expect(result.body).toBe(source.replace(/^---\n[\s\S]*?\n---\n/, '').trim());
+  });
+
+  it('frontmatter の前後に空行があっても、本文の誤りの行番号がファイルの行番号になる', () => {
+    // 1行が空行、2〜4行が frontmatter、5〜6行が空行、7行から Prompt のない Choice
+    const result = readLessonSource(`\n---\ntitle: レッスン\n---\n\n\n${choiceWithoutPrompt}\n`);
+
+    expect(result.issues).toEqual(['Choice has no Prompt (line 7)']);
+  });
+
+  it('frontmatter の前後に空行があっても、MDXの構文の誤りの行番号がファイルの行番号になる', () => {
+    // 1行が空行、2〜4行が frontmatter、5〜6行が空行、7行に構文の誤り
+    const result = readLessonSource(`\n---\ntitle: レッスン\n---\n\n\n<Choice title=>\n</Choice>\n`);
+
+    expect(result.issues).toHaveLength(1);
+    expect(result.issues[0]).toMatch(/^Invalid MDX syntax: .* \(line 7\)$/);
+  });
+
+  it('frontmatter の構文の誤りは、1行の理由とファイルの行番号を返し、本文は検証しない', () => {
+    // 1行が空行、2〜5行が frontmatter（パーサーは閉じの行の5行で誤りとする）、7行から Prompt のない Choice
+    const result = readLessonSource(`\n---\ntitle: レッスン\nfoo: [\n---\n\n${choiceWithoutPrompt}\n`);
+
+    expect(result.issues).toEqual([
+      'Invalid frontmatter syntax: Flow sequence in block collection must be sufficiently indented and end with a ] (line 5)',
+    ]);
+  });
+
+  it('ファイルの先頭にBOMがあっても、frontmatter の構文の誤りの行番号がファイルの行番号になる', () => {
+    // 1〜4行目が frontmatter（パーサーは閉じの区切りの行（4行目）を誤りの位置とする）
+    const result = readLessonSource(`\uFEFF---\ntitle: レッスン\nfoo: [\n---\n\n${choiceWithoutPrompt}\n`);
+
+    expect(result.issues).toEqual([
+      'Invalid frontmatter syntax: Flow sequence in block collection must be sufficiently indented and end with a ] (line 4)',
+    ]);
+  });
+
+  it('位置を返さない frontmatter の構文の誤り（TOML）は、行番号を付けずに返す', () => {
+    const result = readLessonSource(lessonMdx().replace('---\ntitle: レッスン\n---', '+++\ntitle = \n+++'));
+
+    expect(result.issues).toEqual(['Invalid frontmatter syntax: Invalid TOML document: invalid value']);
+  });
+
+  it.each([
+    ['title がない', lessonMdx().replace('title: レッスン\n', ''), ['frontmatter is missing title']],
+    [
+      'title の型の誤り',
+      lessonMdx().replace('title: レッスン', 'title: [a]'),
+      [expect.stringMatching(/^frontmatter title has the wrong type \(/)],
+    ],
+  ])('%s では、frontmatter の誤りと本文の誤りの両方を返す', (_name, source, issues) => {
+    const result = readLessonSource(source.replace('本文です。', "{(() => 'x')()}"));
+
+    expect(result.issues).toEqual([
+      ...issues,
+      expect.stringMatching(/^Expressions other than comments are not allowed in Explain \(line \d+\)$/),
+    ]);
+  });
+
+  it('frontmatter の questionCount・pageTypes は本文から求めた値で上書きし、表にない項目は含めない', () => {
+    const source = lessonMdx().replace('title: レッスン', 'title: レッスン\nquestionCount: a\npageTypes: x\nextra: 1');
+
+    const result = readLessonSource(source);
+
+    expect(result.issues).toEqual([]);
+    if (!('data' in result)) throw new Error('data is missing');
+    expect(result.data).toEqual({ title: 'レッスン', questionCount: 1, pageTypes: ['explain', 'choice'] });
+  });
+});
+
+describe('collectionSchema', () => {
+  it.each([
+    ['questionCount', { title: 'レッスン', pageTypes: ['choice'] }],
+    ['pageTypes', { title: 'レッスン', questionCount: 1 }],
+  ])('%s がないデータを誤りとする', (_name, data) => {
+    expect(collectionSchema.safeParse(data).success).toBe(false);
+  });
+
+  it('問題数とページの種類を持つデータを受け付ける', () => {
+    expect(collectionSchema.safeParse({ title: 'レッスン', questionCount: 1, pageTypes: ['explain', 'choice'] }).success).toBe(true);
+  });
+});
+
 describe('hasLessonSourceIssues', () => {
-  it('正しいレッスンでは false を返す', () => {
-    expect(hasLessonSourceIssues(lessonMdx())).toBe(false);
+  it.each([
+    ['正しいレッスン', lessonMdx()],
+    ['frontmatter の questionCount の型が異なる', lessonMdx().replace('title: レッスン', 'title: レッスン\nquestionCount: a')],
+  ])('%s では false を返す', (_name, source) => {
+    expect(hasLessonSourceIssues(source)).toBe(false);
   });
 
   it.each([
@@ -16,7 +127,6 @@ describe('hasLessonSourceIssues', () => {
     ['export', lessonMdx().replace('<Explain', 'export const x = 1\n\n<Explain')],
     ['title がない', lessonMdx().replace('title: レッスン\n', '')],
     ['title の型の誤り', lessonMdx().replace('title: レッスン', 'title: [a]')],
-    ['コレクションのスキーマの誤り', lessonMdx().replace('title: レッスン', 'title: レッスン\nquestionCount: a')],
     ['YAMLの構文の誤り', lessonMdx().replace('title: レッスン', 'title: [')],
     ['MDXの構文の誤り', lessonMdx().replace('<Explain title="説明">', '<Explain title="説明"')],
     ['frontmatter がない', lessonMdx().replace(/^---\n[\s\S]*?\n---\n/, '')],

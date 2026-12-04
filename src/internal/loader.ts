@@ -1,19 +1,18 @@
-// レッスンの loader（docs/content-schema.md#ビルド時の検証）。
-// 科目ごとに glob ローダーでMDXを読み、問題数とページの種類をエントリのデータに加える。
+// レッスンの loader（docs/content-schema.md#レッスンの読み込み）。
+// 構成に列挙した全レッスンのMDXを読み、検証して、本文から求めた問題数とページの種類をデータに加えて保存する。
 // frontmatter と本文の誤りは、全レッスンの読み込み後にまとめて表示する
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import curriculum from 'virtual:oslaf/curriculum';
-import type { Loader, LoaderContext } from 'astro/loaders';
-import { glob } from 'astro/loaders';
+import type { Loader } from 'astro/loaders';
 import { type Issue, OslafValidationError } from './curriculum.ts';
-import { analyzeLessonBody } from './lesson-body.ts';
-import { clearValidBodies, frontmatterIssues, isSyntaxError, recordValidBody } from './lesson-source.ts';
+import { clearValidBodies, lessonKey, readLessonSource, recordValidBody } from './lesson-source.ts';
 
 /**
- * 本文の解析と検証の処理のハッシュ。glob は内容の変わらないMDXを読み直さないため、
+ * 本文の解析と検証の処理のハッシュ。内容の変わらないMDXは解析し直さないため、
  * フレームワークの更新で解析や検証が変わったときは、ストアを消して全レッスンを読み直す
  */
 const ANALYZER_HASH = createHash('sha256')
@@ -24,135 +23,107 @@ const ANALYZER_HASH = createHash('sha256')
   )
   .digest('hex');
 
-type StoreEntry = Parameters<LoaderContext['store']['set']>[0];
-
-/**
- * 本文の1行目より前にある、MDXのファイルの行数。求められない場合は、理由を warn に渡して null を返す。
- * @astrojs/mdx は、frontmatter を除いて前後の空白を削った本文を body として渡すため、行番号がファイルとずれる
- */
-function bodyLineOffset(path: string, body: string, warn: (message: string) => void): number | null {
-  if (body === '') return 0;
-  let source: string;
-  try {
-    source = readFileSync(path, 'utf8');
-  } catch (error) {
-    warn(`Cannot read ${path} to compute line numbers (${(error as Error).message})`);
-    return null;
-  }
-  // 本文はファイルの末尾にあるため、後ろから探す（frontmatter の中に同じ文字列があっても取り違えない）
-  const start = source.lastIndexOf(body);
-  if (start < 0) {
-    warn(`Cannot find the body of ${path} in the file; line numbers are omitted`);
-    return null;
-  }
-  return source.slice(0, start).split('\n').length - 1;
+interface LessonFile {
+  /** レッスンの完全なID（ストアのエントリのID） */
+  id: string;
+  /** MDXの絶対パス */
+  path: string;
 }
 
 export function lessonLoader(): Loader {
   return {
     name: 'oslaf-lessons',
-    load: async (context) => {
-      const root = fileURLToPath(context.config.root);
+    load: async ({ config, store, meta, logger, parseData, generateDigest, watcher }) => {
+      const root = fileURLToPath(config.root);
       const rel = (path: string) => relative(root, path).split(sep).join('/');
-      const issues: Issue[] = [];
-      // ページの描画（index.ts の oslaf:lesson-source）が、誤りのあるレッスンの代わりに使う本文を、ストアと同じ版で記録する
-      const recordBody = (filePath: string | undefined, body: string | undefined) => {
-        if (filePath) recordValidBody(join(root, filePath), body);
-      };
-      /** frontmatter に誤りのあるエントリ（ストアに保存しない） */
-      const invalid = new Set<string>();
-      // 最初の読み込みの後（開発サーバーでのファイルの変更）に見つかった誤りは、その都度表示する
-      let loaded = false;
-      const report = (issue: Issue) => {
-        if (loaded) context.logger.error(new OslafValidationError([issue]).message);
-        else issues.push(issue);
-      };
 
-      if (context.meta.get('analyzer') !== ANALYZER_HASH) {
-        context.store.clear();
+      if (meta.get('analyzer') !== ANALYZER_HASH) {
+        store.clear();
         clearValidBodies();
-        context.meta.set('analyzer', ANALYZER_HASH);
+        meta.set('analyzer', ANALYZER_HASH);
       }
 
+      /** lessonKey から、構成に列挙したレッスンへの対応 */
+      const lessons = new Map<string, LessonFile>();
       for (const subject of curriculum.subjects) {
-        const idByFile = new Map<string, string>();
         for (const unit of subject.units) {
-          for (const lesson of unit.lessons) idByFile.set(`${unit.id}/${lesson.id}.mdx`, lesson.fullId);
-        }
-        const prefix = `${subject.id}/`;
-
-        // glob は、読み込みで触れなかったエントリをストアから削除する。ほかの科目のエントリを消さないよう、keys() を絞る
-        const store = new Proxy(context.store, {
-          get(target, property, receiver) {
-            if (property === 'keys') return () => target.keys().filter((key) => key.startsWith(prefix));
-            if (property === 'set') {
-              return (entry: StoreEntry) => {
-                const file = entry.filePath ?? entry.id;
-                const body = entry.body ?? '';
-                const lineOffset = entry.filePath
-                  ? bodyLineOffset(join(root, entry.filePath), body, (message) => context.logger.warn(message))
-                  : 0;
-                let analysis: ReturnType<typeof analyzeLessonBody>;
-                try {
-                  analysis = analyzeLessonBody(body, { lineOffset });
-                } catch (error) {
-                  // フレームワークの不具合は、教材の誤りとして表示せず、スタックトレースごと投げる
-                  if (!isSyntaxError(error)) throw error;
-                  // MDXの構文の誤りも、ほかの誤りとまとめて表示する
-                  const line = error.line && lineOffset !== null ? ` (line ${error.line + lineOffset})` : '';
-                  report({ file, message: `Invalid MDX syntax: ${error.reason}${line}` });
-                  invalid.delete(entry.id);
-                  return false;
-                }
-                for (const message of analysis.issues) report({ file, message });
-                // 誤りのあるエントリは保存しない（開発サーバーでは、直前の正しい内容が残る）
-                if (invalid.delete(entry.id) || analysis.issues.length > 0) return false;
-                const stored = target.set({
-                  ...entry,
-                  data: { ...entry.data, questionCount: analysis.questionCount, pageTypes: analysis.pageTypes },
-                });
-                // ストアが保存した版と一致させるため、保存後の値を読む
-                const saved = target.get(entry.id);
-                recordBody(saved?.filePath ?? entry.filePath, saved?.body);
-                return stored;
-              };
-            }
-            // ファイルの削除・IDの変更で消したエントリの本文を、記録からも消す
-            if (property === 'delete') {
-              return (key: string) => {
-                recordBody(target.get(key)?.filePath, undefined);
-                target.delete(key);
-              };
-            }
-            const value = Reflect.get(target, property, receiver);
-            return typeof value === 'function' ? value.bind(target) : value;
-          },
-        });
-
-        const parseData: LoaderContext['parseData'] = async (props) => {
-          const messages = frontmatterIssues(props.data);
-          if (messages.length > 0) {
-            const file = props.filePath ? rel(props.filePath) : props.id;
-            for (const message of messages) report({ file, message });
-            invalid.add(props.id);
-            return props.data;
+          for (const lesson of unit.lessons) {
+            const path = join(subject.dir, unit.id, `${lesson.id}.mdx`);
+            lessons.set(lessonKey(path), { id: lesson.fullId, path });
           }
-          return context.parseData(props);
-        };
-
-        await glob({
-          base: pathToFileURL(`${subject.dir}/`),
-          pattern: [...idByFile.keys()],
-          generateId: ({ entry }) => idByFile.get(entry) ?? entry,
-        }).load({ ...context, store, parseData });
-        // 内容が変わらず set を呼ばなかったエントリの本文も記録する
-        for (const key of store.keys()) {
-          const entry = store.get(key);
-          recordBody(entry?.filePath, entry?.body);
         }
       }
 
-      loaded = true;
+      /** エントリを、ストアと直前の正しい本文の記録から消す */
+      const remove = (id: string) => {
+        const filePath = store.get(id)?.filePath;
+        if (filePath) recordValidBody(join(root, filePath), undefined);
+        store.delete(id);
+      };
+
+      /** レッスンを読み込み、誤りを返す。誤りがあれば保存せず、ストアと記録の直前の正しい内容を残す */
+      const loadLesson = async ({ id, path }: LessonFile): Promise<Issue[]> => {
+        const file = rel(path);
+        const source = await readFile(path, 'utf8');
+        const digest = generateDigest(source);
+        const existing = store.get(id);
+        if (existing?.digest === digest && existing.filePath === file) {
+          // ストアにあるエントリの描画とページの代わりの本文も、保存した時と同じく登録する
+          store.addModuleImport(file);
+          recordValidBody(path, existing.body);
+          return [];
+        }
+
+        const result = readLessonSource(source);
+        if (!('data' in result)) return result.issues.map((message) => ({ file, message }));
+        const data = await parseData({ id, data: result.data, filePath: path });
+        // ストアは、ダイジェストが同じエントリを上書きしないため、ファイルの場所だけが変わった場合に備えて消してから保存する
+        if (existing) store.delete(id);
+        store.set({ id, data, body: result.body, filePath: file, digest, deferredRender: true });
+        recordValidBody(path, result.body);
+        return [];
+      };
+
+      const ids = new Set([...lessons.values()].map((lesson) => lesson.id));
+      for (const id of store.keys()) if (!ids.has(id)) remove(id);
+
+      const issues: Issue[] = [];
+      for (const lesson of lessons.values()) issues.push(...(await loadLesson(lesson)));
+
+      if (watcher) {
+        // 同じファイルの古い内容の処理が、新しい内容の処理の後に終わらないよう、イベントを届いた順に1件ずつ処理する
+        let queue = Promise.resolve();
+        /**
+         * 構成に列挙したレッスンのファイルのイベントだけを、キューに加える処理にする。
+         * reloads のときは、例外の場合も含めて読み直しの終了を表示する（E2Eが終了の待機に使う）
+         */
+        const forLesson = (handle: (lesson: LessonFile) => Promise<void>, reloads: boolean) => (changed: string) => {
+          const lesson = lessons.get(lessonKey(changed));
+          if (!lesson) return;
+          const file = rel(lesson.path);
+          queue = queue
+            .then(() => handle(lesson))
+            .catch((error: unknown) => {
+              // フレームワークの不具合を調べられるよう、スタックトレースごと表示する
+              logger.error(`Failed to reload ${file}\n${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
+            })
+            .finally(() => {
+              if (reloads) logger.info(`Reloaded data from ${file}`);
+            });
+        };
+        const reload = forLesson(async (lesson) => {
+          const found = await loadLesson(lesson);
+          if (found.length > 0) logger.error(new OslafValidationError(found).message);
+        }, true);
+        for (const dir of new Set(curriculum.subjects.map((subject) => subject.dir))) watcher.add(dir);
+        watcher.on('change', reload);
+        watcher.on('add', reload);
+        watcher.on(
+          'unlink',
+          forLesson(async (lesson) => remove(lesson.id), false),
+        );
+      }
+
       if (issues.length > 0) throw new OslafValidationError(issues);
     },
   };

@@ -994,12 +994,6 @@ describe('属性の重複と空の配列', () => {
       /^The initial attribute of Order must contain each Item position from 0 to 1 exactly once \(found \[\]\)/,
     );
   });
-
-  it('行のずれが分からない（null）場合は、行番号を付けない', () => {
-    const body = lesson(explain(), choiceOf([...options, explanation]));
-
-    expect(analyzeLessonBody(body, { lineOffset: null }).issues).toEqual(['Choice has no Prompt']);
-  });
 });
 
 describe('initial の値', () => {

@@ -1,7 +1,7 @@
-// 開発サーバーでのファイルの監視（docs/content-schema.md#ビルド時の検証）。
-// subject.yaml の変更の反映と、検証の誤りのあるレッスンの扱いを確認する。
+// 開発サーバーでのファイルの監視（docs/content-schema.md#ビルド時の検証、#レッスンの読み込み）。
+// subject.yaml の変更の反映と、検証の誤りのあるレッスン・削除したレッスンの扱いを確認する。
 // Gitで管理している examples/subject を書き換えないよう、一時ディレクトリへのコピーで実行する
-import { cpSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { expect, test } from '@playwright/test';
@@ -13,12 +13,18 @@ interface DevServer extends SpawnedServer {
   dir: string;
 }
 
-/** examples/subject のコピーで開発サーバーを起動し、path のページがステータス200を返すまで待つ。起動に失敗した場合はサーバーを止める */
-async function startDevServer(path: string): Promise<DevServer> {
-  const dir = mkdtempSync(join(tmpdir(), 'oslaf-watch-'));
-  const skip = new Set(['node_modules', 'dist', '.astro', 'data']);
-  cpSync(exampleDirs.subject, dir, { recursive: true, filter: (src) => !skip.has(basename(src)) });
-  symlinkSync(join(exampleDirs.subject, 'node_modules'), join(dir, 'node_modules'), 'dir');
+/**
+ * examples/subject のコピー（existingDir があれば、そのディレクトリ）で開発サーバーを起動し、path のページがステータス200を返すまで待つ。
+ * 起動に失敗した場合はサーバーを止める
+ */
+async function startDevServer(path: string, existingDir?: string): Promise<DevServer> {
+  let dir = existingDir;
+  if (dir === undefined) {
+    dir = mkdtempSync(join(tmpdir(), 'oslaf-watch-'));
+    const skip = new Set(['node_modules', 'dist', '.astro', 'data']);
+    cpSync(exampleDirs.subject, dir, { recursive: true, filter: (src) => !skip.has(basename(src)) });
+    symlinkSync(join(exampleDirs.subject, 'node_modules'), join(dir, 'node_modules'), 'dir');
+  }
 
   const server = { ...(await startStatic(dir, 'dev', { OSLAF_DB_PATH: join(dir, 'data/oslaf.db') })), dir };
   try {
@@ -145,6 +151,14 @@ test('開発サーバーで、検証の誤りのあるレッスンには直前�
     expect(result.html).toContain(originalWording);
     expect(result.html).not.toContain('OSLAF_WORDING_4');
 
+    // T4b frontmatter の構文
+    await writeInvalid(variant('OSLAF_WORDING_4B', (source) => source.replace('title: 単位円と三角比', 'title: 単位円と三角比\nfoo: [')));
+    result = await fetchLesson();
+    expect(result.status).toBe(200);
+    expect(result.html).toContain(originalWording);
+    expect(result.html).not.toContain('OSLAF_WORDING_4B');
+    expect(server.log()).toContain('Invalid frontmatter syntax');
+
     // T5 正しい内容への変更。T6で文言5の本文が記録にあるよう、loader がストアに反映するまで待つ。
     // 本文はプラグインがディスクから読むため、ストアのデータから描画するタイトルの変更で反映を確認する
     const t5 = (source: string) => source.replace('title: 単位円と三角比', 'title: OSLAF_TITLE_5');
@@ -173,6 +187,79 @@ test('開発サーバーで、検証の誤りのあるレッスンには直前�
     // 標準出力は応答より遅れて届く場合があるため、最後にすべてのフラグを確認し直す
     await fetchLesson();
     for (const flag of ['OSLAF_FLAG_1', 'OSLAF_FLAG_2', 'OSLAF_FLAG_6']) expect(server.log()).not.toContain(flag);
+  } finally {
+    await server.stop();
+  }
+});
+
+test('開発サーバーで、レッスンのファイルを削除してから正しい内容で作り直すと、作り直した内容が描画される', async () => {
+  test.setTimeout(240_000);
+  const lessonPath = '/math/trig/unit-circle';
+  const server = await startDevServer(lessonPath);
+  const mdxPath = join(server.dir, 'trig/unit-circle.mdx');
+  const original = readFileSync(mdxPath, 'utf8');
+  const recreated = original
+    .replace('原点を中心とする半径1の円を単位円といいます。', 'OSLAF_WORDING_RECREATED')
+    .replace('title: 単位円と三角比', 'title: OSLAF_TITLE_RECREATED');
+
+  try {
+    rmSync(mdxPath);
+    // 削除の処理の後に作り直すよう、ストアからエントリがなくなるまで待つ。ファイルの削除だけでもレッスンのページは誤りになるため、
+    // ストアのタイトルを描画するユニット一覧で、レッスン名が消える（IDの表示に代わる）ことを確認する
+    await expect
+      .poll(async () => (await fetch(`${server.url}/math/`)).text(), { timeout: 60_000, message: server.log() })
+      .not.toContain('単位円と三角比');
+
+    writeFileSync(mdxPath, recreated);
+    // 本文はディスクから、タイトルはストアから描画するため、両方でストアへの反映を確認する
+    await expect
+      .poll(
+        async () => {
+          const html = await (await fetch(`${server.url}${lessonPath}`)).text();
+          return html.includes('OSLAF_WORDING_RECREATED') && html.includes('<title>OSLAF_TITLE_RECREATED');
+        },
+        { timeout: 60_000, message: server.log() },
+      )
+      .toBe(true);
+  } finally {
+    await server.stop();
+  }
+});
+
+test('ストアが残った状態で開発サーバーを起動し直した後に、レッスンを誤りのある内容に変えると、直前の正しい内容が描画される', async () => {
+  test.setTimeout(300_000);
+  const lessonPath = '/math/trig/unit-circle';
+  // 1回目の起動で、正しい内容がストア（プロジェクトの .astro）に保存される
+  const first = await startDevServer(lessonPath);
+  await first.stop();
+  // 2回目の起動では、内容が変わらないレッスンの解析を省き、ストアのエントリから直前の正しい本文を記録する
+  const server = await startDevServer(lessonPath, first.dir);
+  const mdxPath = join(server.dir, 'trig/unit-circle.mdx');
+  const original = readFileSync(mdxPath, 'utf8');
+  const originalWording = '原点を中心とする半径1の円を単位円といいます。';
+  expect(original).toContain(originalWording);
+
+  try {
+    const errors = count(server.log(), 'Content validation failed');
+    const reloads = count(server.log(), 'Reloaded data from');
+    writeFileSync(
+      mdxPath,
+      original
+        .replace(originalWording, 'OSLAF_WORDING_RESTART')
+        .replace('</Explain>', "\n{(() => { console.log('OSLAF_FLAG_RESTART'); return 'OSLAF_FLAG_RESTART' })()}\n</Explain>"),
+    );
+    await expect
+      .poll(() => count(server.log(), 'Content validation failed'), { timeout: 60_000, message: server.log() })
+      .toBeGreaterThan(errors);
+    await expect.poll(() => count(server.log(), 'Reloaded data from'), { timeout: 60_000, message: server.log() }).toBeGreaterThan(reloads);
+
+    const response = await fetch(`${server.url}${lessonPath}`);
+    const html = await response.text();
+    expect(response.status).toBe(200);
+    expect(html).toContain(originalWording);
+    expect(html).not.toContain('OSLAF_WORDING_RESTART');
+    expect(html).not.toContain('OSLAF_FLAG_RESTART');
+    expect(server.log()).not.toContain('OSLAF_FLAG_RESTART');
   } finally {
     await server.stop();
   }

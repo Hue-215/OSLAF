@@ -36,7 +36,6 @@ interface Props {
 const { subjectName, lessonId } = Astro.props;
 const entry = await getEntry('lessons', lessonId);
 if (!entry) throw new Error(`Lesson "${lessonId}" was not found. Check whether content validation errors were reported`);
-if (!entry.data.pageTypes) throw new Error(`Lesson "${lessonId}" has no page types`);
 const { Content } = await render(entry);
 // OrderList・MatchBoard・MatchColumn は、remark-questions が生成する内部のコンポーネント
 const components = { Explain, Choice, Order, Match, Prompt, Option, Item, Left, Right, Explanation, OrderList, MatchBoard, MatchColumn };
