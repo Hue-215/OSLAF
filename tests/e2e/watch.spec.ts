@@ -159,6 +159,18 @@ test('開発サーバーで、検証の誤りのあるレッスンには直前�
     expect(result.html).not.toContain('OSLAF_WORDING_4B');
     expect(server.log()).toContain('Invalid frontmatter syntax');
 
+    // T4c frontmatter の表にない項目（layout）。評価されると、ログにフラグが現れる
+    writeFileSync(join(server.dir, 'evil.mjs'), "console.log('OSLAF_FLAG_4C');\nexport default () => null;\n");
+    await writeInvalid(
+      variant('OSLAF_WORDING_4C', (source) => source.replace('title: 単位円と三角比', 'title: 単位円と三角比\nlayout: ../evil.mjs')),
+    );
+    result = await fetchLesson();
+    expect(result.status).toBe(200);
+    expect(result.html).toContain(originalWording);
+    expect(result.html).not.toContain('OSLAF_WORDING_4C');
+    expect(server.log()).toContain('frontmatter has an unknown key "layout"');
+    expect(server.log()).not.toContain('OSLAF_FLAG_4C');
+
     // T5 正しい内容への変更。T6で文言5の本文が記録にあるよう、loader がストアに反映するまで待つ。
     // 本文はプラグインがディスクから読むため、ストアのデータから描画するタイトルの変更で反映を確認する
     const t5 = (source: string) => source.replace('title: 単位円と三角比', 'title: OSLAF_TITLE_5');
@@ -186,7 +198,7 @@ test('開発サーバーで、検証の誤りのあるレッスンには直前�
 
     // 標準出力は応答より遅れて届く場合があるため、最後にすべてのフラグを確認し直す
     await fetchLesson();
-    for (const flag of ['OSLAF_FLAG_1', 'OSLAF_FLAG_2', 'OSLAF_FLAG_6']) expect(server.log()).not.toContain(flag);
+    for (const flag of ['OSLAF_FLAG_1', 'OSLAF_FLAG_2', 'OSLAF_FLAG_4C', 'OSLAF_FLAG_6']) expect(server.log()).not.toContain(flag);
   } finally {
     await server.stop();
   }
