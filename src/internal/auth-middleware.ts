@@ -43,12 +43,7 @@ export function createAuthMiddleware<Auth extends { setCookies: readonly string[
     const response = await next();
     finalized = true;
     // 解決のエラーは、ページかActionに伝わり、500かサーバーのログとなるため、ここでは改めて投げない
-    const setCookies = auth
-      ? await auth.then(
-          (resolved) => resolved.setCookies,
-          () => [],
-        )
-      : [];
+    const setCookies = (await auth?.catch(() => undefined))?.setCookies ?? [];
     return withHeaders(response, setCookies);
   };
 }
