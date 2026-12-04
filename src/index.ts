@@ -7,6 +7,7 @@ import mdx from '@astrojs/mdx';
 import react from '@astrojs/react';
 import type { AstroIntegration } from 'astro';
 import remarkMath from 'remark-math';
+import { authMiddlewareFor } from './internal/auth-middleware.ts';
 import { bundleBrowserScripts, SCRIPTS_BY_PROGRESS } from './internal/browser-scripts.ts';
 import { resolveCurriculum } from './internal/curriculum.ts';
 import rehypeFigureParagraphs from './internal/figures/rehype-figure-paragraphs.ts';
@@ -76,7 +77,7 @@ export default function oslaf(options: OslafOptions): AstroIntegration {
   return {
     name: 'oslaf',
     hooks: {
-      'astro:config:setup': async ({ config, updateConfig, injectRoute, addWatchFile }) => {
+      'astro:config:setup': async ({ config, updateConfig, injectRoute, addWatchFile, addMiddleware }) => {
         // 設定の誤りのため、教材の検証より前に判定する
         const progress = resolveProgress((options as Partial<OslafOptions> | undefined)?.progress, config.adapter?.name);
         // ブラウザ保存の構成はアダプターがなく、DBを使わない（docs/progress.md#ページの生成）
@@ -170,6 +171,10 @@ export default function oslaf(options: OslafOptions): AstroIntegration {
             ],
           },
         });
+
+        // 認証の解決と、応答への Set-Cookie・no-store の追加（docs/auth.md#サーバーの構成）
+        const middleware = authMiddlewareFor(progress);
+        if (middleware) addMiddleware(middleware);
 
         // 構成ごとに入口のページを分ける（docs/progress.md#ページの生成）。ブラウザ保存の構成は、全ページを静的に生成する
         const pages = progress === 'server' ? 'oslaf/internal/pages' : 'oslaf/internal/pages/static';

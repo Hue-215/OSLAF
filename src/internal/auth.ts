@@ -170,7 +170,7 @@ export interface RequestUser {
   userId: string | undefined;
   /** ログイン中のユーザー。認証なしのモードと未ログインでは undefined */
   user: SessionUser | undefined;
-  /** セッションを延長した場合の Set-Cookie。ページの応答に加える */
+  /** セッションを延長した場合の Set-Cookie。ミドルウェア（auth-middleware.ts）が、ページとActionの応答に加える */
   setCookies: string[];
 }
 
