@@ -2,15 +2,12 @@
 // サーバー保存の構成のユニット一覧（docs/unit-list.md#ユニット一覧、docs/progress.md#ページの生成）。
 // DBと認証から進捗を読み、本体（UnitListView）に渡す。表示状態の保存は docs/progress.md#表示状態の保存
 import curriculum from 'virtual:oslaf/curriculum';
-import { loadPageProgress } from '../auth-runtime.ts';
 import AuthHeaderButton from '../components/AuthHeaderButton.astro';
 import UnitListView from '../components/UnitListView.astro';
+import { getCompletedLessonIds } from '../progress.ts';
 import { COOKIE_OPTIONS, LAST_SUBJECT_COOKIE, MAP_UNIT_COOKIE, resolveMapUnit } from '../view-state.ts';
 
 export const prerender = false;
-
-// 戻る操作で、ページキャッシュの古い完了数を表示しないようにする
-Astro.response.headers.set('Cache-Control', 'no-store');
 
 const subject = curriculum.subjects.find((s) => s.id === Astro.params.subject);
 if (!subject) {
@@ -21,7 +18,9 @@ if (!subject) {
 Astro.cookies.set(LAST_SUBJECT_COOKIE, subject.id, COOKIE_OPTIONS);
 const mapUnit = resolveMapUnit(curriculum, Astro.cookies.get(MAP_UNIT_COOKIE)?.value);
 
-const { auth, completed } = await loadPageProgress(Astro.request, Astro.response.headers);
+// Cache-Control: no-store と、延長したセッションの Set-Cookie は、ミドルウェアが応答に加える（docs/auth.md#サーバーの構成）
+const auth = await Astro.locals.oslafAuth();
+const completed = await getCompletedLessonIds(auth.db, auth.userId);
 ---
 
 <UnitListView subject={subject} completed={completed} mapUnit={mapUnit}>

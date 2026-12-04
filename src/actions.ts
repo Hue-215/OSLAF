@@ -3,7 +3,6 @@
 import { ActionError, defineAction } from 'astro:actions';
 import curriculum from 'virtual:oslaf/curriculum';
 import { z } from 'astro/zod';
-import { resolveRequestAuth } from './internal/auth-runtime.ts';
 import { LessonNotFoundError, recordCompletion } from './internal/progress.ts';
 
 const lessonIds = new Set<string>(
@@ -19,8 +18,8 @@ export const server = {
     input: z.object({ lessonId: z.string() }),
     handler: async ({ lessonId }, context) => {
       try {
-        // Action の context は応答のヘッダーを持たず、Better Auth の Set-Cookie をそのまま加えられないため、延長しない（延長はページの表示で行う）
-        const { db, userId } = await resolveRequestAuth(context.request, { refresh: false });
+        // 延長したセッションの Set-Cookie は、ミドルウェアが Action の応答に加える
+        const { db, userId } = await context.locals.oslafAuth();
         return await recordCompletion(db, { userId, lessonId, lessonIds });
       } catch (error) {
         if (error instanceof LessonNotFoundError) throw new ActionError({ code: 'NOT_FOUND', message: error.message });

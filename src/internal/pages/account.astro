@@ -1,22 +1,19 @@
 ---
 // アカウント画面（docs/auth.md#アカウント画面）。認証なしのモードでは404、未ログインはログイン画面へリダイレクトする
 import { linkedProviderLabels, resolveReturnPath } from '../auth.ts';
-import { appendSetCookies, resolveRequestAuth } from '../auth-runtime.ts';
 import Icon from '../components/Icon.astro';
 import InlineScript from '../components/InlineScript.astro';
 import Layout from '../components/Layout.astro';
 
 export const prerender = false;
 
-// メールアドレスを含むため、キャッシュさせない
-Astro.response.headers.set('Cache-Control', 'no-store');
-
-const { config, db, user, setCookies } = await resolveRequestAuth(Astro.request, { refresh: true });
+// メールアドレスを含むため、キャッシュさせない（Cache-Control: no-store は、延長したセッションの Set-Cookie とともに
+// ミドルウェアが応答に加える。docs/auth.md#サーバーの構成）
+const { config, db, user } = await Astro.locals.oslafAuth();
 if (!config.enabled) {
   return new Response(null, { status: 404 });
 }
 const returnPath = resolveReturnPath(Astro.url.searchParams.get('return'), config.url);
-appendSetCookies(Astro.response.headers, setCookies);
 if (!user) {
   return Astro.redirect(`/login/?return=${encodeURIComponent(returnPath)}`);
 }

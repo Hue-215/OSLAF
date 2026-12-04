@@ -19,3 +19,11 @@ declare module 'virtual:oslaf/browser-scripts' {
   const scripts: Partial<Record<import('./browser-scripts.ts').BrowserScriptName, string>>;
   export default scripts;
 }
+
+// 認証のミドルウェア（auth-middleware.ts）が置く、要求の認証。サーバー保存の構成のフレームワークの内部（ページとAction）のみが使う。
+// ページはフロントマターで、Actionはハンドラーで呼ぶ（以降に呼ぶと、延長したセッションの Set-Cookie を応答に加えられない）
+declare namespace App {
+  interface Locals {
+    oslafAuth: () => Promise<import('./auth-runtime.ts').RequestAuth>;
+  }
+}

@@ -1,7 +1,7 @@
 // 認証（docs/auth.md#確認項目）。ログインの状態はDBとCookieで再現する（docs/testing.md#ログインの再現）
 import AxeBuilder from '@axe-core/playwright';
 import { type BrowserContext, expect, type Locator, type Page, test } from '@playwright/test';
-import { authEnv, SESSION_COOKIE, seedUser, sessionExpiresAt, sessionUserIds, type TestUser } from '../helpers/auth.ts';
+import { authEnv, SESSION_COOKIE, seedUser, sessionExpiresAt, sessionUserIds, signedSessionToken, type TestUser } from '../helpers/auth.ts';
 import { answer, graph, icon, mainButton, openLesson, press } from '../helpers/lesson.ts';
 import { blockExternal, dispatchPageShow, startServer, type TestServer } from '../helpers/server.ts';
 import { exampleDirs } from './global-setup.ts';
@@ -221,13 +221,23 @@ test.describe('認証ありのモード（Google・GitHub）', () => {
     expect([errorUrl.pathname, errorUrl.searchParams.get('return'), errorUrl.searchParams.get('error')]).toEqual(['/login/', '/map/', '1']);
   });
 
-  test('ログイン画面とアカウント画面は Cache-Control: no-store で返す', async ({ page, context }) => {
-    const login = await page.goto(`${server.url}/login/`);
-    expect(login?.headers()['cache-control']).toBe('no-store');
+  test('ユニット一覧・マップ・ログイン画面・アカウント画面は Cache-Control: no-store で返し、出題画面は no-store で返さない', async ({
+    page,
+    context,
+  }) => {
+    for (const path of ['/math/', '/map/', '/login/']) {
+      const response = await page.goto(`${server.url}${path}`);
+      expect(response?.headers()['cache-control'], path).toBe('no-store');
+    }
 
     await loginAs(context, server, hanako);
     const account = await page.goto(`${server.url}/account/`);
     expect(account?.headers()['cache-control']).toBe('no-store');
+
+    // 対照：静的に生成する出題画面は、ミドルウェアの対象外
+    const lesson = await page.goto(`${server.url}${graph.path}`);
+    expect(lesson?.status()).toBe(200);
+    expect(lesson?.headers()['cache-control'] ?? '').not.toContain('no-store');
   });
 
   test('return の値が、クエリの復号後にタブを含む場合は、戻るボタンの遷移先が / となる', async ({ page }) => {
@@ -501,19 +511,56 @@ test.describe('認証ありのモード（Google・GitHub）', () => {
     });
   }
 
-  test('前回の延長から1日以上たったセッションでレッスンを完了しても、completeLesson ではセッションを延長しない', async ({
+  test('前回の延長から1日以上たったセッションでログイン画面を開くと、戻り先へのリダイレクトの応答で、DBとCookieの期限が7日に延びる', async ({
     page,
     context,
   }) => {
-    const expiresAt = Date.now() + 2 * DAY;
-    await loginAs(context, server, { ...hanako, expiresAt });
+    await loginAs(context, server, { ...hanako, expiresAt: Date.now() + 2 * DAY });
+
+    const landed = await page.goto(`${server.url}/login/?return=/map/`);
+    const redirect = await landed?.request().redirectedFrom()?.response();
+
+    expect(new URL(page.url()).pathname).toBe('/map/');
+    expect(redirect?.status()).toBe(302);
+    expect(sessionCookie((await redirect?.allHeaders()) ?? {})).toMatch(/Max-Age=604800/i);
+    expect(sessionExpiresAt(server.dbPath, hanako.id)).toBeGreaterThan(Date.now() + 6.9 * DAY);
+  });
+
+  test('前回の延長から1日以上たったセッションでレッスンを完了すると、completeLesson の応答で、DBとCookieの期限が7日に延びる', async ({
+    page,
+    context,
+  }) => {
+    await loginAs(context, server, { ...hanako, expiresAt: Date.now() + 2 * DAY });
+    // 画面の操作で送られた completeLesson の応答を観測する（/_actions/ は直接呼ばない。docs/testing.md#dbとaction）
+    const action = page.waitForResponse((response) => new URL(response.url()).pathname.startsWith('/_actions/'));
 
     await completeGraph(page, server);
+    const response = await action;
+
+    expect(response.status()).toBe(200);
+    expect(response.headers()['cache-control']).toBe('no-store');
+    expect(sessionCookie(await response.allHeaders())).toMatch(/Max-Age=604800/i);
+    expect(sessionExpiresAt(server.dbPath, hanako.id)).toBeGreaterThan(Date.now() + 6.9 * DAY);
     await expect
       .poll(() => server.rows())
       .toEqual([{ user_id: 'u-hanako', lesson_id: 'math/trig/graph', completed_at: expect.any(Number) }]);
+  });
 
-    expect(sessionExpiresAt(server.dbPath, hanako.id)).toBe(expiresAt);
+  test('DBに行がないセッションのCookieでユニット一覧を開くと、応答でセッションのCookieが削除され、ヘッダーに「ログイン」が表示される', async ({
+    page,
+    context,
+  }) => {
+    await ensureTables(server);
+    await context.addCookies([
+      { name: SESSION_COOKIE, value: await signedSessionToken('token-missing-0123456789abcdef'), url: server.url },
+    ]);
+
+    const response = await page.goto(`${server.url}/math/`);
+
+    expect(response?.status()).toBe(200);
+    expect(sessionCookie((await response?.allHeaders()) ?? {})).toMatch(/Max-Age=0/i);
+    await expect(headerLink(page, 'ログイン')).toBeVisible();
+    expect((await context.cookies(server.url)).map((cookie) => cookie.name)).not.toContain(SESSION_COOKIE);
   });
 
   test('未ログインでアカウント画面を開くと、戻り先を引き継いでログイン画面へリダイレクトされる', async ({ page }) => {
@@ -625,5 +672,12 @@ test.describe('設定の誤り', () => {
       expect(response.status, path).toBe(500);
     }
     await expect.poll(() => server.log()).toContain('OSLAF_GOOGLE_CLIENT_ID and OSLAF_GOOGLE_CLIENT_SECRET must be set together');
+  });
+
+  test('認証を使わない / は、設定の誤りがあっても前回の科目へリダイレクトする', async () => {
+    const response = await fetch(`${server.url}/`, { redirect: 'manual' });
+
+    expect(response.status).toBe(302);
+    expect(new URL(response.headers.get('location')!, server.url).pathname).toBe('/math/');
   });
 });
