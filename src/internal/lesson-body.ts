@@ -136,11 +136,12 @@ function decodeFigureRef(url: string): string | undefined {
   }
 }
 
-/** path の lstat の結果。ない場合と、権限などで確認に失敗した場合は undefined（誤りとする） */
+/** path の lstat の結果。ない場合と、権限などで確認に失敗した場合（fs の誤り）は undefined（誤りとする） */
 function lstatOrUndefined(path: string): Stats | undefined {
   try {
     return lstatSync(path, { throwIfNoEntry: false });
-  } catch {
+  } catch (error) {
+    if (typeof (error as NodeJS.ErrnoException).code !== 'string') throw error;
     return undefined;
   }
 }
@@ -156,11 +157,11 @@ const isRegularFile = (path: string) => lstatOrUndefined(path)?.isFile() === tru
 function figureRefIssue(url: string, lessonDir: string | undefined): string | undefined {
   // Astro は参照を decodeURI で戻してから読み込むため、場所と ?・#・% は戻した後の参照で判定する。
   // Vite は ? 以降をクエリとするため、./figures/x.js?.png は x.js を読み込む。decodeURI は %3F などを戻さないため、残る % も誤りとする
+  const characterIssue = `Figure "${url}" must not contain ?, # or % after percent-decoding`;
   const decoded = decodeFigureRef(url);
-  if (decoded !== undefined && !FIGURE_REF.test(decoded)) {
-    return `Figure "${url}" must be placed directly in the unit's ./figures/ and referenced from there`;
-  }
-  if (decoded === undefined || /[?#%]/.test(decoded)) return `Figure "${url}" must not contain ?, # or % after percent-decoding`;
+  if (decoded === undefined) return characterIssue;
+  if (!FIGURE_REF.test(decoded)) return `Figure "${url}" must be placed directly in the unit's ./figures/ and referenced from there`;
+  if (/[?#%]/.test(decoded)) return characterIssue;
   // 拡張子は、remark-figures が .typ の図かを判定する値（書かれたままの参照）で判定する。
   // ./figures/x%2Etyp（戻すと x.typ）が図の変換を経ずに Astro に読み込まれないようにするため
   const extension = posix.extname(url);
@@ -169,10 +170,11 @@ function figureRefIssue(url: string, lessonDir: string | undefined): string | un
   }
   // Vite は参照先がない場合に .js などを補ったファイルやディレクトリの index.js を読み込み、シンボリックリンクはリンク先で扱う。
   // 拡張子が画像でも JS として実行され得るため、figures/ と参照先が、シンボリックリンクでない通常のファイルであることを確認する
-  if (lessonDir !== undefined && !(isRealDirectory(join(lessonDir, 'figures')) && isRegularFile(join(lessonDir, decoded)))) {
-    return `Figure "${url}" must be an existing regular file (not a symbolic link) in the unit's figures/ directory`;
-  }
-  return undefined;
+  if (lessonDir === undefined) return undefined;
+  const isFigureFile = isRealDirectory(join(lessonDir, 'figures')) && isRegularFile(join(lessonDir, decoded));
+  return isFigureFile
+    ? undefined
+    : `Figure "${url}" must be an existing regular file (not a symbolic link) in the unit's figures/ directory`;
 }
 
 /**

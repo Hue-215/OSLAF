@@ -16,6 +16,8 @@ import {
 } from '../../src/internal/lesson-source.ts';
 import { lessonMdx } from '../helpers/content.ts';
 
+/** 誤りのあるソース（title がない） */
+const invalidSource = lessonMdx().replace('title: レッスン\n', '');
 /** 図を参照しないレッスンのパス（ファイルは作らない） */
 const lessonPath = join(tmpdir(), 'oslaf-lesson-source-none', 'l1.mdx');
 
@@ -80,7 +82,7 @@ describe('readLessonSource', () => {
   });
 
   it.each([
-    ['title がない', lessonMdx().replace('title: レッスン\n', ''), ['frontmatter is missing title']],
+    ['title がない', invalidSource, ['frontmatter is missing title']],
     [
       'title の型の誤り',
       lessonMdx().replace('title: レッスン', 'title: [a]'),
@@ -124,22 +126,20 @@ const figureLesson = lessonMdx('レッスン', '![図](./figures/a.png)');
 const figureBody = figureLesson.replace(/^---\n[\s\S]*?\n---\n/, '').trim();
 
 describe('図の参照先のファイルの確認', () => {
-  const source = figureLesson;
-
   it('参照先のファイルがなければ、レッスンのディレクトリを基準に誤りとする', () => {
-    const result = readLessonSource(source, lessonIn(['a.png.js']));
+    const result = readLessonSource(figureLesson, lessonIn(['a.png.js']));
 
     expect(result.issues).toHaveLength(1);
     expect(result.issues[0]).toMatch(/"\.\/figures\/a\.png" must be an existing regular file/);
   });
 
   it('参照先のファイルがあれば誤りがない', () => {
-    expect(readLessonSource(source, lessonIn(['a.png'])).issues).toEqual([]);
+    expect(readLessonSource(figureLesson, lessonIn(['a.png'])).issues).toEqual([]);
   });
 
   it('hasLessonSourceIssues も参照先のファイルを確認する', () => {
-    expect(hasLessonSourceIssues(source, lessonIn([]))).toBe(true);
-    expect(hasLessonSourceIssues(source, lessonIn(['a.png']))).toBe(false);
+    expect(hasLessonSourceIssues(figureLesson, lessonIn([]))).toBe(true);
+    expect(hasLessonSourceIssues(figureLesson, lessonIn(['a.png']))).toBe(false);
   });
 });
 
@@ -193,7 +193,7 @@ describe('renderableSource', () => {
     clearValidBodies();
     recordValidBody(path, figureBody);
 
-    expect(renderableSource(lessonMdx().replace('title: レッスン\n', ''), path)).toBe(figureBody);
+    expect(renderableSource(invalidSource, path)).toBe(figureBody);
   });
 
   it('直前の正しい本文の図の参照先が変わった場合は、undefined を返す', () => {
@@ -209,7 +209,7 @@ describe('renderableSource', () => {
   it('直前の正しい本文がなければ、undefined を返す', () => {
     clearValidBodies();
 
-    expect(renderableSource(lessonMdx().replace('title: レッスン\n', ''), lessonIn([]))).toBeUndefined();
+    expect(renderableSource(invalidSource, lessonIn([]))).toBeUndefined();
   });
 });
 
@@ -237,7 +237,7 @@ describe('hasLessonSourceIssues', () => {
   it.each([
     ['本文の式', lessonMdx('レッスン', "{(() => 'x')()}")],
     ['export', lessonMdx().replace('<Explain', 'export const x = 1\n\n<Explain')],
-    ['title がない', lessonMdx().replace('title: レッスン\n', '')],
+    ['title がない', invalidSource],
     ['title の型の誤り', lessonMdx().replace('title: レッスン', 'title: [a]')],
     ['YAMLの構文の誤り', lessonMdx().replace('title: レッスン', 'title: [')],
     ['MDXの構文の誤り', lessonMdx().replace('<Explain title="説明">', '<Explain title="説明"')],

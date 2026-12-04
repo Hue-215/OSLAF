@@ -1,7 +1,7 @@
 // レッスンのMDXのソースの検証と、直前の正しい本文の対応表（docs/content-schema.md#ビルド時の検証、#レッスンの読み込み）。
 // loader（Viteのモジュールランナーが読み込む）と integration（Nodeが直接読み込む）の両方から使うため、
 // 仮想モジュールに依存しない
-import { lstatSync, readdirSync, realpathSync } from 'node:fs';
+import { lstatSync, readdirSync, realpathSync, type Stats } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { parseFrontmatter } from '@astrojs/markdown-remark';
 import { z } from 'astro/zod';
@@ -88,6 +88,14 @@ export function readLessonSource(source: string, mdxPath: string): LessonSource 
 /** mdxPath のMDXのソース全体に、loader と同じ検証（frontmatter と本文、図の参照先のファイル）の誤りがあるか */
 export const hasLessonSourceIssues = (source: string, mdxPath: string): boolean => readLessonSource(source, mdxPath).issues.length > 0;
 
+/** lstat・Dirent の種類（リンクはたどらない） */
+function entryKind(entry: Pick<Stats, 'isFile' | 'isDirectory' | 'isSymbolicLink'>): string {
+  if (entry.isFile()) return 'file';
+  if (entry.isDirectory()) return 'directory';
+  if (entry.isSymbolicLink()) return 'symlink';
+  return 'other';
+}
+
 /**
  * mdxPath のレッスンのユニットの figures/ の状態（figures/ 自体と、直下のファイルの名前と種類。lstat と同じくリンクをたどらない）。
  * loader が解析を省く判定のダイジェストに含め、図のファイルの追加・削除や種類の変更があれば解析し直すために使う。
@@ -95,14 +103,12 @@ export const hasLessonSourceIssues = (source: string, mdxPath: string): boolean 
  */
 export function figuresState(mdxPath: string): string | undefined {
   const figuresDir = join(dirname(mdxPath), 'figures');
-  const kind = (entry: { isFile(): boolean; isDirectory(): boolean; isSymbolicLink(): boolean }) =>
-    entry.isFile() ? 'file' : entry.isDirectory() ? 'directory' : entry.isSymbolicLink() ? 'symlink' : 'other';
   try {
     const stat = lstatSync(figuresDir, { throwIfNoEntry: false });
     if (!stat) return 'none';
-    if (!stat.isDirectory()) return kind(stat);
+    if (!stat.isDirectory()) return entryKind(stat);
     return readdirSync(figuresDir, { withFileTypes: true })
-      .map((entry) => `${entry.name}\0${kind(entry)}`)
+      .map((entry) => `${entry.name}\0${entryKind(entry)}`)
       .sort()
       .join('\n');
   } catch (error) {

@@ -156,12 +156,11 @@ export default function oslaf(options: OslafOptions): AstroIntegration {
                   if (!path.endsWith('.mdx')) return undefined;
                   if (!lessonFiles.has(lessonKey(path))) return undefined;
                   const source = readFileSync(path, 'utf8');
-                  // 検証した内容をそのままコンパイルさせる（読み直すと、検証の後の変更が評価され得る）
-                  // 誤りがあれば直前の正しい本文を使う。本文は frontmatter を含まないため、モジュールの frontmatter は空になる。
-                  // ページはストアのデータを使うため影響しない
+                  // 検証した内容をそのままコンパイルさせる（読み直すと、検証の後の変更が評価され得る）。
+                  // 直前の正しい本文は frontmatter を含まないため、モジュールの frontmatter は空になる。ページはストアのデータを使うため影響しない
                   const renderable = renderableSource(source, path);
                   if (renderable !== undefined) return renderable;
-                  // 直前の正しい内容がない場合（起動中に削除し、誤りのある内容で作り直した場合、図の参照先が変わった場合など）は、評価せずに誤りとする
+                  // 描画できる内容がない場合は、評価せずに誤りとする
                   const file = relative(lessonKey(root), lessonKey(path)).split('\\').join('/');
                   throw new Error(
                     `${file}: Cannot render the lesson because it has content validation errors and no earlier valid content. Fix the errors shown in the terminal`,

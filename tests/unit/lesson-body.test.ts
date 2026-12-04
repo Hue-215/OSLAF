@@ -163,8 +163,8 @@ describe('図の参照先のファイル', () => {
   });
 
   it.each([
-    ['ファイルがなく、拡張子を補ったファイル（a.png.js）だけがある', () => unitDir({ 'a.png.js': 'export default 1;' })],
-    ['ファイルがない', () => unitDir({})],
+    ['ファイルがなく、拡張子を補ったファイル（a.png.js）だけがある', () => unitDir({ 'a.png.js': 'export default 1;' }), './figures/a.png'],
+    ['ファイルがない', () => unitDir({}), './figures/a.png'],
     [
       'ディレクトリ（index.js を含む）',
       () =>
@@ -172,6 +172,7 @@ describe('図の参照先のファイル', () => {
           mkdirSync(join(dir, 'figures/a.png'));
           writeFileSync(join(dir, 'figures/a.png/index.js'), 'export default 1;');
         }),
+      './figures/a.png',
     ],
     [
       'シンボリックリンク',
@@ -180,6 +181,7 @@ describe('図の参照先のファイル', () => {
           writeFileSync(join(dir, 'evil.js'), 'export default 1;');
           symlinkSync(join(dir, 'evil.js'), join(dir, 'figures/a.png'));
         }),
+      './figures/a.png',
     ],
     [
       'Typst の図のシンボリックリンク',
@@ -199,9 +201,10 @@ describe('図の参照先のファイル', () => {
           writeFileSync(join(dir, 'other/a.png'), 'x');
           symlinkSync(join(dir, 'other'), join(dir, 'figures'), 'dir');
         }),
+      './figures/a.png',
     ],
-    ['figures/ がない', () => unitDir({}, (dir) => rmSync(join(dir, 'figures'), { recursive: true }))],
-  ] as [string, () => string, string?][])('参照先の状態が「%s」の場合は誤りになる', (_name, makeDir, url = './figures/a.png') => {
+    ['figures/ がない', () => unitDir({}, (dir) => rmSync(join(dir, 'figures'), { recursive: true })), './figures/a.png'],
+  ])('参照先の状態が「%s」の場合は誤りになる', (_name, makeDir, url) => {
     const issues = issuesIn(makeDir(), url);
 
     expect(issues, issues.join('\n')).toHaveLength(1);
