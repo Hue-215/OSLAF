@@ -19,7 +19,8 @@ export interface RequestAuth extends RequestUser {
 
 /**
  * 要求の認証の設定・DB・ログイン中のユーザー。Better Auth の既定の条件でセッションを延長する。
- * ミドルウェア（auth-middleware.ts）が locals.oslafAuth を通して呼び、延長したセッションの Set-Cookie を応答に加える
+ * ミドルウェア（middleware.ts が createAuthMiddleware に渡す）が、locals.oslafAuth の最初の呼び出しで呼び、延長したセッションの Set-Cookie を応答に加える。
+ * ページとActionからは直接呼ばない（Set-Cookie が応答に加わらず、DBとCookieの期限が食い違う）。locals.oslafAuth を使う
  */
 export async function resolveRequestAuth(request: Request): Promise<RequestAuth> {
   const config = loadAuthConfig();

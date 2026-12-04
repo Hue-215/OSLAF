@@ -21,7 +21,9 @@ declare module 'virtual:oslaf/browser-scripts' {
 }
 
 // 認証のミドルウェア（auth-middleware.ts）が置く、要求の認証。サーバー保存の構成のフレームワークの内部（ページとAction）のみが使う。
-// ページはフロントマターで、Actionはハンドラーで呼ぶ（以降に呼ぶと、延長したセッションの Set-Cookie を応答に加えられない）
+// ページはフロントマターで、Actionはハンドラーで呼ぶ。それより後（ストリーミング中の子コンポーネントの描画など）に初めて呼ぶと、
+// 延長したセッションの Set-Cookie を応答に加えられないため、例外となる。
+// 解決のエラーはミドルウェアが記録しないため、呼び出し側は捕捉して握りつぶさない（ページは500、Actionはサーバーのログに残す）
 declare namespace App {
   interface Locals {
     oslafAuth: () => Promise<import('./auth-runtime.ts').RequestAuth>;

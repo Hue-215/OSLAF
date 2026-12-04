@@ -7,8 +7,8 @@ import Layout from '../components/Layout.astro';
 
 export const prerender = false;
 
-// メールアドレスを含むため、キャッシュさせない（Cache-Control: no-store は、延長したセッションの Set-Cookie とともに
-// ミドルウェアが応答に加える。docs/auth.md#サーバーの構成）
+// Cache-Control: no-store（メールアドレスをキャッシュさせないため）と、延長したセッションの Set-Cookie（無効なセッションの削除を含む）は、
+// ミドルウェアが応答に加える（docs/auth.md#サーバーの構成）
 const { config, db, user } = await Astro.locals.oslafAuth();
 if (!config.enabled) {
   return new Response(null, { status: 404 });

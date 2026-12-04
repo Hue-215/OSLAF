@@ -18,7 +18,7 @@ export const server = {
     input: z.object({ lessonId: z.string() }),
     handler: async ({ lessonId }, context) => {
       try {
-        // 延長したセッションの Set-Cookie は、ミドルウェアが Action の応答に加える
+        // 延長したセッションの Set-Cookie（無効なセッションの削除を含む）は、ミドルウェアが Action の応答に加える
         const { db, userId } = await context.locals.oslafAuth();
         return await recordCompletion(db, { userId, lessonId, lessonIds });
       } catch (error) {

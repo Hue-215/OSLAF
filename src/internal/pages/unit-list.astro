@@ -18,7 +18,7 @@ if (!subject) {
 Astro.cookies.set(LAST_SUBJECT_COOKIE, subject.id, COOKIE_OPTIONS);
 const mapUnit = resolveMapUnit(curriculum, Astro.cookies.get(MAP_UNIT_COOKIE)?.value);
 
-// Cache-Control: no-store と、延長したセッションの Set-Cookie は、ミドルウェアが応答に加える（docs/auth.md#サーバーの構成）
+// Cache-Control: no-store と、延長したセッションの Set-Cookie（無効なセッションの削除を含む）は、ミドルウェアが応答に加える（docs/auth.md#サーバーの構成）
 const auth = await Astro.locals.oslafAuth();
 const completed = await getCompletedLessonIds(auth.db, auth.userId);
 ---

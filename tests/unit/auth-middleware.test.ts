@@ -1,6 +1,6 @@
 // 認証のミドルウェア（docs/auth.md#サーバーの構成）。仮の解決の関数・コンテキスト・応答で、登録の判定と応答への追加を確認する
 import { describe, expect, it, vi } from 'vitest';
-import { authMiddlewareFor, createAuthMiddleware } from '../../src/internal/auth-middleware.ts';
+import { authMiddlewareFor, createAuthMiddleware, LATE_CALL_MESSAGE } from '../../src/internal/auth-middleware.ts';
 
 interface FakeAuth {
   userId: string | undefined;
@@ -78,8 +78,19 @@ describe('認証の解決', () => {
     });
 
     expect(resolver).toHaveBeenCalledTimes(1);
+    expect(resolver).toHaveBeenCalledWith(context.request);
     expect(results[0]).toBe(results[1]);
     expect(results[0].userId).toBe('u-1');
+  });
+
+  it('next() の完了より後に初めて呼ぶと、解決せずに例外となる', async () => {
+    const { resolver, run } = setup();
+    const context = fakeContext();
+
+    await run(context, async () => new Response('ok'));
+
+    expect(() => context.locals.oslafAuth!()).toThrow(LATE_CALL_MESSAGE);
+    expect(resolver).not.toHaveBeenCalled();
   });
 });
 
@@ -114,6 +125,24 @@ describe('応答への追加', () => {
 
     expect(response.status).toBe(302);
     expect(response.headers.get('location')).toBe('http://localhost/map/');
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.getSetCookie()).toEqual([SESSION_SET_COOKIE, SESSION_DATA_SET_COOKIE]);
+  });
+
+  it('ヘッダーが変更できない fetch の応答でも、状態・ヘッダー・本文を保って加える', async () => {
+    const { run } = setup();
+    const context = fakeContext();
+    const fetched = await fetch('data:text/plain,hello');
+    expect(() => fetched.headers.set('x-test', '1')).toThrow(TypeError);
+
+    const response = await run(context, async () => {
+      await context.locals.oslafAuth!();
+      return fetched;
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('text/plain');
+    expect(await response.text()).toBe('hello');
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(response.headers.getSetCookie()).toEqual([SESSION_SET_COOKIE, SESSION_DATA_SET_COOKIE]);
   });

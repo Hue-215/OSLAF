@@ -6,6 +6,10 @@ import type { ProgressStorage } from '../index.ts';
 /** Better Auth のエンドポイント。Better Auth 自身が Set-Cookie を返し、ログアウトなどの要求自体がセッションを変更するため、対象外とする */
 const AUTH_API_ROUTE = '/api/auth/[...all]';
 
+/** 応答の確定より後に、locals.oslafAuth を初めて呼んだ場合の誤り */
+export const LATE_CALL_MESSAGE =
+  '[oslaf] locals.oslafAuth() was called after the response headers were finalized. Call it in the page frontmatter or the action handler';
+
 /** 構成から、integration が登録するミドルウェアを返す。ブラウザ保存の構成は全ページを静的に生成し、認証を使わないため登録しない */
 export function authMiddlewareFor(progress: ProgressStorage): AstroIntegrationMiddleware | undefined {
   // 利用者のミドルウェアより先に実行し、認証を locals に置く
@@ -24,15 +28,20 @@ export function createAuthMiddleware<Auth extends { setCookies: readonly string[
     if (context.isPrerendered || context.routePattern === AUTH_API_ROUTE) return next();
 
     let auth: Promise<Auth> | undefined;
-    // locals の型（virtual.d.ts）は実際の解決の結果の型のため、単体テストの仮の型でも置けるよう Object.assign で置く
+    let finalized = false;
+    // locals の型（virtual.d.ts）は実際の解決の結果の型のため、単体テストの仮の型でも置けるよう Object.assign で置く。
+    // 実際の解決の関数と locals の型の一致は、登録するエントリ（middleware.ts）で確認する
     Object.assign(context.locals, {
       oslafAuth: () => {
+        // 応答の確定より後に初めて呼ぶと、DBの期限のみが延びて Set-Cookie を加えられないため、誤りとする
+        if (finalized && !auth) throw new Error(LATE_CALL_MESSAGE);
         auth ??= resolve(context.request);
         return auth;
       },
     });
     // next() の例外は捕捉せずに伝える（ページの500の扱いを変えない）
     const response = await next();
+    finalized = true;
     // 解決のエラーは、ページかActionに伝わり、500かサーバーのログとなるため、ここでは改めて投げない
     const setCookies = auth
       ? await auth.then(
@@ -46,19 +55,17 @@ export function createAuthMiddleware<Auth extends { setCookies: readonly string[
 
 /** 応答に no-store と Set-Cookie を加える。ヘッダーが変更できない応答（Response.redirect() など）は作り直す */
 function withHeaders(response: Response, setCookies: readonly string[]): Response {
+  let target = response;
+  // 戻る操作でページキャッシュの古い状態を表示せず、アカウント画面のメールアドレスなどをキャッシュさせないため、対象のすべての応答に一律に付ける
   try {
-    applyHeaders(response.headers, setCookies);
-    return response;
-  } catch {
-    const copy = new Response(response.body, response);
-    applyHeaders(copy.headers, setCookies);
-    return copy;
+    target.headers.set('cache-control', 'no-store');
+  } catch (error) {
+    // ヘッダーが変更できない応答は TypeError となる。それ以外の失敗は伝える
+    if (!(error instanceof TypeError)) throw error;
+    target = new Response(response.body, response);
+    target.headers.set('cache-control', 'no-store');
   }
-}
-
-function applyHeaders(headers: Headers, setCookies: readonly string[]): void {
-  // 戻る操作でページキャッシュの古い状態を表示せず、アカウント画面のメールアドレスなどをキャッシュさせない
-  headers.set('cache-control', 'no-store');
-  // DBの期限とブラウザのCookieの期限を揃えるため、延長したセッション（と、無効なセッションの削除）の Set-Cookie を加える
-  for (const cookie of setCookies) headers.append('set-cookie', cookie);
+  // DBの期限とブラウザのCookieの期限を揃えるため、延長したセッションの Set-Cookie（無効なセッションの削除を含む）を加える
+  for (const cookie of setCookies) target.headers.append('set-cookie', cookie);
+  return target;
 }

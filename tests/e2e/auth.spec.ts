@@ -679,5 +679,7 @@ test.describe('設定の誤り', () => {
 
     expect(response.status).toBe(302);
     expect(new URL(response.headers.get('location')!, server.url).pathname).toBe('/math/');
+    // ミドルウェアを通ったうえで、認証を解決していない
+    expect(response.headers.get('cache-control')).toBe('no-store');
   });
 });
