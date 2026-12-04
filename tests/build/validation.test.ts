@@ -463,6 +463,15 @@ const failures: FailureCase[] = [
     file: 'a/u1/l1.mdx',
     reason,
   })),
+  {
+    name: '図の参照の拡張子が画像の形式でない（.js）',
+    files: curriculumWith({
+      'a/u1/l1.mdx': lessonMdx('レッスン', '\n![図](./figures/x.js)\n'),
+      'a/u1/figures/x.js': 'export default 1;\n',
+    }),
+    file: 'a/u1/l1.mdx',
+    reason: 'must be a .typ file or an image',
+  },
   // 科目単体のプロジェクト
   {
     name: '科目単体で lessons が空',

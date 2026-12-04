@@ -1,5 +1,6 @@
 // レッスンの本文の解析と検証（docs/content-schema.md#問題数、#図、#コンポーネントの書き方、#ビルド時の検証）。
 // loader が本文を構文木にし、問題数とページの種類を数え、本文と図の参照を検証する
+import { posix } from 'node:path';
 import type { Nodes, Paragraph, PhrasingContent, Root, RootContent } from 'mdast';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
@@ -118,16 +119,47 @@ const parser = unified().use(remarkParse).use(remarkMdx).use(remarkGfm).use(rema
 /** 外部の画像の参照か（http:・https:・data: のスキームを持つ）。それ以外はローカルの参照とする */
 const isExternal = (url: string) => /^(https?|data):/i.test(url);
 const FIGURE_REF = /^\.\/figures\/[^/\\]+$/;
+/** ローカルの参照に書ける画像の拡張子（小文字）。.svg はスクリプトを含められるため除く */
+const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif'];
+
+/** decodeURI で戻した参照。戻せない場合は undefined */
+function decodeFigureRef(url: string): string | undefined {
+  try {
+    return decodeURI(url);
+  } catch {
+    return undefined;
+  }
+}
+
+/** ローカルの参照の、代替テキスト以外の誤りの理由。場所、?・#・%、拡張子の順に判定し、最初に反した1件のみとする */
+function figureRefIssue(url: string): string | undefined {
+  // Astro は参照を decodeURI で戻してから読み込むため、場所と ?・#・% は戻した後の参照で判定する。
+  // Vite は ? 以降をクエリとするため、./figures/x.js?.png は x.js を読み込む
+  const decoded = decodeFigureRef(url);
+  if (decoded !== undefined && !FIGURE_REF.test(decoded)) {
+    return `Figure "${url}" must be placed directly in the unit's ./figures/ and referenced from there`;
+  }
+  if (decoded === undefined || /[?#%]/.test(decoded)) return `Figure "${url}" must not contain ?, # or % after percent-decoding`;
+  // 拡張子は、remark-figures が .typ の図かを判定するのと同じく、書かれたままの参照で判定する。
+  // ./figures/x%2Etyp（戻すと x.typ）が図の変換を経ずに Astro に読み込まれないようにするため
+  const extension = posix.extname(url);
+  if (extension !== '.typ' && !IMAGE_EXTENSIONS.includes(extension.toLowerCase())) {
+    return `Figure "${url}" must be a .typ file or an image (${IMAGE_EXTENSIONS.join(', ')})`;
+  }
+  return undefined;
+}
 
 /**
  * 画像の参照の誤りの理由（docs/content-schema.md#図）。誤りがなければ空。
- * ローカルの参照は ./figures/<ファイル名> に限る（絶対パスや ../ で、科目の外のファイルを変換しないため）
+ * ローカルの参照は ./figures/<ファイル名> に限る（絶対パスや ../ で、科目の外のファイルを変換しないため）。
+ * 拡張子は .typ と画像の形式に限る（Astro はローカルの参照をすべてモジュールとして読み込み、.js などはビルド時に実行されるため）
  */
 export function imageRefIssues(url: string, alt: string | null | undefined): string[] {
   if (isExternal(url)) return [];
   const issues: string[] = [];
   if (!alt || alt.trim() === '') issues.push(`Figure "${url}" has no alt text`);
-  if (!FIGURE_REF.test(url)) issues.push(`Figure "${url}" must be placed directly in the unit's ./figures/ and referenced from there`);
+  const refIssue = figureRefIssue(url);
+  if (refIssue !== undefined) issues.push(refIssue);
   return issues;
 }
 
