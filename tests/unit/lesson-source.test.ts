@@ -120,6 +120,8 @@ function lessonIn(files: string[]): string {
 }
 /** ./figures/a.png を参照するレッスン */
 const figureLesson = lessonMdx('レッスン', '![図](./figures/a.png)');
+/** figureLesson の本文（frontmatter を除く） */
+const figureBody = figureLesson.replace(/^---\n[\s\S]*?\n---\n/, '').trim();
 
 describe('図の参照先のファイルの確認', () => {
   const source = figureLesson;
@@ -189,15 +191,15 @@ describe('renderableSource', () => {
   it('誤りのあるソースでは、図の参照先が今も正しい直前の正しい本文を返す', () => {
     const path = lessonIn(['a.png']);
     clearValidBodies();
-    recordValidBody(path, '本文 ![図](./figures/a.png)');
+    recordValidBody(path, figureBody);
 
-    expect(renderableSource(lessonMdx().replace('title: レッスン\n', ''), path)).toBe('本文 ![図](./figures/a.png)');
+    expect(renderableSource(lessonMdx().replace('title: レッスン\n', ''), path)).toBe(figureBody);
   });
 
   it('直前の正しい本文の図の参照先が変わった場合は、undefined を返す', () => {
     const path = lessonIn(['a.png']);
     clearValidBodies();
-    recordValidBody(path, '本文 ![図](./figures/a.png)');
+    recordValidBody(path, figureBody);
     rmSync(join(dirname(path), 'figures/a.png'));
     writeFileSync(join(dirname(path), 'figures/a.png.js'), '');
 
