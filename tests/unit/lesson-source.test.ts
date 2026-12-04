@@ -1,15 +1,17 @@
 // レッスンのソースの分割と検証、直前の正しい本文の記録（docs/content-schema.md#ビルド時の検証、#レッスンの読み込み）
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { dirname, join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
 import {
   clearValidBodies,
   collectionSchema,
+  figuresState,
   hasLessonSourceIssues,
   lessonKey,
   readLessonSource,
   recordValidBody,
+  renderableSource,
   validBody,
 } from '../../src/internal/lesson-source.ts';
 import { lessonMdx } from '../helpers/content.ts';
@@ -104,21 +106,29 @@ describe('readLessonSource', () => {
   });
 });
 
+const tempDirs: string[] = [];
+afterAll(() => {
+  for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true });
+});
+/** figures/ に files を置いたユニットのレッスンのパス（MDXのファイルは作らない） */
+function lessonIn(files: string[]): string {
+  const dir = mkdtempSync(join(tmpdir(), 'oslaf-lesson-source-'));
+  tempDirs.push(dir);
+  mkdirSync(join(dir, 'figures'));
+  for (const file of files) writeFileSync(join(dir, 'figures', file), 'x');
+  return join(dir, 'l1.mdx');
+}
+/** ./figures/a.png を参照するレッスン */
+const figureLesson = lessonMdx('レッスン', '![図](./figures/a.png)');
+
 describe('図の参照先のファイルの確認', () => {
-  /** figures/ に files を置いたユニットのレッスンのパス */
-  function lessonIn(files: string[]): string {
-    const dir = mkdtempSync(join(tmpdir(), 'oslaf-lesson-source-'));
-    mkdirSync(join(dir, 'figures'));
-    for (const file of files) writeFileSync(join(dir, 'figures', file), 'x');
-    return join(dir, 'l1.mdx');
-  }
-  const source = lessonMdx('レッスン', '![図](./figures/a.png)');
+  const source = figureLesson;
 
   it('参照先のファイルがなければ、レッスンのディレクトリを基準に誤りとする', () => {
     const result = readLessonSource(source, lessonIn(['a.png.js']));
 
     expect(result.issues).toHaveLength(1);
-    expect(result.issues[0]).toMatch(/"\.\/figures\/a\.png" must be a regular file/);
+    expect(result.issues[0]).toMatch(/"\.\/figures\/a\.png" must be an existing regular file/);
   });
 
   it('参照先のファイルがあれば誤りがない', () => {
@@ -128,6 +138,76 @@ describe('図の参照先のファイルの確認', () => {
   it('hasLessonSourceIssues も参照先のファイルを確認する', () => {
     expect(hasLessonSourceIssues(source, lessonIn([]))).toBe(true);
     expect(hasLessonSourceIssues(source, lessonIn(['a.png']))).toBe(false);
+  });
+});
+
+describe('figuresState', () => {
+  it('同じ状態では同じ値を返す', () => {
+    const path = lessonIn(['b.png', 'a.png']);
+
+    expect(figuresState(path)).toBe(figuresState(path));
+  });
+
+  it.each([
+    [
+      '通常のファイルを同じ名前のシンボリックリンクに置き換える',
+      (path: string) => {
+        const figures = join(dirname(path), 'figures');
+        rmSync(join(figures, 'a.png'));
+        writeFileSync(join(dirname(path), 'evil.js'), '');
+        symlinkSync(join(dirname(path), 'evil.js'), join(figures, 'a.png'));
+      },
+    ],
+    [
+      'figures/ をシンボリックリンクに置き換える',
+      (path: string) => {
+        const figures = join(dirname(path), 'figures');
+        renameSync(figures, join(dirname(path), 'other'));
+        symlinkSync(join(dirname(path), 'other'), figures, 'dir');
+      },
+    ],
+    ['figures/ を消す', (path: string) => rmSync(join(dirname(path), 'figures'), { recursive: true })],
+    ['ファイルを足す', (path: string) => writeFileSync(join(dirname(path), 'figures/a.png.js'), '')],
+  ])('%s と、異なる値を返す', (_name, change) => {
+    const path = lessonIn(['a.png']);
+    const before = figuresState(path);
+
+    change(path);
+
+    expect(figuresState(path)).not.toBe(before);
+    expect(figuresState(path)).toBeDefined();
+  });
+});
+
+describe('renderableSource', () => {
+  it('誤りのないソースは、そのまま返す', () => {
+    const path = lessonIn(['a.png']);
+
+    expect(renderableSource(figureLesson, path)).toBe(figureLesson);
+  });
+
+  it('誤りのあるソースでは、図の参照先が今も正しい直前の正しい本文を返す', () => {
+    const path = lessonIn(['a.png']);
+    clearValidBodies();
+    recordValidBody(path, '本文 ![図](./figures/a.png)');
+
+    expect(renderableSource(lessonMdx().replace('title: レッスン\n', ''), path)).toBe('本文 ![図](./figures/a.png)');
+  });
+
+  it('直前の正しい本文の図の参照先が変わった場合は、undefined を返す', () => {
+    const path = lessonIn(['a.png']);
+    clearValidBodies();
+    recordValidBody(path, '本文 ![図](./figures/a.png)');
+    rmSync(join(dirname(path), 'figures/a.png'));
+    writeFileSync(join(dirname(path), 'figures/a.png.js'), '');
+
+    expect(renderableSource(figureLesson, path)).toBeUndefined();
+  });
+
+  it('直前の正しい本文がなければ、undefined を返す', () => {
+    clearValidBodies();
+
+    expect(renderableSource(lessonMdx().replace('title: レッスン\n', ''), lessonIn([]))).toBeUndefined();
   });
 });
 

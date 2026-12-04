@@ -479,7 +479,7 @@ const failures: FailureCase[] = [
       'a/u1/figures/x.png.js': 'export default 1;\n',
     }),
     file: 'a/u1/l1.mdx',
-    reason: 'must be a regular file',
+    reason: 'must be an existing regular file',
   },
   // 科目単体のプロジェクト
   {
@@ -675,7 +675,7 @@ describe('段階と図の変換の失敗', () => {
 
     expect(code, output).not.toBe(0);
     expect(issueLines(output, 'a/u1/l1.mdx'), output).toHaveLength(1);
-    expect(issueLines(output, 'a/u1/l1.mdx')[0]).toContain('must be a regular file');
+    expect(issueLines(output, 'a/u1/l1.mdx')[0]).toContain('must be an existing regular file');
     expect(existsSync(marker)).toBe(false);
   });
 

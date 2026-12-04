@@ -65,10 +65,11 @@ export function lessonLoader(): Loader {
       const loadLesson = async ({ id, path }: LessonFile): Promise<Issue[]> => {
         const file = rel(path);
         const source = await readFile(path, 'utf8');
-        // 図の参照先のファイルの確認も省かないよう、figures/ の状態もダイジェストに含める
-        const digest = generateDigest({ source, figures: figuresState(path) });
+        // 図の参照先のファイルの確認も省かないよう、figures/ の状態もダイジェストに含める。状態を確認できなければ解析を省かない
+        const figures = figuresState(path);
+        const digest = generateDigest({ source, figures: figures ?? '' });
         const existing = store.get(id);
-        if (existing?.digest === digest && existing.filePath === file) {
+        if (figures !== undefined && existing?.digest === digest && existing.filePath === file) {
           // ストアにあるエントリの描画とページの代わりの本文も、保存した時と同じく登録する
           store.addModuleImport(file);
           recordValidBody(path, existing.body);

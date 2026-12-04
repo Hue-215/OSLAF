@@ -53,9 +53,9 @@ export type LessonSource = { issues: [string, ...string[]] } | { issues: []; dat
  * frontmatter と本文は @astrojs/mdx の getEntryInfo と同じ方法で分ける。frontmatter を同じ行数の空白に置き換えた内容を
  * 解析するため、本文の誤りの行番号はファイルの行番号になる。frontmatter の分割の例外は、構文の誤りとして返す。
  * 本文の解析での、MDXの構文の誤り以外の例外（フレームワークの不具合）は投げる。
- * 図の参照先のファイルは、path（MDXのパス）のディレクトリを基準に確認する
+ * 図の参照先のファイルは、mdxPath（MDXの絶対パス）のディレクトリを基準に確認する
  */
-export function readLessonSource(source: string, path: string): LessonSource {
+export function readLessonSource(source: string, mdxPath: string): LessonSource {
   let frontmatter: Record<string, unknown>;
   let content: string;
   try {
@@ -69,7 +69,7 @@ export function readLessonSource(source: string, path: string): LessonSource {
   const issues = parsed.success ? [] : frontmatterIssues(frontmatter, parsed.error);
   let analysis: LessonBodyAnalysis | undefined;
   try {
-    analysis = analyzeLessonBody(content, { lessonDir: dirname(path) });
+    analysis = analyzeLessonBody(content, { lessonDir: dirname(mdxPath) });
     issues.push(...analysis.issues);
   } catch (error) {
     if (!isSyntaxError(error)) throw error;
@@ -85,15 +85,16 @@ export function readLessonSource(source: string, path: string): LessonSource {
   return { issues: [], data, body: content.trim() };
 }
 
-/** path のMDXのソース全体に、loader と同じ検証（frontmatter と本文、図の参照先のファイル）の誤りがあるか */
-export const hasLessonSourceIssues = (source: string, path: string): boolean => readLessonSource(source, path).issues.length > 0;
+/** mdxPath のMDXのソース全体に、loader と同じ検証（frontmatter と本文、図の参照先のファイル）の誤りがあるか */
+export const hasLessonSourceIssues = (source: string, mdxPath: string): boolean => readLessonSource(source, mdxPath).issues.length > 0;
 
 /**
- * path のレッスンのユニットの figures/ の状態（figures/ 自体と、直下のファイルの名前と種類。lstat と同じくリンクをたどらない）。
- * loader が、内容が変わらないレッスンの解析を省く判定に含め、図のファイルだけを置き換えた場合も参照先を確認し直すために使う
+ * mdxPath のレッスンのユニットの figures/ の状態（figures/ 自体と、直下のファイルの名前と種類。lstat と同じくリンクをたどらない）。
+ * loader が解析を省く判定のダイジェストに含め、図のファイルの追加・削除や種類の変更があれば解析し直すために使う。
+ * 権限などで確認に失敗した場合は undefined とし、loader は解析を省かない
  */
-export function figuresState(path: string): string {
-  const figuresDir = join(dirname(path), 'figures');
+export function figuresState(mdxPath: string): string | undefined {
+  const figuresDir = join(dirname(mdxPath), 'figures');
   const kind = (entry: { isFile(): boolean; isDirectory(): boolean; isSymbolicLink(): boolean }) =>
     entry.isFile() ? 'file' : entry.isDirectory() ? 'directory' : entry.isSymbolicLink() ? 'symlink' : 'other';
   try {
@@ -105,8 +106,8 @@ export function figuresState(path: string): string {
       .sort()
       .join('\n');
   } catch (error) {
-    // 確認できない状態も、解析を省かず確認し直すよう、ほかの状態と区別する
-    return `error:${(error as NodeJS.ErrnoException).code}`;
+    if (typeof (error as NodeJS.ErrnoException).code !== 'string') throw error;
+    return undefined;
   }
 }
 
@@ -154,6 +155,18 @@ export function recordValidBody(path: string, body: string | undefined): void {
 
 /** path のレッスンの直前の正しい本文 */
 export const validBody = (path: string): string | undefined => validBodies().get(lessonKey(path));
+
+/**
+ * 開発サーバーで、描画の前に mdxPath のレッスンのソースを検証し、描画する内容を返す（docs/content-schema.md#レッスンの読み込み）。
+ * 誤りがなければソースを、誤りがあれば直前の正しい本文を返す。直前の正しい本文も、図の参照先のファイルを現在の状態で
+ * 確認し直す（検証の後に figures/ が変わり得るため）。描画できる内容がなければ undefined
+ */
+export function renderableSource(source: string, mdxPath: string): string | undefined {
+  if (!hasLessonSourceIssues(source, mdxPath)) return source;
+  const body = validBody(mdxPath);
+  if (body === undefined) return undefined;
+  return analyzeLessonBody(body, { lessonDir: dirname(mdxPath) }).issues.length === 0 ? body : undefined;
+}
 
 /** すべての記録を消す（ストアを消すとき） */
 export const clearValidBodies = (): void => validBodies().clear();

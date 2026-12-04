@@ -44,7 +44,7 @@ describe('レッスンの読み込み', () => {
     const { code, output } = await build(dir);
 
     expect(code, output).not.toBe(0);
-    expect(output).toContain('must be a regular file');
+    expect(output).toContain('must be an existing regular file');
     expect(existsSync(marker)).toBe(false);
   });
 
