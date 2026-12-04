@@ -75,11 +75,7 @@ export function lessonLoader(): Loader {
         }
 
         const result = readLessonSource(source);
-        if (!('data' in result)) {
-          // ストアに残る直前の正しいエントリの本文を記録する（起動時は、記録がまだ空のため）
-          if (existing?.filePath === file) recordValidBody(path, existing.body);
-          return result.issues.map((message) => ({ file, message }));
-        }
+        if (!('data' in result)) return result.issues.map((message) => ({ file, message }));
         const data = await parseData({ id, data: result.data, filePath: path });
         // ストアは、ダイジェストが同じエントリを上書きしないため、ファイルの場所だけが変わった場合に備えて消してから保存する
         if (existing) store.delete(id);
