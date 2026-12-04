@@ -607,6 +607,26 @@ describe('誤りの表示', () => {
     expect(issueLines(output, 'a/u1/l1.mdx').length, output).toBeGreaterThanOrEqual(1);
     expect(issueLines(output, 'b/u1/l1.mdx').length, output).toBeGreaterThanOrEqual(1);
   });
+
+  it('frontmatter の構文の誤りが、ほかのレッスンの本文の誤りとまとめて、ファイルの行番号付きで表示される', async () => {
+    // 1〜4行が frontmatter（パーサーは閉じの行の4行で誤りとする）
+    const brokenYaml = lessonMdx().replace('title: レッスン', 'title: レッスン\nfoo: [');
+    const dir = createProject(
+      'frontmatter-syntax',
+      curriculumWith({
+        'a/u1/l1.mdx': brokenYaml,
+        'b/u1/l1.mdx': mdx(choice.replace('  <Prompt>正しいものはどれですか。</Prompt>\n', '')),
+      }),
+    );
+
+    const { code, output } = await build(dir);
+
+    expect(code, output).not.toBe(0);
+    expect(issueLines(output, 'a/u1/l1.mdx'), output).toEqual([
+      'a/u1/l1.mdx: Invalid frontmatter syntax: Flow sequence in block collection must be sufficiently indented and end with a ] (line 4)',
+    ]);
+    expect(issueLines(output, 'b/u1/l1.mdx'), output).toEqual(['b/u1/l1.mdx: Choice has no Prompt (line 5)']);
+  });
 });
 
 describe('段階と図の変換の失敗', () => {

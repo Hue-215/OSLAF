@@ -1,7 +1,7 @@
 // 開発サーバーでのファイルの監視（docs/content-schema.md#ビルド時の検証）。
 // subject.yaml の変更の反映と、検証の誤りのあるレッスンの扱いを確認する。
 // Gitで管理している examples/subject を書き換えないよう、一時ディレクトリへのコピーで実行する
-import { cpSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { expect, test } from '@playwright/test';
@@ -145,6 +145,14 @@ test('開発サーバーで、検証の誤りのあるレッスンには直前�
     expect(result.html).toContain(originalWording);
     expect(result.html).not.toContain('OSLAF_WORDING_4');
 
+    // T4b frontmatter の構文
+    await writeInvalid(variant('OSLAF_WORDING_4B', (source) => source.replace('title: 単位円と三角比', 'title: 単位円と三角比\nfoo: [')));
+    result = await fetchLesson();
+    expect(result.status).toBe(200);
+    expect(result.html).toContain(originalWording);
+    expect(result.html).not.toContain('OSLAF_WORDING_4B');
+    expect(server.log()).toContain('Invalid frontmatter syntax');
+
     // T5 正しい内容への変更。T6で文言5の本文が記録にあるよう、loader がストアに反映するまで待つ。
     // 本文はプラグインがディスクから読むため、ストアのデータから描画するタイトルの変更で反映を確認する
     const t5 = (source: string) => source.replace('title: 単位円と三角比', 'title: OSLAF_TITLE_5');
@@ -173,6 +181,39 @@ test('開発サーバーで、検証の誤りのあるレッスンには直前�
     // 標準出力は応答より遅れて届く場合があるため、最後にすべてのフラグを確認し直す
     await fetchLesson();
     for (const flag of ['OSLAF_FLAG_1', 'OSLAF_FLAG_2', 'OSLAF_FLAG_6']) expect(server.log()).not.toContain(flag);
+  } finally {
+    await server.stop();
+  }
+});
+
+test('開発サーバーで、レッスンのファイルを削除してから正しい内容で作り直すと、作り直した内容が描画される', async () => {
+  test.setTimeout(240_000);
+  const lessonPath = '/math/trig/unit-circle';
+  const server = await startDevServer(lessonPath);
+  const mdxPath = join(server.dir, 'trig/unit-circle.mdx');
+  const original = readFileSync(mdxPath, 'utf8');
+  const recreated = original
+    .replace('原点を中心とする半径1の円を単位円といいます。', 'OSLAF_WORDING_RECREATED')
+    .replace('title: 単位円と三角比', 'title: OSLAF_TITLE_RECREATED');
+
+  try {
+    rmSync(mdxPath);
+    // 削除の処理（ストアからの削除）の後に作り直すよう、ストアにエントリがなくなるまで待つ（ページは誤りになる）
+    await expect
+      .poll(async () => (await fetch(`${server.url}${lessonPath}`)).status, { timeout: 60_000, message: server.log() })
+      .not.toBe(200);
+
+    writeFileSync(mdxPath, recreated);
+    // 本文はディスクから、タイトルはストアから描画するため、両方でストアへの反映を確認する
+    await expect
+      .poll(
+        async () => {
+          const html = await (await fetch(`${server.url}${lessonPath}`)).text();
+          return html.includes('OSLAF_WORDING_RECREATED') && html.includes('<title>OSLAF_TITLE_RECREATED');
+        },
+        { timeout: 60_000, message: server.log() },
+      )
+      .toBe(true);
   } finally {
     await server.stop();
   }
