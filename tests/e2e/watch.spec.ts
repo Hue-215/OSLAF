@@ -1,5 +1,5 @@
-// 開発サーバーでのファイルの監視（docs/content-schema.md#ビルド時の検証）。
-// subject.yaml の変更の反映と、検証の誤りのあるレッスンの扱いを確認する。
+// 開発サーバーでのファイルの監視（docs/content-schema.md#ビルド時の検証、#レッスンの読み込み）。
+// subject.yaml の変更の反映と、検証の誤りのあるレッスン・削除したレッスンの扱いを確認する。
 // Gitで管理している examples/subject を書き換えないよう、一時ディレクトリへのコピーで実行する
 import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -198,10 +198,11 @@ test('開発サーバーで、レッスンのファイルを削除してから�
 
   try {
     rmSync(mdxPath);
-    // 削除の処理（ストアからの削除）の後に作り直すよう、ストアにエントリがなくなるまで待つ（ページは誤りになる）
+    // 削除の処理の後に作り直すよう、ストアからエントリがなくなるまで待つ。ファイルの削除だけでもレッスンのページは誤りになるため、
+    // ストアのタイトルを描画するユニット一覧で、レッスン名が消える（IDの表示に代わる）ことを確認する
     await expect
-      .poll(async () => (await fetch(`${server.url}${lessonPath}`)).status, { timeout: 60_000, message: server.log() })
-      .not.toBe(200);
+      .poll(async () => (await fetch(`${server.url}/math/`)).text(), { timeout: 60_000, message: server.log() })
+      .not.toContain('単位円と三角比');
 
     writeFileSync(mdxPath, recreated);
     // 本文はディスクから、タイトルはストアから描画するため、両方でストアへの反映を確認する

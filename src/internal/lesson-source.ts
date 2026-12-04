@@ -7,22 +7,17 @@ import { parseFrontmatter } from '@astrojs/markdown-remark';
 import { z } from 'astro/zod';
 import { analyzeLessonBody, PAGE_TYPES } from './lesson-body.ts';
 
-export const frontmatterSchema = z.object({ title: z.string() });
+const frontmatterSchema = z.object({ title: z.string() });
 
-/**
- * コレクションのスキーマ。questionCount と pageTypes は loader が本文から求めて加える。
- * frontmatter の検証（Astro の parseData と hasLessonSourceIssues）にも使うため、両者は省略可能とする
- */
+/** コレクションのスキーマ。questionCount と pageTypes は、loader が本文から求めて加える */
 export const collectionSchema = frontmatterSchema.extend({
-  questionCount: z.number().int().optional(),
-  pageTypes: z.array(z.enum(PAGE_TYPES)).optional(),
+  questionCount: z.number().int(),
+  pageTypes: z.array(z.enum(PAGE_TYPES)),
 });
 
 /** zod の誤りを、frontmatter の項目ごとの理由にする */
-export function frontmatterIssues(data: Record<string, unknown>): string[] {
-  const result = frontmatterSchema.safeParse(data);
-  if (result.success) return [];
-  return result.error.issues.map((issue) => {
+function frontmatterIssues(data: Record<string, unknown>, error: z.ZodError): string[] {
+  return error.issues.map((issue) => {
     const key = issue.path.join('.');
     if (key === '') return `Invalid frontmatter (${issue.message})`;
     return data[key] === undefined ? `frontmatter is missing ${key}` : `frontmatter ${key} has the wrong type (${issue.message})`;
@@ -30,33 +25,63 @@ export function frontmatterIssues(data: Record<string, unknown>): string[] {
 }
 
 /** MDXの構文の誤り（remark-mdx・micromark が投げる VFileMessage）か */
-export const isSyntaxError = (error: unknown): error is Error & { reason: string; line?: number } =>
+const isSyntaxError = (error: unknown): error is Error & { reason: string; line?: number } =>
   error instanceof Error && typeof (error as { reason?: unknown }).reason === 'string' && 'ruleId' in error;
 
 /**
- * MDXのソース全体に、loader と同じ検証（frontmatter と本文）の誤りがあるか。
- * frontmatter と本文は、@astrojs/mdx の getEntryInfo と同じ方法で分ける
+ * frontmatter の構文の誤りの理由。メッセージの1行目から位置の記述を除き、yaml の例外の位置（frontmatter の中の行。
+ * 開きの区切りの行が1行目）があれば、ファイルの行番号を付ける
  */
-export function hasLessonSourceIssues(source: string): boolean {
+function frontmatterSyntaxIssue(source: string, error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  const reason = message.split('\n')[0].replace(/ at line \d+, column \d+:?$/, '');
+  const line = (error as { linePos?: { line: number }[] }).linePos?.[0]?.line;
+  if (line === undefined) return `Invalid frontmatter syntax: ${reason}`;
+  // 開きの区切りの行（先頭の空白の行の次）
+  const openingLine = source.slice(0, source.search(/^(?:---|\+\+\+)/m)).split('\n').length;
+  return `Invalid frontmatter syntax: ${reason} (line ${openingLine + line - 1})`;
+}
+
+/** レッスンのデータ（コレクションのスキーマの型） */
+export type LessonData = z.infer<typeof collectionSchema>;
+
+/** readLessonSource の結果。誤りがなければ、データと本文を持つ */
+export type LessonSource = { issues: string[] } | { issues: []; data: LessonData; body: string };
+
+/**
+ * MDXのソース全体を frontmatter と本文に分けて検証し、本文から問題数とページの種類を求める（docs/content-schema.md#レッスンの読み込み）。
+ * frontmatter と本文は @astrojs/mdx の getEntryInfo と同じ方法で分ける。frontmatter を同じ行数の空白に置き換えた内容を
+ * 解析するため、本文の誤りの行番号はファイルの行番号になる。MDXの構文の誤り以外の例外（フレームワークの不具合）は投げる
+ */
+export function readLessonSource(source: string): LessonSource {
   let frontmatter: Record<string, unknown>;
   let content: string;
   try {
     ({ frontmatter, content } = parseFrontmatter(source, { frontmatter: 'empty-with-spaces' }));
-  } catch {
-    // YAMLの構文の誤りなど。glob も同じ関数で同じ例外を受けて読み込みに失敗し、ストアは直前の内容を保持するため、
-    // 例外の種類を問わず誤りとみなす
-    return true;
-  }
-  // コレクションのスキーマは frontmatterSchema を含むため、loader の2段階の検証（frontmatterIssues と parseData）と同じ結果になる
-  if (!collectionSchema.safeParse(frontmatter).success) return true;
-  try {
-    // 誤りの有無だけを使うため、行番号は求めない
-    return analyzeLessonBody(content.trim(), { lineOffset: null }).issues.length > 0;
   } catch (error) {
-    if (isSyntaxError(error)) return true;
-    throw error;
+    // この関数の例外は、frontmatter の構文の誤り（YAML・TOML）に限られる
+    return { issues: [frontmatterSyntaxIssue(source, error)] };
   }
+
+  const parsed = frontmatterSchema.safeParse(frontmatter);
+  const issues = parsed.success ? [] : frontmatterIssues(frontmatter, parsed.error);
+  let analysis: ReturnType<typeof analyzeLessonBody>;
+  try {
+    analysis = analyzeLessonBody(content);
+  } catch (error) {
+    if (!isSyntaxError(error)) throw error;
+    const line = error.line ? ` (line ${error.line})` : '';
+    return { issues: [...issues, `Invalid MDX syntax: ${error.reason}${line}`] };
+  }
+  issues.push(...analysis.issues);
+  if (!parsed.success || issues.length > 0) return { issues };
+  // zod が表にない項目を取り除く。frontmatter の questionCount・pageTypes も、本文から求めた値で上書きされる
+  const data = { ...parsed.data, questionCount: analysis.questionCount, pageTypes: analysis.pageTypes };
+  return { issues: [], data, body: content.trim() };
 }
+
+/** MDXのソース全体に、loader と同じ検証（frontmatter と本文）の誤りがあるか */
+export const hasLessonSourceIssues = (source: string): boolean => readLessonSource(source).issues.length > 0;
 
 /** 対応表のキー。同じファイルがシンボリックリンクや区切り文字の違いで異なるパスで表されても、同じキーにする */
 export function lessonKey(path: string): string {

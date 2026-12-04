@@ -59,6 +59,12 @@ describe('readLessonSource', () => {
     ]);
   });
 
+  it('位置を返さない frontmatter の構文の誤り（TOML）は、行番号を付けずに返す', () => {
+    const result = readLessonSource(lessonMdx().replace('---\ntitle: レッスン\n---', '+++\ntitle = \n+++'));
+
+    expect(result.issues).toEqual(['Invalid frontmatter syntax: Invalid TOML document: invalid value']);
+  });
+
   it.each([
     ['title がない', lessonMdx().replace('title: レッスン\n', ''), ['frontmatter is missing title']],
     [
@@ -66,9 +72,13 @@ describe('readLessonSource', () => {
       lessonMdx().replace('title: レッスン', 'title: [a]'),
       [expect.stringMatching(/^frontmatter title has the wrong type \(/)],
     ],
-  ])('%s では、frontmatter の誤りのみを返す', (_name, source, issues) => {
-    // 本文の誤り（式）があっても、frontmatter の誤りのみを返す
-    expect(readLessonSource(source.replace('本文です。', "{(() => 'x')()}")).issues).toEqual(issues);
+  ])('%s では、frontmatter の誤りと本文の誤りの両方を返す', (_name, source, issues) => {
+    const result = readLessonSource(source.replace('本文です。', "{(() => 'x')()}"));
+
+    expect(result.issues).toEqual([
+      ...issues,
+      expect.stringMatching(/^Expressions other than comments are not allowed in Explain \(line \d+\)$/),
+    ]);
   });
 
   it('frontmatter の questionCount・pageTypes は本文から求めた値で上書きし、表にない項目は含めない', () => {
