@@ -2,6 +2,7 @@
 // スクロール位置の保存と復元、マップから選んだユニットへのスクロール（docs/progress.md#表示状態の保存、docs/unit-list.md#url）
 import { SCROLL_KEY } from '../view-state.ts';
 import { reloadOnRestore } from './page-cache.ts';
+import { attempt } from './storage.ts';
 
 /** 保存したスクロール位置 */
 interface SavedScroll {
@@ -20,14 +21,12 @@ reloadOnRestore();
 
 /** 保存したスクロール位置を読んで削除する。読めない場合と、オブジェクトでない場合は undefined */
 function takeSavedScroll(): SavedScroll | undefined {
-  try {
+  return attempt(() => {
     const raw = sessionStorage.getItem(SCROLL_KEY);
     sessionStorage.removeItem(SCROLL_KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : undefined;
     return typeof parsed === 'object' && parsed !== null ? (parsed as SavedScroll) : undefined;
-  } catch {
-    return undefined;
-  }
+  }, undefined);
 }
 
 /** 要素の縦の中心を、固定表示のヘッダーを除いた表示領域の中央に合わせる（ページの端では可能な範囲で） */
@@ -61,9 +60,6 @@ document.fonts.ready.then(() => {
 main.addEventListener('click', (event) => {
   if (!(event.target instanceof Element) || !event.target.closest('a.lesson-row')) return;
   if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-  try {
-    sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ subject, y: window.scrollY }));
-  } catch {
-    // 保存できない場合は、戻ったときに復元しない
-  }
+  // 保存できない場合は、戻ったときに復元しない
+  attempt(() => sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ subject, y: window.scrollY })), undefined);
 });

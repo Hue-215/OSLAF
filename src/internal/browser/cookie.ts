@@ -1,15 +1,7 @@
 // ページのスクリプトの Cookie の読み書き（docs/progress.md#表示状態の保存、#表示状態の読み書き）。
 // 反映のスクリプト（reflect.ts）とマップ（map.ts）が共有する
 import { COOKIE_ATTRIBUTES } from '../view-state.ts';
-
-/** fn の値。保存先を読み書きできない場合（例外）は fallback とする（docs/progress.md#表示状態の保存） */
-export function attempt<T>(fn: () => T, fallback: T): T {
-  try {
-    return fn();
-  } catch {
-    return fallback;
-  }
-}
+import { attempt } from './storage.ts';
 
 /** Cookie の値（encodeURIComponent を解いたもの）。ない場合と読めない場合は undefined */
 export function readCookie(name: string): string | undefined {

@@ -83,9 +83,9 @@ export default function oslaf(options: OslafOptions): AstroIntegration {
         const dbModule = progress === 'server' ? dbModuleFor(config.adapter?.name) : undefined;
         const root = fileURLToPath(config.root);
         // 構成が使うページのスクリプトのみをまとめる（docs/distribution.md#ページのスクリプト）。開発サーバーでは、まとめたファイルを変更すると再起動して作り直す
-        const bundled = Object.entries(await bundleBrowserScripts(SCRIPTS_BY_PROGRESS[progress]));
-        for (const source of new Set(bundled.flatMap(([, script]) => script.sources))) addWatchFile(source);
-        const browserScripts = Object.fromEntries(bundled.map(([name, script]) => [name, script.code]));
+        const bundled = await bundleBrowserScripts(SCRIPTS_BY_PROGRESS[progress]);
+        for (const source of new Set(Object.values(bundled).flatMap((script) => script.sources))) addWatchFile(source);
+        const browserScripts = Object.fromEntries(Object.entries(bundled).map(([name, script]) => [name, script.code]));
         // 誤りがあれば OslafValidationError（見出しと、1件につき1行の「相対パス: 理由」）でビルドを失敗させる
         const curriculum = resolveCurriculum({ root, subject: options.subject, config });
 

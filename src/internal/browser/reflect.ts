@@ -5,8 +5,9 @@
 import { readCompletions } from '../browser-progress.ts';
 import { computeUnitProgress, unmetPrereqLabeler, withAncestors } from '../unit-status.ts';
 import { LAST_SUBJECT_COOKIE, MAP_UNIT_COOKIE, resolveLastSubject, resolveMapUnit } from '../view-state.ts';
-import { attempt, readCookie, writeCookie } from './cookie.ts';
+import { readCookie, writeCookie } from './cookie.ts';
 import { REFLECT_DATA_ID, REFLECT_TEMPLATE_ID, type ReflectData, type ReflectPart, type ReflectView } from './reflect-data.ts';
+import { attempt } from './storage.ts';
 
 /** 完了したレッスンの完全ID。localStorage を読めない場合は完了なし */
 function completedLessonIds(): Set<string> {
