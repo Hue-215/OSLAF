@@ -3,6 +3,7 @@
 import { PROVIDERS, resolveReturnPath } from '../auth.ts';
 import { appendSetCookies, resolveRequestAuth } from '../auth-runtime.ts';
 import Icon from '../components/Icon.astro';
+import InlineScript from '../components/InlineScript.astro';
 import Layout from '../components/Layout.astro';
 
 export const prerender = false;
@@ -51,47 +52,5 @@ const errorCallbackURL = `/login/?return=${encodeURIComponent(returnPath)}&error
       </p>
     </div>
   </main>
-  {/* バンドルしないスクリプトとする（unit-list.astro と同じ理由） */}
-  <script is:inline>
-    // ソーシャルログインを開始し、プロバイダーの認可画面へ移る（docs/auth.md#ログイン画面）
-    const main = document.querySelector('main[data-callback]');
-    const buttons = [...main.querySelectorAll('button[data-provider]')];
-    const error = main.querySelector('[role="alert"]');
-
-    // プロバイダーから戻ったときの失敗の理由は、画面に出さず、調査のためにコンソールに残す
-    const params = new URLSearchParams(window.location.search);
-    if (params.has('error')) console.warn('[oslaf] Sign-in failed', params.get('error'), params.get('error_description') ?? '');
-
-    // 認可画面からブラウザの戻る操作で戻ると、ページキャッシュから無効のボタンのまま復元されるため、有効に戻す
-    window.addEventListener('pageshow', (event) => {
-      if (event.persisted) for (const b of buttons) b.disabled = false;
-    });
-
-    for (const button of buttons) {
-      button.addEventListener('click', async () => {
-        for (const b of buttons) b.disabled = true;
-        try {
-          const response = await fetch('/api/auth/sign-in/social', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({
-              provider: button.dataset.provider,
-              callbackURL: main.dataset.callback,
-              errorCallbackURL: main.dataset.errorCallback,
-            }),
-          });
-          // 失敗の応答の本文（Better Auth の code と message）は、原因の調査のためにエラーに含める
-          if (!response.ok) throw new Error(`Failed to start the sign-in (${response.status}) ${await response.text()}`);
-          const body = await response.json();
-          if (typeof body?.url !== 'string') throw new Error('Failed to start the sign-in (no authorization URL)');
-          // 移るまで、ボタンは無効のままとする
-          window.location.assign(body.url);
-        } catch (e) {
-          console.error('[oslaf]', e);
-          error.hidden = false;
-          for (const b of buttons) b.disabled = false;
-        }
-      });
-    }
-  </script>
+  <InlineScript name="login" />
 </Layout>

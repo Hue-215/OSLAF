@@ -3,6 +3,7 @@
 import { linkedProviderLabels, resolveReturnPath } from '../auth.ts';
 import { appendSetCookies, resolveRequestAuth } from '../auth-runtime.ts';
 import Icon from '../components/Icon.astro';
+import InlineScript from '../components/InlineScript.astro';
 import Layout from '../components/Layout.astro';
 
 export const prerender = false;
@@ -63,39 +64,5 @@ const providerLabels = (await linkedProviderLabels(db, user.id)).join('・');
       </p>
     </div>
   </main>
-  {/* バンドルしないスクリプトとする（unit-list.astro と同じ理由） */}
-  <script is:inline>
-    // 画像の読み込みの失敗と、ログアウト（docs/auth.md#アカウント画面）
-    const main = document.querySelector('main[data-return]');
-    const image = main.querySelector('.account-image');
-    const fallback = main.querySelector('.account-fallback');
-    const showFallback = () => {
-      image.hidden = true;
-      fallback.hidden = false;
-    };
-    // スクリプトの実行より前に読み込みに失敗した場合も、代わりのアイコンにする
-    if (image) {
-      if (image.complete && image.naturalWidth === 0) showFallback();
-      else image.addEventListener('error', showFallback);
-    }
-
-    const logout = main.querySelector('button[data-logout]');
-    const error = main.querySelector('[role="alert"]');
-    logout.addEventListener('click', async () => {
-      logout.disabled = true;
-      try {
-        const response = await fetch('/api/auth/sign-out', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: '{}',
-        });
-        if (!response.ok) throw new Error(`Failed to sign out (${response.status}) ${await response.text()}`);
-        window.location.assign(main.dataset.return);
-      } catch (e) {
-        console.error('[oslaf]', e);
-        error.hidden = false;
-        logout.disabled = false;
-      }
-    });
-  </script>
+  <InlineScript name="account" />
 </Layout>

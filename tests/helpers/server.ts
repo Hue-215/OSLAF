@@ -171,3 +171,9 @@ export async function blockExternal(page: Page, baseUrl: string) {
     (route) => route.abort(),
   );
 }
+
+/** pageshow を発生させる。ページキャッシュからの復元（persisted: true）は、ヘッドレスのChromiumがページキャッシュを使わないため、イベントで再現する */
+export const dispatchPageShow = (page: Page, persisted: boolean): Promise<void> =>
+  page.evaluate((persisted) => {
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted }));
+  }, persisted);

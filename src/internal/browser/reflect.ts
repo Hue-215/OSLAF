@@ -1,39 +1,13 @@
 // ブラウザ保存の構成の反映のスクリプト（docs/progress.md#ユニット一覧とマップへの反映、#表示状態の読み書き）。
-// integration が rolldown で1つのスクリプト（IIFE）にまとめ、ReflectScript.astro がインラインで埋め込む。
+// integration が rolldown で1つのスクリプト（IIFE）にまとめ、ReflectScript.astro が InlineScript.astro でインラインで埋め込む（docs/distribution.md#ページのスクリプト）。
 // ページは完了なし・Cookieなしの状態で生成されるため、ブラウザの保存先から読んだ状態で、サーバー保存の構成と同じ表示にする。
-// ページの既存のスクリプトより前に同期的に実行し、既存のスクリプトが反映後の表示を前提にできるようにする
+// 他のページのスクリプト（unitList・map）より前に同期的に実行し、それらが反映後の表示を前提にできるようにする
 import { readCompletions } from '../browser-progress.ts';
 import { computeUnitProgress, unmetPrereqLabeler, withAncestors } from '../unit-status.ts';
-import { COOKIE_ATTRIBUTES, LAST_SUBJECT_COOKIE, MAP_UNIT_COOKIE, resolveLastSubject, resolveMapUnit } from '../view-state.ts';
+import { LAST_SUBJECT_COOKIE, MAP_UNIT_COOKIE, resolveLastSubject, resolveMapUnit } from '../view-state.ts';
+import { readCookie, writeCookie } from './cookie.ts';
 import { REFLECT_DATA_ID, REFLECT_TEMPLATE_ID, type ReflectData, type ReflectPart, type ReflectView } from './reflect-data.ts';
-
-/** fn の値。保存先を読み書きできない場合（例外）は fallback とする（docs/progress.md#表示状態の保存） */
-function attempt<T>(fn: () => T, fallback: T): T {
-  try {
-    return fn();
-  } catch {
-    return fallback;
-  }
-}
-
-/** Cookie の値（encodeURIComponent を解いたもの）。ない場合と読めない場合は undefined */
-function readCookie(name: string): string | undefined {
-  return attempt(() => {
-    for (const part of document.cookie.split('; ')) {
-      const index = part.indexOf('=');
-      if (index > 0 && part.slice(0, index) === name) return decodeURIComponent(part.slice(index + 1));
-    }
-    return undefined;
-  }, undefined);
-}
-
-/** Cookie を、サーバー保存の構成と同じ属性で書く。書けない場合は何もしない */
-function writeCookie(name: string, value: string) {
-  attempt(() => {
-    // biome-ignore lint/suspicious/noDocumentCookie: Cookie Store API は一部のブラウザが未対応のため（2026年12月時点）、document.cookie で書く
-    document.cookie = `${name}=${encodeURIComponent(value)}; ${COOKIE_ATTRIBUTES}`;
-  }, undefined);
-}
+import { attempt } from './storage.ts';
 
 /** 完了したレッスンの完全ID。localStorage を読めない場合は完了なし */
 function completedLessonIds(): Set<string> {

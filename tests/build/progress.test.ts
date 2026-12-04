@@ -61,6 +61,29 @@ describe('progress の指定', () => {
   });
 });
 
+describe('ページのスクリプト', () => {
+  it.concurrent('構成でまとめていないスクリプトをページが参照すると、名前を表示してビルドが失敗する', async () => {
+    // サーバー保存の構成は反映のスクリプトをまとめない（docs/distribution.md#ページのスクリプト）
+    const dir = createProject('browser-script-not-bundled', {
+      ...minimalCurriculum(),
+      'src/pages/probe.astro': [
+        '---',
+        "import InlineScript from 'oslaf/internal/components/InlineScript.astro';",
+        // ビルド時に描画させ、例外でビルドを失敗させる
+        'export const prerender = true;',
+        '---',
+        '<InlineScript name="reflect" />',
+        '',
+      ].join('\n'),
+    });
+
+    const { code, output } = await build(dir);
+
+    expect(code, output).not.toBe(0);
+    expect(output).toContain('Browser script "reflect" is not bundled for this configuration');
+  });
+});
+
 describe('ブラウザ保存の構成のビルド', () => {
   it.concurrent('アダプターなしでビルドでき、全画面の静的なファイルのみを出力する', async () => {
     const dir = createProject('progress-browser-output', minimalCurriculum(), { progress: 'browser' });

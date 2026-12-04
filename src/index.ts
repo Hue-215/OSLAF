@@ -1,13 +1,13 @@
 // フレームワークの integration（docs/distribution.md#カリキュラムのプロジェクト）
-import { existsSync, readFileSync } from 'node:fs';
-import { isAbsolute, join, relative } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { unified } from '@astrojs/markdown-remark';
 import mdx from '@astrojs/mdx';
 import react from '@astrojs/react';
 import type { AstroIntegration } from 'astro';
 import remarkMath from 'remark-math';
-import { rolldown } from 'rolldown';
+import { bundleBrowserScripts, SCRIPTS_BY_PROGRESS } from './internal/browser-scripts.ts';
 import { resolveCurriculum } from './internal/curriculum.ts';
 import rehypeFigureParagraphs from './internal/figures/rehype-figure-paragraphs.ts';
 import remarkFigures from './internal/figures/remark-figures.ts';
@@ -29,16 +29,14 @@ const VIRTUAL_ID = 'virtual:oslaf/curriculum';
 const RESOLVED_VIRTUAL_ID = `\0${VIRTUAL_ID}`;
 const DB_VIRTUAL_ID = 'virtual:oslaf/db';
 const PROGRESS_CLIENT_VIRTUAL_ID = 'virtual:oslaf/progress-client';
-const REFLECT_SCRIPT_VIRTUAL_ID = 'virtual:oslaf/reflect-script';
-const RESOLVED_REFLECT_SCRIPT_VIRTUAL_ID = `\0${REFLECT_SCRIPT_VIRTUAL_ID}`;
+const BROWSER_SCRIPTS_VIRTUAL_ID = 'virtual:oslaf/browser-scripts';
+const RESOLVED_BROWSER_SCRIPTS_VIRTUAL_ID = `\0${BROWSER_SCRIPTS_VIRTUAL_ID}`;
 
 /** 進捗の保存先ごとの、出題画面の完了の記録の実装（docs/progress.md#ブラウザでの完了の記録）。選ばれなかった実装はバンドルに含まれない */
 const PROGRESS_CLIENT_MODULES: Record<ProgressStorage, string> = {
   server: './internal/progress-client/server.ts',
   browser: './internal/progress-client/browser.ts',
 };
-/** 反映のスクリプトの入口（docs/progress.md#ユニット一覧とマップへの反映） */
-const REFLECT_ENTRY = './internal/browser/reflect.ts';
 
 const resolvePath = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
@@ -57,24 +55,6 @@ function resolveProgress(value: unknown, adapterName: string | undefined): Progr
     throw new Error('An adapter cannot be used when progress is "browser". Remove the adapter');
   }
   return value;
-}
-
-/**
- * 反映のスクリプトを、ページにインラインで埋め込むIIFEにまとめる（rolldown。docs/progress.md#ユニット一覧とマップへの反映）。
- * sources は、まとめたファイルのパス（開発サーバーで監視し、変更すると再起動して作り直す）
- */
-async function bundleReflectScript(): Promise<{ code: string; sources: string[] }> {
-  const bundle = await rolldown({ input: resolvePath(REFLECT_ENTRY), platform: 'browser' });
-  try {
-    const [chunk] = (await bundle.generate({ format: 'iife', minify: true })).output;
-    return {
-      // インラインの script の要素を閉じる文字列と、閉じる位置の判定を変える <!-- を含めない（HTMLのパーサーは大文字と小文字を区別しない）
-      code: chunk.code.replace(/<\/(script)/gi, '<\\/$1').replaceAll('<!--', '<\\!--'),
-      sources: chunk.moduleIds.filter((id) => isAbsolute(id) && existsSync(id)),
-    };
-  } finally {
-    await bundle.close();
-  }
 }
 
 /** アダプターごとのDBの実装（docs/progress.md#dbの実装）。選ばれなかった実装はバンドルに含まれない */
@@ -102,9 +82,10 @@ export default function oslaf(options: OslafOptions): AstroIntegration {
         // ブラウザ保存の構成はアダプターがなく、DBを使わない（docs/progress.md#ページの生成）
         const dbModule = progress === 'server' ? dbModuleFor(config.adapter?.name) : undefined;
         const root = fileURLToPath(config.root);
-        // サーバー保存の構成のページも反映のコンポーネントを読み込むため、空のスクリプトを渡す
-        const reflect = progress === 'browser' ? await bundleReflectScript() : { code: '', sources: [] };
-        for (const source of reflect.sources) addWatchFile(source);
+        // 構成が使うページのスクリプトのみをまとめる（docs/distribution.md#ページのスクリプト）。開発サーバーでは、まとめたファイルを変更すると再起動して作り直す
+        const bundled = await bundleBrowserScripts(SCRIPTS_BY_PROGRESS[progress]);
+        for (const source of new Set(Object.values(bundled).flatMap((script) => script.sources))) addWatchFile(source);
+        const browserScripts = Object.fromEntries(Object.entries(bundled).map(([name, script]) => [name, script.code]));
         // 誤りがあれば OslafValidationError（見出しと、1件につき1行の「相対パス: 理由」）でビルドを失敗させる
         const curriculum = resolveCurriculum({ root, subject: options.subject, config });
 
@@ -156,10 +137,10 @@ export default function oslaf(options: OslafOptions): AstroIntegration {
                 resolveId: (id: string) => (id === PROGRESS_CLIENT_VIRTUAL_ID ? resolvePath(PROGRESS_CLIENT_MODULES[progress]) : undefined),
               },
               {
-                name: 'oslaf:reflect-script',
-                resolveId: (id: string) => (id === REFLECT_SCRIPT_VIRTUAL_ID ? RESOLVED_REFLECT_SCRIPT_VIRTUAL_ID : undefined),
+                name: 'oslaf:browser-scripts',
+                resolveId: (id: string) => (id === BROWSER_SCRIPTS_VIRTUAL_ID ? RESOLVED_BROWSER_SCRIPTS_VIRTUAL_ID : undefined),
                 load: (id: string) =>
-                  id === RESOLVED_REFLECT_SCRIPT_VIRTUAL_ID ? `export default ${JSON.stringify(reflect.code)};` : undefined,
+                  id === RESOLVED_BROWSER_SCRIPTS_VIRTUAL_ID ? `export default ${JSON.stringify(browserScripts)};` : undefined,
               },
               {
                 // 開発サーバーで、検証の誤りのあるレッスンを評価せず、ストアにある直前の正しい本文を描画する。

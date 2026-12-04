@@ -3,7 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { type BrowserContext, expect, type Locator, type Page, test } from '@playwright/test';
 import { authEnv, SESSION_COOKIE, seedUser, sessionExpiresAt, sessionUserIds, type TestUser } from '../helpers/auth.ts';
 import { answer, graph, icon, mainButton, openLesson, press } from '../helpers/lesson.ts';
-import { blockExternal, startServer, type TestServer } from '../helpers/server.ts';
+import { blockExternal, dispatchPageShow, startServer, type TestServer } from '../helpers/server.ts';
 import { exampleDirs } from './global-setup.ts';
 
 const graphRow = (page: Page) => page.getByRole('link', { name: /三角関数の周期/ });
@@ -258,6 +258,25 @@ test.describe('認証ありのモード（Google・GitHub）', () => {
 
     await expect(page.getByRole('alert')).toHaveText('ログインに失敗しました');
     await expect(providerButtons(page)).toHaveCount(2);
+    for (const button of await providerButtons(page).all()) await expect(button).toBeEnabled();
+  });
+
+  test('ページキャッシュから無効のボタンのまま復元されると、ボタンが再び有効になる。復元でない pageshow では無効のままとなる', async ({
+    page,
+  }) => {
+    await page.goto(`${server.url}/login/?return=/math/`);
+    // 認可画面へ移る前の状態（すべてのボタンが無効）を再現する
+    await page.evaluate(() => {
+      for (const button of document.querySelectorAll<HTMLButtonElement>('main button')) button.disabled = true;
+    });
+    await expect(providerButtons(page)).toHaveCount(2);
+    for (const button of await providerButtons(page).all()) await expect(button).toBeDisabled();
+    // ページキャッシュからの復元でない pageshow では、無効のままとする
+    await dispatchPageShow(page, false);
+    for (const button of await providerButtons(page).all()) await expect(button).toBeDisabled();
+
+    await dispatchPageShow(page, true);
+
     for (const button of await providerButtons(page).all()) await expect(button).toBeEnabled();
   });
 
