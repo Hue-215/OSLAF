@@ -62,7 +62,7 @@ export function lessonLoader(): Loader {
       };
 
       /** レッスンを読み込み、誤りを返す。誤りがあれば保存せず、ストアと記録の直前の正しい内容を残す */
-      const sync = async ({ id, path }: LessonFile): Promise<Issue[]> => {
+      const loadLesson = async ({ id, path }: LessonFile): Promise<Issue[]> => {
         const file = rel(path);
         const source = await readFile(path, 'utf8');
         const digest = generateDigest(source);
@@ -88,38 +88,40 @@ export function lessonLoader(): Loader {
       for (const id of store.keys()) if (!ids.has(id)) remove(id);
 
       const issues: Issue[] = [];
-      for (const lesson of lessons.values()) issues.push(...(await sync(lesson)));
+      for (const lesson of lessons.values()) issues.push(...(await loadLesson(lesson)));
 
       if (watcher) {
         // 同じファイルの古い内容の処理が、新しい内容の処理の後に終わらないよう、イベントを届いた順に1件ずつ処理する
         let queue = Promise.resolve();
-        const enqueue = (lesson: LessonFile, task: () => Promise<void>) => {
-          queue = queue
-            .then(task)
-            .catch((error: unknown) => {
-              // フレームワークの不具合を調べられるよう、スタックトレースごと表示する
-              logger.error(
-                `Failed to reload ${rel(lesson.path)}\n${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
-              );
-            })
-            // 例外の場合も読み直しの終了を表示する（E2Eが終了の待機に使う）
-            .finally(() => logger.info(`Reloaded data from ${rel(lesson.path)}`));
-        };
-        const onChange = (changed: string) => {
+        /**
+         * 構成に列挙したレッスンのファイルのイベントだけを、キューに加える処理にする。
+         * reloads のときは、例外の場合も含めて読み直しの終了を表示する（E2Eが終了の待機に使う）
+         */
+        const forLesson = (handle: (lesson: LessonFile) => Promise<void>, reloads: boolean) => (changed: string) => {
           const lesson = lessons.get(lessonKey(changed));
           if (!lesson) return;
-          enqueue(lesson, async () => {
-            const found = await sync(lesson);
-            if (found.length > 0) logger.error(new OslafValidationError(found).message);
-          });
+          const file = rel(lesson.path);
+          queue = queue
+            .then(() => handle(lesson))
+            .catch((error: unknown) => {
+              // フレームワークの不具合を調べられるよう、スタックトレースごと表示する
+              logger.error(`Failed to reload ${file}\n${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
+            })
+            .finally(() => {
+              if (reloads) logger.info(`Reloaded data from ${file}`);
+            });
         };
+        const reload = forLesson(async (lesson) => {
+          const found = await loadLesson(lesson);
+          if (found.length > 0) logger.error(new OslafValidationError(found).message);
+        }, true);
         for (const dir of new Set(curriculum.subjects.map((subject) => subject.dir))) watcher.add(dir);
-        watcher.on('change', onChange);
-        watcher.on('add', onChange);
-        watcher.on('unlink', (deleted) => {
-          const lesson = lessons.get(lessonKey(deleted));
-          if (lesson) enqueue(lesson, async () => remove(lesson.id));
-        });
+        watcher.on('change', reload);
+        watcher.on('add', reload);
+        watcher.on(
+          'unlink',
+          forLesson(async (lesson) => remove(lesson.id), false),
+        );
       }
 
       if (issues.length > 0) throw new OslafValidationError(issues);

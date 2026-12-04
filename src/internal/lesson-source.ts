@@ -1,11 +1,11 @@
-// レッスンのMDXのソースの検証と、直前の正しい本文の対応表（docs/content-schema.md#ビルド時の検証）。
+// レッスンのMDXのソースの検証と、直前の正しい本文の対応表（docs/content-schema.md#ビルド時の検証、#レッスンの読み込み）。
 // loader（Viteのモジュールランナーが読み込む）と integration（Nodeが直接読み込む）の両方から使うため、
 // 仮想モジュールに依存しない
 import { realpathSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { parseFrontmatter } from '@astrojs/markdown-remark';
 import { z } from 'astro/zod';
-import { analyzeLessonBody, PAGE_TYPES } from './lesson-body.ts';
+import { analyzeLessonBody, type LessonBodyAnalysis, PAGE_TYPES } from './lesson-body.ts';
 
 const frontmatterSchema = z.object({ title: z.string() });
 
@@ -66,7 +66,7 @@ export function readLessonSource(source: string): LessonSource {
 
   const parsed = frontmatterSchema.safeParse(frontmatter);
   const issues = parsed.success ? [] : frontmatterIssues(frontmatter, parsed.error);
-  let analysis: ReturnType<typeof analyzeLessonBody> | undefined;
+  let analysis: LessonBodyAnalysis | undefined;
   try {
     analysis = analyzeLessonBody(content);
     issues.push(...analysis.issues);
