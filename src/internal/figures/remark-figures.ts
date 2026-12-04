@@ -31,7 +31,7 @@ export default function remarkFigures(options: CacheOptions) {
         const issues = imageRefIssues(node.url, node.alt);
         if (issues.length > 0) throw new FigureError(issues.join('\n'));
         const sourcePath = resolve(dirname(mdxPath), node.url);
-        const svg = await renderFigure(sourcePath, options);
+        const svg = await renderFigure(sourcePath, resolve(dirname(mdxPath), 'figures'), options);
         // 同じページに同じ図が複数あってもIDが重複しないよう、MDXと出現の位置から接頭辞を作る
         const prefix = `f${createHash('sha1').update(`${mdxPath}#${n}`).digest('hex').slice(0, 8)}`;
         const fragment = fromHtml(transformSvg(svg, prefix), { fragment: true, space: 'svg' });

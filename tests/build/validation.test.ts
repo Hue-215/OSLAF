@@ -696,6 +696,26 @@ describe('段階と図の変換の失敗', () => {
     expect(output).toMatch(/unknown variable: undefined-function.*\(line 2, column 2\)/);
   });
 
+  // レッスンでは、図の変換（render.ts の確認）より前に loader が参照先を確認して失敗する（docs/content-schema.md#図）。
+  // 変換での確認は tests/unit/render.test.ts・remark-figures.test.ts で確認する
+  it('figures/ の外を指すリンクの図のソースは、MDXと参照を表示してビルドが失敗する', async () => {
+    const dir = createProject(
+      'figure-image-symlink',
+      curriculumWith({
+        'a/u1/l1.mdx': lessonMdx('レッスン', '\n![リンクの図](./figures/link.typ)\n'),
+        'outside.typ': '#box(width: 1cm, height: 1cm)',
+      }),
+    );
+    mkdirSync(join(dir, 'a/u1/figures'));
+    symlinkSync(join(dir, 'outside.typ'), join(dir, 'a/u1/figures/link.typ'));
+
+    const { code, output } = await build(dir);
+
+    expect(code).not.toBe(0);
+    expect(output).toContain('a/u1/l1.mdx');
+    expect(output).toContain('Figure "./figures/link.typ" must be an existing regular file (not a symbolic link)');
+  });
+
   it('図の変換結果のSVGに書けない要素・属性があると、図のソースのパスと理由を表示してビルドが失敗する。キャッシュから読んでも失敗する', async () => {
     // SVG の画像は、Typst が data:image/svg+xml の image 要素として出力する
     const svg = '<svg xmlns=\\"http://www.w3.org/2000/svg\\" width=\\"10\\" height=\\"10\\"><rect width=\\"10\\" height=\\"10\\"/></svg>';
