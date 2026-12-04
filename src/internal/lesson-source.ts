@@ -28,21 +28,16 @@ export const collectionSchema = frontmatterSchema.extend({
 
 /** zod の誤りを、frontmatter の項目ごとの理由にする。値の誤りの後に、表にない項目の誤りをキーの順に並べる */
 function frontmatterIssues(data: Record<string, unknown>, error: z.ZodError): string[] {
-  const issues: string[] = [];
-  const unknownKeys: string[] = [];
-  for (const issue of error.issues) {
-    if (issue.code === 'unrecognized_keys') {
-      unknownKeys.push(...issue.keys);
-      continue;
-    }
-    const key = issue.path.join('.');
-    if (key === '') issues.push(`Invalid frontmatter (${issue.message})`);
-    else
-      issues.push(data[key] === undefined ? `frontmatter is missing ${key}` : `frontmatter ${key} has the wrong type (${issue.message})`);
-  }
+  const valueIssues = error.issues
+    .filter((issue) => issue.code !== 'unrecognized_keys')
+    .map((issue) => {
+      const key = issue.path.join('.');
+      if (key === '') return `Invalid frontmatter (${issue.message})`;
+      return data[key] === undefined ? `frontmatter is missing ${key}` : `frontmatter ${key} has the wrong type (${issue.message})`;
+    });
   // 既定の比較は、UTF-16 のコード単位の順
-  for (const key of unknownKeys.sort()) issues.push(`frontmatter has an unknown key ${JSON.stringify(key)}`);
-  return issues;
+  const unknownKeys = error.issues.flatMap((issue) => (issue.code === 'unrecognized_keys' ? issue.keys : [])).sort();
+  return [...valueIssues, ...unknownKeys.map((key) => `frontmatter has an unknown key ${JSON.stringify(key)}`)];
 }
 
 /** MDXの構文の誤り（remark-mdx・micromark が投げる VFileMessage）か */
