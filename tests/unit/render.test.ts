@@ -1,8 +1,8 @@
 // 図の変換と、Typst の変換の制限（docs/content-schema.md#図の変換、docs/content-schema.md#変換の制限）
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { expectedFailures } from '../../src/internal/errors.ts';
 import { FigureError, renderFigure } from '../../src/internal/figures/render.ts';
@@ -20,11 +20,11 @@ async function render(content: string, name = 'a.typ') {
   const { cacheDir, figures } = workspace();
   const source = join(figures, name);
   writeFileSync(source, content);
-  const result = await renderFigure(source, { cacheDir }).then(
+  const result = await renderFigure(source, figures, { cacheDir }).then(
     (svg) => ({ svg, error: undefined }),
     (error: unknown) => ({ svg: undefined, error }),
   );
-  return { ...result, source, cacheDir };
+  return { ...result, source, figures, cacheDir };
 }
 
 /** FigureError のメッセージ。FigureError でなければテストを失敗させる */
@@ -77,14 +77,14 @@ describe('renderFigure', () => {
   });
 
   it('2回目の変換では、キャッシュを使う。ソースを変えると変換し直す', async () => {
-    const { svg, source, cacheDir } = await render('#box(width: 1cm, height: 1cm, fill: black)');
+    const { svg, source, figures, cacheDir } = await render('#box(width: 1cm, height: 1cm, fill: black)');
     expect(readdirSync(cacheDir)).toHaveLength(1);
 
-    expect(await renderFigure(source, { cacheDir })).toBe(svg);
+    expect(await renderFigure(source, figures, { cacheDir })).toBe(svg);
     expect(readdirSync(cacheDir)).toHaveLength(1);
 
     writeFileSync(source, '#box(width: 2cm, height: 1cm, fill: black)');
-    expect(await renderFigure(source, { cacheDir })).not.toBe(svg);
+    expect(await renderFigure(source, figures, { cacheDir })).not.toBe(svg);
     expect(readdirSync(cacheDir)).toHaveLength(2);
   });
 
@@ -93,6 +93,113 @@ describe('renderFigure', () => {
 
     expect(svg).toContain('#0000004c');
     expect(svg).not.toContain('#cccccc');
+  });
+});
+
+describe('図のソースの確認', () => {
+  const FIGURE = '#box(width: 1cm, height: 1cm)';
+
+  /** 図のソースを変換し、例外を返す（成功した場合は undefined） */
+  async function renderError(source: string, figures: string, cacheDir: string): Promise<unknown> {
+    return renderFigure(source, figures, { cacheDir }).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+  }
+
+  /** figures/ の外（一時ディレクトリの中）に置いたファイル */
+  function outsideFile(content = FIGURE): string {
+    const path = join(mkdtempSync(join(tmpdir(), 'oslaf-outside-')), 'secret.typ');
+    writeFileSync(path, content);
+    return path;
+  }
+
+  it('figures/ の外を指すリンクの図のソースは、誤りになり、リンク先を読まない', async () => {
+    const { cacheDir, figures } = workspace();
+    const source = join(figures, 'a.typ');
+    symlinkSync(outsideFile(), source);
+
+    const message = figureMessage(await renderError(source, figures, cacheDir));
+
+    expect(message).toBe(`${source}: The figure source must be a regular file, not a symbolic link`);
+  });
+
+  it('figures/ の中を指すリンクの図のソースも、誤りになる', async () => {
+    const { cacheDir, figures } = workspace();
+    writeFileSync(join(figures, 'b.typ'), FIGURE);
+    const source = join(figures, 'a.typ');
+    symlinkSync(join(figures, 'b.typ'), source);
+
+    const message = figureMessage(await renderError(source, figures, cacheDir));
+
+    expect(message).toBe(`${source}: The figure source must be a regular file, not a symbolic link`);
+  });
+
+  it('figures/ 自体がリンクなら、誤りになる', async () => {
+    const { cacheDir, figures } = workspace();
+    const target = dirname(outsideFile());
+    rmSync(figures, { recursive: true });
+    symlinkSync(target, figures);
+
+    const message = figureMessage(await renderError(join(figures, 'secret.typ'), figures, cacheDir));
+
+    expect(message).toBe(`${figures}: The figures directory must be a directory, not a symbolic link`);
+  });
+
+  it('図のソースがディレクトリなら、誤りになる', async () => {
+    const { cacheDir, figures } = workspace();
+    const source = join(figures, 'a.typ');
+    mkdirSync(source);
+
+    const message = figureMessage(await renderError(source, figures, cacheDir));
+
+    expect(message).toBe(`${source}: The figure source must be a regular file, not a symbolic link`);
+  });
+
+  it('図のソースが FIFO なら、処理が止まらずに誤りになる', async () => {
+    const { cacheDir, figures } = workspace();
+    const source = join(figures, 'a.typ');
+    execFileSync('mkfifo', [source]);
+    // 誤って FIFO を開いて止まった場合も、書き込み側が開いて閉じることで読み込みが終わり、テストが止まったままにならないようにする
+    spawn('timeout', ['10', 'sh', '-c', 'sleep 2; : > "$1"', 'sh', source], { detached: true, stdio: 'ignore' }).unref();
+
+    const message = figureMessage(await renderError(source, figures, cacheDir));
+
+    expect(message).toBe(`${source}: The figure source must be a regular file, not a symbolic link`);
+  });
+
+  it('figures/ の直下にない図のソースは、誤りになる', async () => {
+    const { cacheDir, figures } = workspace();
+    const source = join(dirname(figures), 'a.typ');
+    writeFileSync(source, FIGURE);
+
+    const message = figureMessage(await renderError(source, figures, cacheDir));
+
+    expect(message).toBe(`${source}: The figure source must be in the unit's figures/`);
+  });
+
+  it.each([
+    ['図のソース', (figures: string) => figures],
+    ['figures/', (figures: string) => join(dirname(figures), 'missing')],
+  ])('%sがなければ、読み込めない誤りになる', async (_name, figuresOf) => {
+    const { cacheDir, figures } = workspace();
+    const dir = figuresOf(figures);
+    const source = join(dir, 'a.typ');
+
+    const message = figureMessage(await renderError(source, dir, cacheDir));
+
+    expect(message).toMatch(new RegExp(`^${source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: Cannot read the figure source \\(.*ENOENT`));
+  });
+
+  it('ユニットより上の階層のリンクを通しても、変換できる', async () => {
+    const { cacheDir, figures } = workspace();
+    writeFileSync(join(figures, 'a.typ'), FIGURE);
+    const link = join(mkdtempSync(join(tmpdir(), 'oslaf-link-')), 'subject');
+    symlinkSync(dirname(figures), link);
+
+    const svg = await renderFigure(join(link, 'figures', 'a.typ'), join(link, 'figures'), { cacheDir });
+
+    expect(svg.startsWith('<svg')).toBe(true);
   });
 });
 
