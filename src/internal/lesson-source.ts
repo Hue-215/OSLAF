@@ -1,7 +1,7 @@
 // レッスンのMDXのソースの検証と、直前の正しい本文の対応表（docs/content-schema.md#ビルド時の検証、#レッスンの読み込み）。
 // loader（Viteのモジュールランナーが読み込む）と integration（Nodeが直接読み込む）の両方から使うため、
 // 仮想モジュールに依存しない
-import { realpathSync } from 'node:fs';
+import { lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { parseFrontmatter } from '@astrojs/markdown-remark';
 import { z } from 'astro/zod';
@@ -52,9 +52,10 @@ export type LessonSource = { issues: [string, ...string[]] } | { issues: []; dat
  * MDXのソース全体を frontmatter と本文に分けて検証し、本文から問題数とページの種類を求める（docs/content-schema.md#レッスンの読み込み）。
  * frontmatter と本文は @astrojs/mdx の getEntryInfo と同じ方法で分ける。frontmatter を同じ行数の空白に置き換えた内容を
  * 解析するため、本文の誤りの行番号はファイルの行番号になる。frontmatter の分割の例外は、構文の誤りとして返す。
- * 本文の解析での、MDXの構文の誤り以外の例外（フレームワークの不具合）は投げる
+ * 本文の解析での、MDXの構文の誤り以外の例外（フレームワークの不具合）は投げる。
+ * 図の参照先のファイルは、path（MDXのパス）のディレクトリを基準に確認する
  */
-export function readLessonSource(source: string): LessonSource {
+export function readLessonSource(source: string, path: string): LessonSource {
   let frontmatter: Record<string, unknown>;
   let content: string;
   try {
@@ -68,7 +69,7 @@ export function readLessonSource(source: string): LessonSource {
   const issues = parsed.success ? [] : frontmatterIssues(frontmatter, parsed.error);
   let analysis: LessonBodyAnalysis | undefined;
   try {
-    analysis = analyzeLessonBody(content);
+    analysis = analyzeLessonBody(content, { lessonDir: dirname(path) });
     issues.push(...analysis.issues);
   } catch (error) {
     if (!isSyntaxError(error)) throw error;
@@ -84,8 +85,30 @@ export function readLessonSource(source: string): LessonSource {
   return { issues: [], data, body: content.trim() };
 }
 
-/** MDXのソース全体に、loader と同じ検証（frontmatter と本文）の誤りがあるか */
-export const hasLessonSourceIssues = (source: string): boolean => readLessonSource(source).issues.length > 0;
+/** path のMDXのソース全体に、loader と同じ検証（frontmatter と本文、図の参照先のファイル）の誤りがあるか */
+export const hasLessonSourceIssues = (source: string, path: string): boolean => readLessonSource(source, path).issues.length > 0;
+
+/**
+ * path のレッスンのユニットの figures/ の状態（figures/ 自体と、直下のファイルの名前と種類。lstat と同じくリンクをたどらない）。
+ * loader が、内容が変わらないレッスンの解析を省く判定に含め、図のファイルだけを置き換えた場合も参照先を確認し直すために使う
+ */
+export function figuresState(path: string): string {
+  const figuresDir = join(dirname(path), 'figures');
+  const kind = (entry: { isFile(): boolean; isDirectory(): boolean; isSymbolicLink(): boolean }) =>
+    entry.isFile() ? 'file' : entry.isDirectory() ? 'directory' : entry.isSymbolicLink() ? 'symlink' : 'other';
+  try {
+    const stat = lstatSync(figuresDir, { throwIfNoEntry: false });
+    if (!stat) return 'none';
+    if (!stat.isDirectory()) return kind(stat);
+    return readdirSync(figuresDir, { withFileTypes: true })
+      .map((entry) => `${entry.name}\0${kind(entry)}`)
+      .sort()
+      .join('\n');
+  } catch (error) {
+    // 確認できない状態も、解析を省かず確認し直すよう、ほかの状態と区別する
+    return `error:${(error as NodeJS.ErrnoException).code}`;
+  }
+}
 
 /** 対応表のキー。同じファイルがシンボリックリンクや区切り文字の違いで異なるパスで表されても、同じキーにする */
 export function lessonKey(path: string): string {

@@ -1,4 +1,7 @@
 // 本文の解析：問題数、図の参照、本文の検証（docs/content-schema.md#問題数、#図、#コンポーネントの書き方、#ビルド時の検証）
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { analyzeLessonBody } from '../../src/internal/lesson-body.ts';
 
@@ -131,6 +134,80 @@ describe('図の参照', () => {
     expect(issues).toHaveLength(2);
     expect(issues[0]).toMatch(/alt text/);
     expect(issues[1]).toMatch(extensionIssue);
+  });
+});
+
+describe('図の参照先のファイル', () => {
+  const fileIssue = /must be a regular file in the unit's figures\/ directory, not a symbolic link/;
+  /** ユニットのディレクトリを作り、files（figures/ からの相対パスと内容）を置く。prepare で、そのほかの準備を行う */
+  function unitDir(files: Record<string, string>, prepare?: (dir: string) => void): string {
+    const dir = mkdtempSync(join(tmpdir(), 'oslaf-lesson-body-'));
+    mkdirSync(join(dir, 'figures'));
+    for (const [name, content] of Object.entries(files)) writeFileSync(join(dir, 'figures', name), content);
+    prepare?.(dir);
+    return dir;
+  }
+  const issuesIn = (dir: string, url: string) => analyzeLessonBody(lesson(explain(`![説明](${url})`), choice), { lessonDir: dir }).issues;
+
+  it.each([
+    ['画像', 'a.png', './figures/a.png'],
+    ['Typst の図', 'a.typ', './figures/a.typ'],
+    ['パーセントエンコーディングで書いた名前', '図.png', './figures/%E5%9B%B3.png'],
+  ])('参照先が figures/ の通常のファイル（%s）なら誤りがない', (_name, file, url) => {
+    expect(issuesIn(unitDir({ [file]: 'x' }), url)).toEqual([]);
+  });
+
+  it.each([
+    ['ファイルがなく、拡張子を補ったファイル（a.png.js）だけがある', () => unitDir({ 'a.png.js': 'export default 1;' })],
+    ['ファイルがない', () => unitDir({})],
+    [
+      'ディレクトリ（index.js を含む）',
+      () =>
+        unitDir({}, (dir) => {
+          mkdirSync(join(dir, 'figures/a.png'));
+          writeFileSync(join(dir, 'figures/a.png/index.js'), 'export default 1;');
+        }),
+    ],
+    [
+      'シンボリックリンク',
+      () =>
+        unitDir({}, (dir) => {
+          writeFileSync(join(dir, 'evil.js'), 'export default 1;');
+          symlinkSync(join(dir, 'evil.js'), join(dir, 'figures/a.png'));
+        }),
+    ],
+    [
+      'figures/ がシンボリックリンク',
+      () =>
+        unitDir({}, (dir) => {
+          rmSync(join(dir, 'figures'), { recursive: true });
+          mkdirSync(join(dir, 'other'));
+          writeFileSync(join(dir, 'other/a.png'), 'x');
+          symlinkSync(join(dir, 'other'), join(dir, 'figures'), 'dir');
+        }),
+    ],
+    ['figures/ がない', () => unitDir({}, (dir) => rmSync(join(dir, 'figures'), { recursive: true }))],
+  ])('参照先の状態が「%s」の場合は誤りになる', (_name, makeDir) => {
+    const issues = issuesIn(makeDir(), './figures/a.png');
+
+    expect(issues, issues.join('\n')).toHaveLength(1);
+    expect(issues[0]).toMatch(fileIssue);
+    expect(issues[0]).toContain('"./figures/a.png"');
+  });
+
+  it('ディレクトリを渡さない場合は、参照先のファイルを確認しない', () => {
+    expect(issuesOf(lesson(explain('![説明](./figures/missing.png)'), choice))).toEqual([]);
+  });
+
+  it('参照の誤り（拡張子など）がある場合は、参照先のファイルの誤りを加えない', () => {
+    const issues = issuesIn(unitDir({}), './figures/a.js');
+
+    expect(issues, issues.join('\n')).toHaveLength(1);
+    expect(issues[0]).toMatch(/must be a \.typ file or an image/);
+  });
+
+  it('外部の画像は、参照先のファイルを確認しない', () => {
+    expect(issuesIn(unitDir({}), 'https://example.com/a.png')).toEqual([]);
   });
 });
 

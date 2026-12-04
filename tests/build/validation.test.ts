@@ -1,6 +1,6 @@
 // ビルド時の検証（docs/content-schema.md#ビルド時の検証、docs/distribution.md#ビルド時の検証）。
 // 誤りを1つだけ含むプロジェクトのビルドが、ファイルと理由を表示して失敗することを確認する。
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { lessonMdx, minimalCurriculum, minimalSubject, subjectFiles } from '../helpers/content.ts';
@@ -472,6 +472,15 @@ const failures: FailureCase[] = [
     file: 'a/u1/l1.mdx',
     reason: 'must be a .typ file or an image',
   },
+  {
+    name: '図の参照先がなく、拡張子を補ったファイル（x.png.js）だけがある',
+    files: curriculumWith({
+      'a/u1/l1.mdx': lessonMdx('レッスン', '\n![図](./figures/x.png)\n'),
+      'a/u1/figures/x.png.js': 'export default 1;\n',
+    }),
+    file: 'a/u1/l1.mdx',
+    reason: 'must be a regular file',
+  },
   // 科目単体のプロジェクト
   {
     name: '科目単体で lessons が空',
@@ -648,6 +657,26 @@ describe('段階と図の変換の失敗', () => {
     expect(code).not.toBe(0);
     expect(issueLines(output, 'b/u1/extra.mdx'), output).toHaveLength(1);
     expect(issueLines(output, 'a/u1/l1.mdx'), output).toEqual([]);
+  });
+
+  it('図の参照先がシンボリックリンクなら、リンク先のJSを実行せずにビルドが失敗する', async () => {
+    const dir = createProject(
+      'figure-symlink',
+      curriculumWith({ 'a/u1/l1.mdx': lessonMdx('レッスン', '\n![図](./figures/x.png)\n'), 'a/u1/figures/.keep': '' }),
+    );
+    const marker = join(dir, 'executed');
+    writeFileSync(
+      join(dir, 'evil.js'),
+      `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(marker)}, '');\nexport default 1;\n`,
+    );
+    symlinkSync(join(dir, 'evil.js'), join(dir, 'a/u1/figures/x.png'));
+
+    const { code, output } = await build(dir);
+
+    expect(code, output).not.toBe(0);
+    expect(issueLines(output, 'a/u1/l1.mdx'), output).toHaveLength(1);
+    expect(issueLines(output, 'a/u1/l1.mdx')[0]).toContain('must be a regular file');
+    expect(existsSync(marker)).toBe(false);
   });
 
   it('図の変換に失敗すると、MDXと図のソースのパス、Typst のエラーと位置を表示してビルドが失敗する', async () => {

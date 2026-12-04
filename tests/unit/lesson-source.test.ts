@@ -1,5 +1,5 @@
 // レッスンのソースの分割と検証、直前の正しい本文の記録（docs/content-schema.md#ビルド時の検証、#レッスンの読み込み）
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -14,6 +14,9 @@ import {
 } from '../../src/internal/lesson-source.ts';
 import { lessonMdx } from '../helpers/content.ts';
 
+/** 図を参照しないレッスンのパス（ファイルは作らない） */
+const lessonPath = join(tmpdir(), 'oslaf-lesson-source-none', 'l1.mdx');
+
 /** Prompt のない単一選択の問題（誤りは「Choice has no Prompt」の1件） */
 const choiceWithoutPrompt = [
   '<Choice>',
@@ -27,7 +30,7 @@ describe('readLessonSource', () => {
   it('正しいレッスンでは、frontmatter に問題数とページの種類を加えたデータと、前後の空白を除いた本文を返す', () => {
     const source = lessonMdx('レッスン', '', 2);
 
-    const result = readLessonSource(source);
+    const result = readLessonSource(source, lessonPath);
 
     expect(result.issues).toEqual([]);
     if (!('data' in result)) throw new Error('data is missing');
@@ -37,14 +40,14 @@ describe('readLessonSource', () => {
 
   it('frontmatter の前後に空行があっても、本文の誤りの行番号がファイルの行番号になる', () => {
     // 1行が空行、2〜4行が frontmatter、5〜6行が空行、7行から Prompt のない Choice
-    const result = readLessonSource(`\n---\ntitle: レッスン\n---\n\n\n${choiceWithoutPrompt}\n`);
+    const result = readLessonSource(`\n---\ntitle: レッスン\n---\n\n\n${choiceWithoutPrompt}\n`, lessonPath);
 
     expect(result.issues).toEqual(['Choice has no Prompt (line 7)']);
   });
 
   it('frontmatter の前後に空行があっても、MDXの構文の誤りの行番号がファイルの行番号になる', () => {
     // 1行が空行、2〜4行が frontmatter、5〜6行が空行、7行に構文の誤り
-    const result = readLessonSource(`\n---\ntitle: レッスン\n---\n\n\n<Choice title=>\n</Choice>\n`);
+    const result = readLessonSource(`\n---\ntitle: レッスン\n---\n\n\n<Choice title=>\n</Choice>\n`, lessonPath);
 
     expect(result.issues).toHaveLength(1);
     expect(result.issues[0]).toMatch(/^Invalid MDX syntax: .* \(line 7\)$/);
@@ -52,7 +55,7 @@ describe('readLessonSource', () => {
 
   it('frontmatter の構文の誤りは、1行の理由とファイルの行番号を返し、本文は検証しない', () => {
     // 1行が空行、2〜5行が frontmatter（パーサーは閉じの行の5行で誤りとする）、7行から Prompt のない Choice
-    const result = readLessonSource(`\n---\ntitle: レッスン\nfoo: [\n---\n\n${choiceWithoutPrompt}\n`);
+    const result = readLessonSource(`\n---\ntitle: レッスン\nfoo: [\n---\n\n${choiceWithoutPrompt}\n`, lessonPath);
 
     expect(result.issues).toEqual([
       'Invalid frontmatter syntax: Flow sequence in block collection must be sufficiently indented and end with a ] (line 5)',
@@ -61,7 +64,7 @@ describe('readLessonSource', () => {
 
   it('ファイルの先頭にBOMがあっても、frontmatter の構文の誤りの行番号がファイルの行番号になる', () => {
     // 1〜4行目が frontmatter（パーサーは閉じの区切りの行（4行目）を誤りの位置とする）
-    const result = readLessonSource(`\uFEFF---\ntitle: レッスン\nfoo: [\n---\n\n${choiceWithoutPrompt}\n`);
+    const result = readLessonSource(`\uFEFF---\ntitle: レッスン\nfoo: [\n---\n\n${choiceWithoutPrompt}\n`, lessonPath);
 
     expect(result.issues).toEqual([
       'Invalid frontmatter syntax: Flow sequence in block collection must be sufficiently indented and end with a ] (line 4)',
@@ -69,7 +72,7 @@ describe('readLessonSource', () => {
   });
 
   it('位置を返さない frontmatter の構文の誤り（TOML）は、行番号を付けずに返す', () => {
-    const result = readLessonSource(lessonMdx().replace('---\ntitle: レッスン\n---', '+++\ntitle = \n+++'));
+    const result = readLessonSource(lessonMdx().replace('---\ntitle: レッスン\n---', '+++\ntitle = \n+++'), lessonPath);
 
     expect(result.issues).toEqual(['Invalid frontmatter syntax: Invalid TOML document: invalid value']);
   });
@@ -82,7 +85,7 @@ describe('readLessonSource', () => {
       [expect.stringMatching(/^frontmatter title has the wrong type \(/)],
     ],
   ])('%s では、frontmatter の誤りと本文の誤りの両方を返す', (_name, source, issues) => {
-    const result = readLessonSource(source.replace('本文です。', "{(() => 'x')()}"));
+    const result = readLessonSource(source.replace('本文です。', "{(() => 'x')()}"), lessonPath);
 
     expect(result.issues).toEqual([
       ...issues,
@@ -93,11 +96,38 @@ describe('readLessonSource', () => {
   it('frontmatter の questionCount・pageTypes は本文から求めた値で上書きし、表にない項目は含めない', () => {
     const source = lessonMdx().replace('title: レッスン', 'title: レッスン\nquestionCount: a\npageTypes: x\nextra: 1');
 
-    const result = readLessonSource(source);
+    const result = readLessonSource(source, lessonPath);
 
     expect(result.issues).toEqual([]);
     if (!('data' in result)) throw new Error('data is missing');
     expect(result.data).toEqual({ title: 'レッスン', questionCount: 1, pageTypes: ['explain', 'choice'] });
+  });
+});
+
+describe('図の参照先のファイルの確認', () => {
+  /** figures/ に files を置いたユニットのレッスンのパス */
+  function lessonIn(files: string[]): string {
+    const dir = mkdtempSync(join(tmpdir(), 'oslaf-lesson-source-'));
+    mkdirSync(join(dir, 'figures'));
+    for (const file of files) writeFileSync(join(dir, 'figures', file), 'x');
+    return join(dir, 'l1.mdx');
+  }
+  const source = lessonMdx('レッスン', '![図](./figures/a.png)');
+
+  it('参照先のファイルがなければ、レッスンのディレクトリを基準に誤りとする', () => {
+    const result = readLessonSource(source, lessonIn(['a.png.js']));
+
+    expect(result.issues).toHaveLength(1);
+    expect(result.issues[0]).toMatch(/"\.\/figures\/a\.png" must be a regular file/);
+  });
+
+  it('参照先のファイルがあれば誤りがない', () => {
+    expect(readLessonSource(source, lessonIn(['a.png'])).issues).toEqual([]);
+  });
+
+  it('hasLessonSourceIssues も参照先のファイルを確認する', () => {
+    expect(hasLessonSourceIssues(source, lessonIn([]))).toBe(true);
+    expect(hasLessonSourceIssues(source, lessonIn(['a.png']))).toBe(false);
   });
 });
 
@@ -119,7 +149,7 @@ describe('hasLessonSourceIssues', () => {
     ['正しいレッスン', lessonMdx()],
     ['frontmatter の questionCount の型が異なる', lessonMdx().replace('title: レッスン', 'title: レッスン\nquestionCount: a')],
   ])('%s では false を返す', (_name, source) => {
-    expect(hasLessonSourceIssues(source)).toBe(false);
+    expect(hasLessonSourceIssues(source, lessonPath)).toBe(false);
   });
 
   it.each([
@@ -131,7 +161,7 @@ describe('hasLessonSourceIssues', () => {
     ['MDXの構文の誤り', lessonMdx().replace('<Explain title="説明">', '<Explain title="説明"')],
     ['frontmatter がない', lessonMdx().replace(/^---\n[\s\S]*?\n---\n/, '')],
   ])('%s では true を返す', (_name, source) => {
-    expect(hasLessonSourceIssues(source)).toBe(true);
+    expect(hasLessonSourceIssues(source, lessonPath)).toBe(true);
   });
 });
 

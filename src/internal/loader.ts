@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import curriculum from 'virtual:oslaf/curriculum';
 import type { Loader } from 'astro/loaders';
 import { type Issue, OslafValidationError } from './curriculum.ts';
-import { clearValidBodies, lessonKey, readLessonSource, recordValidBody } from './lesson-source.ts';
+import { clearValidBodies, figuresState, lessonKey, readLessonSource, recordValidBody } from './lesson-source.ts';
 
 /**
  * 本文の解析と検証の処理のハッシュ。内容の変わらないMDXは解析し直さないため、
@@ -65,7 +65,8 @@ export function lessonLoader(): Loader {
       const loadLesson = async ({ id, path }: LessonFile): Promise<Issue[]> => {
         const file = rel(path);
         const source = await readFile(path, 'utf8');
-        const digest = generateDigest(source);
+        // 図の参照先のファイルの確認も省かないよう、figures/ の状態もダイジェストに含める
+        const digest = generateDigest({ source, figures: figuresState(path) });
         const existing = store.get(id);
         if (existing?.digest === digest && existing.filePath === file) {
           // ストアにあるエントリの描画とページの代わりの本文も、保存した時と同じく登録する
@@ -74,7 +75,7 @@ export function lessonLoader(): Loader {
           return [];
         }
 
-        const result = readLessonSource(source);
+        const result = readLessonSource(source, path);
         if (!('data' in result)) return result.issues.map((message) => ({ file, message }));
         const data = await parseData({ id, data: result.data, filePath: path });
         // ストアは、ダイジェストが同じエントリを上書きしないため、ファイルの場所だけが変わった場合に備えて消してから保存する

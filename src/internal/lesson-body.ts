@@ -1,6 +1,7 @@
 // レッスンの本文の解析と検証（docs/content-schema.md#問題数、#図、#コンポーネントの書き方、#ビルド時の検証）。
 // loader が本文を構文木にし、問題数とページの種類を数え、本文と図の参照を検証する
-import { posix } from 'node:path';
+import { lstatSync } from 'node:fs';
+import { join, posix } from 'node:path';
 import type { Nodes, Paragraph, PhrasingContent, Root, RootContent } from 'mdast';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
@@ -109,6 +110,8 @@ export interface LessonBodyAnalysis {
 export interface AnalyzeOptions {
   /** 本文の1行目より前にある、MDXのファイルの行数（frontmatter など）。行番号に加える */
   lineOffset?: number;
+  /** レッスンのディレクトリ。渡した場合は、図の参照先のファイルも確認する */
+  lessonDir?: string;
 }
 
 // MDXのページ（src/index.ts の markdown.processor と @astrojs/mdx）と同じ構文の拡張を、同じ順序（remark-mdx、GFM、
@@ -131,8 +134,21 @@ function decodeFigureRef(url: string): string | undefined {
   }
 }
 
-/** ローカルの参照の、代替テキスト以外の誤りの理由。場所、?・#・%、拡張子の順に判定し、最初に反した1件のみとする */
-function figureRefIssue(url: string): string | undefined {
+/** path が、シンボリックリンクでない、指定の種類のファイルか（lstat）。確認に失敗した場合は偽とする */
+function isKind(path: string, kind: 'file' | 'directory'): boolean {
+  try {
+    const stat = lstatSync(path, { throwIfNoEntry: false });
+    return kind === 'file' ? stat?.isFile() === true : stat?.isDirectory() === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * ローカルの参照の、代替テキスト以外の誤りの理由。場所、?・#・%、拡張子、参照先のファイルの順に判定し、最初に反した1件のみとする。
+ * 参照先のファイルは、lessonDir を渡した場合のみ確認する
+ */
+function figureRefIssue(url: string, lessonDir: string | undefined): string | undefined {
   // Astro は参照を decodeURI で戻してから読み込むため、場所と ?・#・% は戻した後の参照で判定する。
   // Vite は ? 以降をクエリとするため、./figures/x.js?.png は x.js を読み込む
   const decoded = decodeFigureRef(url);
@@ -146,19 +162,25 @@ function figureRefIssue(url: string): string | undefined {
   if (extension !== '.typ' && !IMAGE_EXTENSIONS.includes(extension.toLowerCase())) {
     return `Figure "${url}" must be a .typ file or an image (${IMAGE_EXTENSIONS.join(', ')})`;
   }
+  // Vite は参照先がない場合に .js などを補ったファイルやディレクトリの index.js を読み込み、シンボリックリンクはリンク先で扱う。
+  // 拡張子が画像でも JS として実行され得るため、figures/ と参照先が、シンボリックリンクでない通常のファイルであることを確認する
+  if (lessonDir !== undefined && !(isKind(join(lessonDir, 'figures'), 'directory') && isKind(join(lessonDir, decoded), 'file'))) {
+    return `Figure "${url}" must be a regular file in the unit's figures/ directory, not a symbolic link`;
+  }
   return undefined;
 }
 
 /**
  * 画像の参照の誤りの理由（docs/content-schema.md#図）。誤りがなければ空。
  * ローカルの参照は ./figures/<ファイル名> に限る（絶対パスや ../ で、科目の外のファイルを変換しないため）。
- * 拡張子は .typ と画像の形式に限る（Astro はローカルの参照をすべてモジュールとして読み込み、.js などはビルド時に実行されるため）
+ * 拡張子は .typ と画像の形式に限る（Astro はローカルの参照をすべてモジュールとして読み込み、.js などはビルド時に実行されるため）。
+ * lessonDir を渡した場合は、参照先がシンボリックリンクでない通常のファイルであることも確認する
  */
-export function imageRefIssues(url: string, alt: string | null | undefined): string[] {
+export function imageRefIssues(url: string, alt: string | null | undefined, lessonDir?: string): string[] {
   if (isExternal(url)) return [];
   const issues: string[] = [];
   if (!alt || alt.trim() === '') issues.push(`Figure "${url}" has no alt text`);
-  const refIssue = figureRefIssue(url);
+  const refIssue = figureRefIssue(url, lessonDir);
   if (refIssue !== undefined) issues.push(refIssue);
   return issues;
 }
@@ -252,7 +274,10 @@ interface Page {
 class BodyValidator {
   readonly issues: string[] = [];
 
-  constructor(private readonly lineOffset: number) {}
+  constructor(
+    private readonly lineOffset: number,
+    private readonly lessonDir: string | undefined,
+  ) {}
 
   add(message: string, node?: Nodes) {
     const line = node?.position?.start.line;
@@ -359,7 +384,7 @@ class BodyValidator {
         continue;
       }
       if (node.type === 'image') {
-        for (const message of imageRefIssues(node.url, node.alt)) this.add(message, node);
+        for (const message of imageRefIssues(node.url, node.alt, this.lessonDir)) this.add(message, node);
         continue;
       }
       // 画像はインライン形式のみとする。参照形式の画像は図の参照の検証と変換（remark-figures）を経ずに Astro に取り込まれるため（docs/content-schema.md#図）
@@ -548,7 +573,7 @@ class BodyValidator {
 
 export function analyzeLessonBody(body: string, options: AnalyzeOptions = {}): LessonBodyAnalysis {
   const tree = parser.parse(body) as Root;
-  const validator = new BodyValidator(options.lineOffset ?? 0);
+  const validator = new BodyValidator(options.lineOffset ?? 0, options.lessonDir);
 
   const pages = validator.checkTopLevel(tree);
   const lastPage = pages.at(-1);

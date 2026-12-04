@@ -157,7 +157,7 @@ export default function oslaf(options: OslafOptions): AstroIntegration {
                   if (!lessonFiles.has(lessonKey(path))) return undefined;
                   const source = readFileSync(path, 'utf8');
                   // 検証した内容をそのままコンパイルさせる（読み直すと、検証の後の変更が評価され得る）
-                  if (!hasLessonSourceIssues(source)) return source;
+                  if (!hasLessonSourceIssues(source, path)) return source;
                   // 本文は frontmatter を含まないため、モジュールの frontmatter は空になる。ページはストアのデータを使うため影響しない
                   const body = validBody(path);
                   if (body !== undefined) return body;
