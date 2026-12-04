@@ -172,6 +172,10 @@ export default function oslaf(options: OslafOptions): AstroIntegration {
           },
         });
 
+        // 認証の解決と、応答への Set-Cookie・no-store の追加（docs/auth.md#サーバーの構成）
+        const middleware = authMiddlewareFor(progress);
+        if (middleware) addMiddleware(middleware);
+
         // 構成ごとに入口のページを分ける（docs/progress.md#ページの生成）。ブラウザ保存の構成は、全ページを静的に生成する
         const pages = progress === 'server' ? 'oslaf/internal/pages' : 'oslaf/internal/pages/static';
         injectRoute({ pattern: '/', entrypoint: `${pages}/index.astro` });
@@ -184,9 +188,6 @@ export default function oslaf(options: OslafOptions): AstroIntegration {
           injectRoute({ pattern: '/api/auth/[...all]', entrypoint: 'oslaf/internal/pages/auth-api.ts' });
         }
         injectRoute({ pattern: '/[subject]', entrypoint: `${pages}/unit-list.astro` });
-        // 認証の解決と、応答への Set-Cookie・no-store の追加（docs/auth.md#サーバーの構成）
-        const middleware = authMiddlewareFor(progress);
-        if (middleware) addMiddleware(middleware);
         injectRoute({ pattern: '/[subject]/[unit]/[lesson]', entrypoint: 'oslaf/internal/pages/lesson.astro' });
       },
     },
