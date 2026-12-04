@@ -12,7 +12,7 @@ import { type Issue, OslafValidationError } from './curriculum.ts';
 import { clearValidBodies, lessonKey, readLessonSource, recordValidBody } from './lesson-source.ts';
 
 /**
- * 本文の解析と検証の処理のハッシュ。内容の変わらないMDXは読み直さないため、
+ * 本文の解析と検証の処理のハッシュ。内容の変わらないMDXは解析し直さないため、
  * フレームワークの更新で解析や検証が変わったときは、ストアを消して全レッスンを読み直す
  */
 const ANALYZER_HASH = createHash('sha256')
@@ -94,9 +94,16 @@ export function lessonLoader(): Loader {
         // 同じファイルの古い内容の処理が、新しい内容の処理の後に終わらないよう、イベントを届いた順に1件ずつ処理する
         let queue = Promise.resolve();
         const enqueue = (lesson: LessonFile, task: () => Promise<void>) => {
-          queue = queue.then(task).catch((error: unknown) => {
-            logger.error(`Failed to reload ${rel(lesson.path)}: ${error instanceof Error ? error.message : String(error)}`);
-          });
+          queue = queue
+            .then(task)
+            .catch((error: unknown) => {
+              // フレームワークの不具合を調べられるよう、スタックトレースごと表示する
+              logger.error(
+                `Failed to reload ${rel(lesson.path)}\n${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
+              );
+            })
+            // 例外の場合も読み直しの終了を表示する（E2Eが終了の待機に使う）
+            .finally(() => logger.info(`Reloaded data from ${rel(lesson.path)}`));
         };
         const onChange = (changed: string) => {
           const lesson = lessons.get(lessonKey(changed));
@@ -104,7 +111,6 @@ export function lessonLoader(): Loader {
           enqueue(lesson, async () => {
             const found = await sync(lesson);
             if (found.length > 0) logger.error(new OslafValidationError(found).message);
-            logger.info(`Reloaded data from ${rel(lesson.path)}`);
           });
         };
         for (const dir of new Set(curriculum.subjects.map((subject) => subject.dir))) watcher.add(dir);

@@ -13,12 +13,18 @@ interface DevServer extends SpawnedServer {
   dir: string;
 }
 
-/** examples/subject のコピーで開発サーバーを起動し、path のページがステータス200を返すまで待つ。起動に失敗した場合はサーバーを止める */
-async function startDevServer(path: string): Promise<DevServer> {
-  const dir = mkdtempSync(join(tmpdir(), 'oslaf-watch-'));
-  const skip = new Set(['node_modules', 'dist', '.astro', 'data']);
-  cpSync(exampleDirs.subject, dir, { recursive: true, filter: (src) => !skip.has(basename(src)) });
-  symlinkSync(join(exampleDirs.subject, 'node_modules'), join(dir, 'node_modules'), 'dir');
+/**
+ * examples/subject のコピー（existingDir があれば、そのディレクトリ）で開発サーバーを起動し、path のページがステータス200を返すまで待つ。
+ * 起動に失敗した場合はサーバーを止める
+ */
+async function startDevServer(path: string, existingDir?: string): Promise<DevServer> {
+  let dir = existingDir;
+  if (dir === undefined) {
+    dir = mkdtempSync(join(tmpdir(), 'oslaf-watch-'));
+    const skip = new Set(['node_modules', 'dist', '.astro', 'data']);
+    cpSync(exampleDirs.subject, dir, { recursive: true, filter: (src) => !skip.has(basename(src)) });
+    symlinkSync(join(exampleDirs.subject, 'node_modules'), join(dir, 'node_modules'), 'dir');
+  }
 
   const server = { ...(await startStatic(dir, 'dev', { OSLAF_DB_PATH: join(dir, 'data/oslaf.db') })), dir };
   try {
@@ -215,6 +221,45 @@ test('開発サーバーで、レッスンのファイルを削除してから�
         { timeout: 60_000, message: server.log() },
       )
       .toBe(true);
+  } finally {
+    await server.stop();
+  }
+});
+
+test('ストアが残った状態で開発サーバーを起動し直した後に、レッスンを誤りのある内容に変えると、直前の正しい内容が描画される', async () => {
+  test.setTimeout(300_000);
+  const lessonPath = '/math/trig/unit-circle';
+  // 1回目の起動で、正しい内容がストア（プロジェクトの .astro）に保存される
+  const first = await startDevServer(lessonPath);
+  await first.stop();
+  // 2回目の起動では、内容が変わらないレッスンの解析を省き、ストアのエントリから直前の正しい本文を記録する
+  const server = await startDevServer(lessonPath, first.dir);
+  const mdxPath = join(server.dir, 'trig/unit-circle.mdx');
+  const original = readFileSync(mdxPath, 'utf8');
+  const originalWording = '原点を中心とする半径1の円を単位円といいます。';
+  expect(original).toContain(originalWording);
+
+  try {
+    const errors = count(server.log(), 'Content validation failed');
+    const reloads = count(server.log(), 'Reloaded data from');
+    writeFileSync(
+      mdxPath,
+      original
+        .replace(originalWording, 'OSLAF_WORDING_RESTART')
+        .replace('</Explain>', "\n{(() => { console.log('OSLAF_FLAG_RESTART'); return 'OSLAF_FLAG_RESTART' })()}\n</Explain>"),
+    );
+    await expect
+      .poll(() => count(server.log(), 'Content validation failed'), { timeout: 60_000, message: server.log() })
+      .toBeGreaterThan(errors);
+    await expect.poll(() => count(server.log(), 'Reloaded data from'), { timeout: 60_000, message: server.log() }).toBeGreaterThan(reloads);
+
+    const response = await fetch(`${server.url}${lessonPath}`);
+    const html = await response.text();
+    expect(response.status).toBe(200);
+    expect(html).toContain(originalWording);
+    expect(html).not.toContain('OSLAF_WORDING_RESTART');
+    expect(html).not.toContain('OSLAF_FLAG_RESTART');
+    expect(server.log()).not.toContain('OSLAF_FLAG_RESTART');
   } finally {
     await server.stop();
   }

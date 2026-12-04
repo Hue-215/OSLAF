@@ -11,8 +11,8 @@ const frontmatterSchema = z.object({ title: z.string() });
 
 /** コレクションのスキーマ。questionCount と pageTypes は、loader が本文から求めて加える */
 export const collectionSchema = frontmatterSchema.extend({
-  questionCount: z.number().int(),
-  pageTypes: z.array(z.enum(PAGE_TYPES)),
+  questionCount: z.number().int().min(1),
+  pageTypes: z.array(z.enum(PAGE_TYPES)).min(1),
 });
 
 /** zod の誤りを、frontmatter の項目ごとの理由にする */
@@ -37,21 +37,22 @@ function frontmatterSyntaxIssue(source: string, error: unknown): string {
   const reason = message.split('\n')[0].replace(/ at line \d+, column \d+:?$/, '');
   const line = (error as { linePos?: { line: number }[] }).linePos?.[0]?.line;
   if (line === undefined) return `Invalid frontmatter syntax: ${reason}`;
-  // 開きの区切りの行（先頭の空白の行の次）
-  const openingLine = source.slice(0, source.search(/^(?:---|\+\+\+)/m)).split('\n').length;
+  // 開きの区切りの行（先頭の空白の行の次。ファイルの先頭のBOMを許す）
+  const openingLine = source.slice(0, source.search(/^\uFEFF?(?:---|\+\+\+)/m)).split('\n').length;
   return `Invalid frontmatter syntax: ${reason} (line ${openingLine + line - 1})`;
 }
 
 /** レッスンのデータ（コレクションのスキーマの型） */
 export type LessonData = z.infer<typeof collectionSchema>;
 
-/** readLessonSource の結果。誤りがなければ、データと本文を持つ */
-export type LessonSource = { issues: string[] } | { issues: []; data: LessonData; body: string };
+/** readLessonSource の結果。誤りが1件以上あるか、誤りがなくデータと本文を持つかのどちらか */
+export type LessonSource = { issues: [string, ...string[]] } | { issues: []; data: LessonData; body: string };
 
 /**
  * MDXのソース全体を frontmatter と本文に分けて検証し、本文から問題数とページの種類を求める（docs/content-schema.md#レッスンの読み込み）。
  * frontmatter と本文は @astrojs/mdx の getEntryInfo と同じ方法で分ける。frontmatter を同じ行数の空白に置き換えた内容を
- * 解析するため、本文の誤りの行番号はファイルの行番号になる。MDXの構文の誤り以外の例外（フレームワークの不具合）は投げる
+ * 解析するため、本文の誤りの行番号はファイルの行番号になる。frontmatter の分割の例外は、構文の誤りとして返す。
+ * 本文の解析での、MDXの構文の誤り以外の例外（フレームワークの不具合）は投げる
  */
 export function readLessonSource(source: string): LessonSource {
   let frontmatter: Record<string, unknown>;
@@ -65,16 +66,19 @@ export function readLessonSource(source: string): LessonSource {
 
   const parsed = frontmatterSchema.safeParse(frontmatter);
   const issues = parsed.success ? [] : frontmatterIssues(frontmatter, parsed.error);
-  let analysis: ReturnType<typeof analyzeLessonBody>;
+  let analysis: ReturnType<typeof analyzeLessonBody> | undefined;
   try {
     analysis = analyzeLessonBody(content);
+    issues.push(...analysis.issues);
   } catch (error) {
     if (!isSyntaxError(error)) throw error;
     const line = error.line ? ` (line ${error.line})` : '';
-    return { issues: [...issues, `Invalid MDX syntax: ${error.reason}${line}`] };
+    issues.push(`Invalid MDX syntax: ${error.reason}${line}`);
   }
-  issues.push(...analysis.issues);
-  if (!parsed.success || issues.length > 0) return { issues };
+  const [first, ...rest] = issues;
+  if (first !== undefined) return { issues: [first, ...rest] };
+  // frontmatter の検証の失敗と本文の構文の誤りは、どちらも誤りを1件以上加える
+  if (!parsed.success || !analysis) throw new Error('The lesson source failed validation without issues');
   // zod が表にない項目を取り除く。frontmatter の questionCount・pageTypes も、本文から求めた値で上書きされる
   const data = { ...parsed.data, questionCount: analysis.questionCount, pageTypes: analysis.pageTypes };
   return { issues: [], data, body: content.trim() };

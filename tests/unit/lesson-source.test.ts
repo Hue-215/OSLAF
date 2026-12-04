@@ -59,6 +59,15 @@ describe('readLessonSource', () => {
     ]);
   });
 
+  it('ファイルの先頭にBOMがあっても、frontmatter の構文の誤りの行番号がファイルの行番号になる', () => {
+    // 1〜4行目が frontmatter（パーサーは閉じの区切りの行（4行目）を誤りの位置とする）
+    const result = readLessonSource(`\uFEFF---\ntitle: レッスン\nfoo: [\n---\n\n${choiceWithoutPrompt}\n`);
+
+    expect(result.issues).toEqual([
+      'Invalid frontmatter syntax: Flow sequence in block collection must be sufficiently indented and end with a ] (line 4)',
+    ]);
+  });
+
   it('位置を返さない frontmatter の構文の誤り（TOML）は、行番号を付けずに返す', () => {
     const result = readLessonSource(lessonMdx().replace('---\ntitle: レッスン\n---', '+++\ntitle = \n+++'));
 
