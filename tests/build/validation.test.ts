@@ -1,6 +1,6 @@
 // ビルド時の検証（docs/content-schema.md#ビルド時の検証、docs/distribution.md#ビルド時の検証）。
 // 誤りを1つだけ含むプロジェクトのビルドが、ファイルと理由を表示して失敗することを確認する。
-import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { lessonMdx, minimalCurriculum, minimalSubject, subjectFiles } from '../helpers/content.ts';
@@ -739,6 +739,55 @@ describe('本文の式', () => {
     expect(code, output).not.toBe(0);
     expect(issueLines(output, 'a/u1/l1.mdx'), output).toEqual([`a/u1/l1.mdx: ${issue}`]);
     expect(output).not.toContain('oslaf-evaluated');
+  });
+});
+
+describe('frontmatter の表にない項目', () => {
+  it('layout で指定したモジュールを評価せずに、表にない項目の誤りでビルドが失敗する', async () => {
+    // 評価されると、ビルドの出力に oslaf-evaluated が現れる。科目の外（プロジェクトのルート）に置く
+    const dir = createProject(
+      'frontmatter-layout',
+      curriculumWith({
+        // layout のモジュールは default のエクスポートが必要（ないと、評価の前にバンドルが失敗する）
+        'evil.mjs': "throw new Error('oslaf-evaluated');\nexport default () => null;\n",
+        'a/u1/l1.mdx': lessonMdx().replace('title: レッスン', 'title: レッスン\nlayout: ../../evil.mjs'),
+      }),
+    );
+
+    const { code, output } = await build(dir);
+
+    expect(code, output).not.toBe(0);
+    expect(allIssueLines(output), output).toEqual(['a/u1/l1.mdx: frontmatter has an unknown key "layout"']);
+    expect(output).not.toContain('oslaf-evaluated');
+  });
+
+  it('questionCount・pageTypes は型を問わず許可し、表にない項目のみを誤りとする', async () => {
+    const dir = createProject(
+      'frontmatter-unknown',
+      curriculumWith({
+        'a/u1/l1.mdx': lessonMdx().replace('title: レッスン', 'title: レッスン\nquestionCount: a\npageTypes: x\nextra: 1'),
+      }),
+    );
+
+    const { code, output } = await build(dir);
+
+    expect(code, output).not.toBe(0);
+    expect(allIssueLines(output), output).toEqual(['a/u1/l1.mdx: frontmatter has an unknown key "extra"']);
+  });
+
+  it('frontmatter の questionCount・pageTypes を書いても、ビルドが成功し、問題数が本文から求めた値になる', async () => {
+    const dir = createProject(
+      'frontmatter-overwrite',
+      curriculumWith({ 'a/u1/l1.mdx': lessonMdx().replace('title: レッスン', 'title: レッスン\nquestionCount: 99\npageTypes: [choice]') }),
+      { progress: 'browser' },
+    );
+
+    const { code, output } = await build(dir);
+
+    expect(code, output).toBe(0);
+    const html = readFileSync(join(dir, 'dist/a/index.html'), 'utf8');
+    expect(html).toContain('1問');
+    expect(html).not.toContain('99問');
   });
 });
 

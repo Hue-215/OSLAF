@@ -90,14 +90,46 @@ describe('readLessonSource', () => {
     ]);
   });
 
-  it('frontmatter の questionCount・pageTypes は本文から求めた値で上書きし、表にない項目は含めない', () => {
-    const source = lessonMdx().replace('title: レッスン', 'title: レッスン\nquestionCount: a\npageTypes: x\nextra: 1');
+  it('frontmatter の questionCount・pageTypes は型を問わず許可し、本文から求めた値で上書きする', () => {
+    const source = lessonMdx().replace('title: レッスン', 'title: レッスン\nquestionCount: a\npageTypes: x');
 
     const result = readLessonSource(source);
 
     expect(result.issues).toEqual([]);
     if (!('data' in result)) throw new Error('data is missing');
     expect(result.data).toEqual({ title: 'レッスン', questionCount: 1, pageTypes: ['explain', 'choice'] });
+  });
+
+  it('frontmatter の表にない項目は、questionCount・pageTypes を除き、項目ごとにキーの文字コードの順で誤りとする', () => {
+    const source = lessonMdx().replace(
+      'title: レッスン',
+      'title: レッスン\nlayout: ./evil.mjs\nquestionCount: 1\npageTypes: [choice]\nextra: 1',
+    );
+
+    const result = readLessonSource(source);
+
+    expect(result.issues).toEqual(['frontmatter has an unknown key "extra"', 'frontmatter has an unknown key "layout"']);
+  });
+
+  it('frontmatter の表にない項目のキーを、JSONの文字列の形式で表示する', () => {
+    // YAML の "a\nb" は、改行を含むキー
+    const source = lessonMdx().replace('title: レッスン', 'title: レッスン\n"": 1\n"a\\nb": 1');
+
+    const result = readLessonSource(source);
+
+    expect(result.issues).toEqual(['frontmatter has an unknown key ""', 'frontmatter has an unknown key "a\\nb"']);
+  });
+
+  it('frontmatter の値の誤りの後に表にない項目の誤りを並べ、本文の誤りと合わせて返す', () => {
+    const source = lessonMdx().replace('title: レッスン', 'layout: ./evil.mjs').replace('本文です。', "{(() => 'x')()}");
+
+    const result = readLessonSource(source);
+
+    expect(result.issues).toEqual([
+      'frontmatter is missing title',
+      'frontmatter has an unknown key "layout"',
+      expect.stringMatching(/^Expressions other than comments are not allowed in Explain \(line \d+\)$/),
+    ]);
   });
 });
 
@@ -130,6 +162,7 @@ describe('hasLessonSourceIssues', () => {
     ['YAMLの構文の誤り', lessonMdx().replace('title: レッスン', 'title: [')],
     ['MDXの構文の誤り', lessonMdx().replace('<Explain title="説明">', '<Explain title="説明"')],
     ['frontmatter がない', lessonMdx().replace(/^---\n[\s\S]*?\n---\n/, '')],
+    ['frontmatter の layout', lessonMdx().replace('title: レッスン', 'title: レッスン\nlayout: ./evil.mjs')],
   ])('%s では true を返す', (_name, source) => {
     expect(hasLessonSourceIssues(source)).toBe(true);
   });
