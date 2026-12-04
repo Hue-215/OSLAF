@@ -2,6 +2,7 @@
 // ユニット一覧とマップのヘッダーの右端の、ログイン・アカウントのボタン（docs/auth.md#ヘッダー）。認証なしのモードではボタンを出さない
 import type { RequestAuth } from '../auth-runtime.ts';
 import Icon from './Icon.astro';
+import InlineScript from './InlineScript.astro';
 
 interface Props {
   auth: RequestAuth;
@@ -37,20 +38,4 @@ const image = auth.user?.image;
     </a>
   )
 }
-{/* バンドルしないスクリプトとする（unit-list.astro と同じ理由） */}
-<script is:inline>
-  // 画像の読み込みが完了したら、account_circle から画像に切り替える（docs/auth.md#ヘッダー）。
-  // 画像の <img> がない場合（URLなし、未ログイン、認証なしのモード）は何もしない
-  {
-    const image = document.querySelector('.header-account-image');
-    // decode は、スクリプトの実行の前に読み込みが終わっていた場合も、成功と失敗を判定できる。
-    // 失敗は account_circle のままとする仕様上の表示のため、エラーとして扱わない
-    image?.decode().then(
-      () => {
-        image.hidden = false;
-        document.querySelector('.header-account-fallback').hidden = true;
-      },
-      () => {},
-    );
-  }
-</script>
+<InlineScript name="authHeader" />

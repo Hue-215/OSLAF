@@ -14,8 +14,8 @@ declare module 'virtual:oslaf/progress-client' {
   export const recordCompletion: import('./progress-client/types.ts').RecordCompletion;
 }
 
-// ブラウザ保存の構成の反映のスクリプト（docs/progress.md#ユニット一覧とマップへの反映）。rolldown でまとめたIIFEのソース
-declare module 'virtual:oslaf/reflect-script' {
-  const code: string;
-  export default code;
+// ページのスクリプト（docs/distribution.md#ページのスクリプト）。構成でまとめた名前から、rolldown でまとめたIIFEのソースへの対応
+declare module 'virtual:oslaf/browser-scripts' {
+  const scripts: Partial<Record<import('./browser-scripts.ts').BrowserScriptName, string>>;
+  export default scripts;
 }

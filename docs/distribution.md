@@ -271,7 +271,7 @@ docs/                  仕様書
 | `.` | `src/index.ts`（integration） |
 | `./content` | `src/content.ts`（コレクション） |
 | `./actions` | `src/actions.ts`（Actions） |
-| `./internal/*` | `src/internal/*`（ページ、コンポーネント、loader、remarkプラグイン、DB、認証、数式と図の変換、同梱のTypstのパッケージとフォント） |
+| `./internal/*` | `src/internal/*`（ページ、コンポーネント、ページのスクリプト、loader、remarkプラグイン、DB、認証、数式と図の変換、同梱のTypstのパッケージとフォント） |
 
 - `peerDependencies`と`engines`は、[対応するバージョン](#対応するバージョン)の表のとおりとする
 
@@ -279,6 +279,27 @@ docs/                  仕様書
 - `.astro`、`.ts`、`.tsx`のソースをそのまま配布し、パッケージのビルド手順と`prepare`スクリプトは設けない。Astroは、`astro`を`peerDependencies`に持つパッケージを、Viteで変換する対象に含めるためである（`node_modules`にコピーしたパッケージで、`.ts`のintegrationのエントリーポイントと`.tsx`のコンポーネントのビルドを確認した）
 - `examples/static`、`examples/curriculum`、`examples/cloudflare`は、フレームワークを`file:../..`、`examples/subject`を`file:../subject`で参照する。`examples/subject`は、`devDependencies`のフレームワークを`file:../..`で参照する。利用者が雛形としてコピーする場合は、gitのタグの参照に書き換える
 - `npm create`による雛形の作成は、必要になった時点で検討する
+
+### ページのスクリプト
+
+ページのブラウザで動くスクリプト（ブラウザ保存の構成の反映、ユニット一覧、マップ、ヘッダー、ログイン画面、アカウント画面）は、`src/internal/browser/`のTypeScriptで書き、integrationがrolldownでまとめてページにインラインで埋め込む（[Issue #84](https://github.com/Hue-215/OSLAF/issues/84)で決定）。ユニットの状態の計算、表示状態の定数、Cookieの書き込みなどを、サーバー側と画面の間で`import`して共有し、型チェックとリンターの対象とするため。
+
+| 名前 | 入口 | 構成 |
+| --- | --- | --- |
+| `reflect` | `browser/reflect.ts`（[ユニット一覧とマップへの反映](progress.md#ユニット一覧とマップへの反映)） | ブラウザ保存 |
+| `unitList` | `browser/unit-list.ts`（スクロール位置の保存と復元、マップから選んだユニットへのスクロール） | 両方 |
+| `map` | `browser/map.ts`（強調、ユニットの選択、遷移元の科目の列へのスクロール） | 両方 |
+| `authHeader` | `browser/auth-header.ts`（[ヘッダー](auth.md#ヘッダー)の画像の切り替え） | サーバー保存 |
+| `login` | `browser/login.ts`（[ログイン画面](auth.md#ログイン画面)） | サーバー保存 |
+| `account` | `browser/account.ts`（[アカウント画面](auth.md#アカウント画面)） | サーバー保存 |
+
+- integrationが、`astro:config:setup`で、構成（`progress`）が使う名前のスクリプトのみを、入口ごとにrolldownで1つのスクリプト（IIFE、圧縮）にまとめる。IIFEは複数の入口を1回のバンドルで出力できないため、入口ごとに別のバンドルとし、並行して実行する。開発サーバーとビルドで同じ処理とする
+- 1件でもまとめるのに失敗すれば、ビルドと開発サーバーの起動を失敗させる
+- まとめた結果は、インラインのスクリプトの要素を閉じる文字列（`</script`。大文字と小文字を区別しない）と、閉じる位置の判定を変える`<!--`を符号化する
+- まとめたファイルは`addWatchFile`で監視し、変更すると開発サーバーが再起動して作り直す（自動テストの対象外）
+- 仮想モジュール`virtual:oslaf/browser-scripts`が、名前からコードへの対応を渡す。ページは`InlineScript.astro`（`name`と`data-*`属性を受け取る）で、インラインのスクリプトとして埋め込む。構成でまとめていない名前を指定すると、描画時に例外とする
+- インラインとし、パッケージの`.astro`のバンドルするスクリプト（`<script>`）を使わない。`node_modules`がシンボリックリンクの場合に開発サーバーで読み込めないため。また、モジュールのスクリプトは文書の解析の後に実行され、反映のスクリプトを他のスクリプトより前に同期的に実行できないため
+- `.astro`に直接スクリプトを書かない。`.astro`の`<script>`は、JSONのデータと`InlineScript.astro`のもののみとする
 
 ## 静的ホスティング
 
@@ -540,6 +561,12 @@ gitのタグで依存を取得する経路は、自動テストの対象外と�
 | ビルド時の検証 | 本書の検証の表の各条件について、該当する誤りを1つだけ含むサンプルで、ファイルと理由を表示してビルドが失敗する。取得元は、少なくとも`subjects/phys`（`./`で始まらないため、パッケージ名として扱い、`dependencies`にない誤りになる）、`../x`（ルートの外）、`./`（ルート自体）で確認する |
 | 公開API | フレームワークの`package.json`の`exports`が、`.`、`./content`、`./actions`、`./internal/*`のみである |
 | フレームワークのリポジトリ | フレームワークの`npm pack`の結果に、`examples`と`docs`が含まれない |
+| ページのスクリプト | すべての名前の入口が、`import`・`export`を含まない1つのスクリプトとして構文解析でき、`</script`と`<!--`を含まない。指定した名前のみをまとめる（単体。以下、ページのスクリプトの項目は[Issue #84](https://github.com/Hue-215/OSLAF/issues/84)で実装） |
+| ページのスクリプト | 構成ごとにまとめる名前が、上の表のとおりである（単体） |
+| ページのスクリプト | マップ・ユニット一覧・反映のスクリプトが、共有のモジュール（`unit-status.ts`、`view-state.ts`、`browser/cookie.ts`など）をまとめる。まとめたファイルは、すべて存在する絶対パスである（単体） |
+| ページのスクリプト | `</script`（大文字を含む）と`<!--`を符号化し、他の文字列を変えない（単体） |
+| ページのスクリプト | `src/`の`.astro`の`<script>`が、JSONのものと`InlineScript.astro`の1件のみである（単体） |
+| ページのスクリプト | サーバー保存の構成で、ページが`reflect`を参照すると、`Browser script "reflect" is not bundled for this configuration`を表示してビルドが失敗する |
 | アダプター | 対応しないアダプター（名前が`@astrojs/vercel`の最小のアダプター）を指定すると、`Unsupported adapter`とアダプター名を表示してビルドが失敗する。アダプターを指定しないと、`No adapter is set`を表示してビルドが失敗する |
 | アダプター | 対応しないアダプターと教材の誤り（`curriculum.yaml`がない）を同時に含むと、`Unsupported adapter`を表示し、教材の誤りの行を表示しない |
 | アダプター | フレームワークの`package.json`の`peerDependencies`に`@astrojs/node`と`@astrojs/cloudflare`があり、`peerDependenciesMeta`で両方が省略可能である |

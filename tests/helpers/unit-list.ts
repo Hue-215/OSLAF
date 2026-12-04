@@ -1,7 +1,7 @@
 // ユニット一覧とマップの要素の取得と、色・位置の計算（docs/unit-list.md、docs/testing.md#e2eが依存する画面の要素）
 import { expect, type Locator, type Page } from '@playwright/test';
 import { sampleCompletedLessonIds, sampleCurriculum } from './sample-map.ts';
-import type { TestServer } from './server.ts';
+import { dispatchPageShow, type TestServer } from './server.ts';
 
 /** ユニット一覧のユニット */
 export const unitRegion = (page: Page, name: string): Locator => page.getByRole('region', { name, exact: true });
@@ -22,6 +22,20 @@ export const mapEdge = (page: Page, from: string, to: string): Locator => page.l
 /** マップの科目の列の見出し */
 export const mapColumns = (page: Page): Locator => page.getByTestId('map-column');
 export const mapScroll = (page: Page): Locator => page.getByTestId('map-scroll');
+
+/**
+ * 開いているページが、ページキャッシュからの復元（pageshow の persisted: true）で読み込み直される。
+ * persisted: false で読み込み直さないことは確認しない。location.reload() は古い文書を応答まで残すため、直後の確認では誤りを検出できない
+ */
+export async function expectReloadOnRestore(page: Page) {
+  await page.evaluate(() => Reflect.set(window, 'oslafTestMark', true));
+  const marked = () => page.evaluate(() => 'oslafTestMark' in window);
+
+  const loaded = page.waitForEvent('load');
+  await dispatchPageShow(page, true);
+  await loaded;
+  expect(await marked()).toBe(false);
+}
 
 /** マップを一度開いてサーバーにテーブルを作らせてから、サンプルの進捗の行を追加する */
 export async function seedSampleProgress(page: Page, server: TestServer) {

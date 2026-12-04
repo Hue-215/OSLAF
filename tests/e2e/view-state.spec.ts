@@ -5,6 +5,7 @@ import { blockExternal, startServer, type TestServer } from '../helpers/server.t
 import {
   expectCentered,
   expectNotScrolled,
+  expectReloadOnRestore,
   lessonRow,
   listLink,
   mapColumns,
@@ -318,4 +319,11 @@ test('Cookieが無効でsessionStorageが使えない場合も、初期値で表
 
   expect(await page.context().cookies(server.url)).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+test('ユニット一覧とマップは、ページキャッシュから復元されると読み込み直す', async ({ page }) => {
+  for (const path of ['/math/', '/map/']) {
+    await open(page, path);
+    await expectReloadOnRestore(page);
+  }
 });

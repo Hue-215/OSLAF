@@ -1,11 +1,11 @@
 ---
 // ブラウザ保存の構成の反映のスクリプト（docs/progress.md#ユニット一覧とマップへの反映）。
-// 教材の構成のJSONと、スクリプトが複製する要素の template を置き、rolldown でまとめたスクリプトをインラインで同期的に実行する。
+// 教材の構成のJSONと、スクリプトが複製する要素の template を置き、まとめたスクリプト（InlineScript.astro）をインラインで同期的に実行する。
 // template の要素は、UnitListView.astro・MapView.astro と同じコンポーネント（Icon、StatusText）で出力する
 import curriculum from 'virtual:oslaf/curriculum';
-import reflectScript from 'virtual:oslaf/reflect-script';
 import { REFLECT_DATA_ID, REFLECT_TEMPLATE_ID, type ReflectView, reflectData } from '../browser/reflect-data.ts';
 import Icon from './Icon.astro';
+import InlineScript from './InlineScript.astro';
 import StatusText from './StatusText.astro';
 
 interface Props {
@@ -25,4 +25,4 @@ const json = JSON.stringify(reflectData(curriculum)).replaceAll('<', '\\u003c');
   <StatusText kind="unit-prereqs" part />
   <StatusText kind="map-done" part />
 </template>
-<script is:inline data-view={view} set:html={reflectScript} />
+<InlineScript name="reflect" data-view={view} />

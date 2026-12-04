@@ -9,6 +9,7 @@ import {
   expectCentered,
   expectedHighlight,
   expectNotScrolled,
+  expectReloadOnRestore,
   highlighted,
   lessonRow,
   listLink,
@@ -365,5 +366,12 @@ test('ユニット一覧とマップにログインのボタンがなく、/logi
   for (const path of ['/login/', '/account/']) {
     const response = await open(page, path);
     expect(response?.status(), path).toBe(404);
+  }
+});
+
+test('ユニット一覧とマップは、ページキャッシュから復元されると読み込み直す', async ({ page }) => {
+  for (const path of ['/math/', '/map/']) {
+    await open(page, path);
+    await expectReloadOnRestore(page);
   }
 });
