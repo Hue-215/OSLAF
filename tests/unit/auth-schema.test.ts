@@ -1,4 +1,4 @@
-// 認証のテーブルの定義と、移行の処理（docs/auth.md#テーブル、#マイグレーション）
+// テーブルの定義と、移行の処理（docs/progress.md#進捗のデータ、docs/auth.md#テーブル、#マイグレーション）
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,8 +7,9 @@ import { getAuthTables } from 'better-auth/db';
 import { getTableConfig, type SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { describe, expect, it } from 'vitest';
 import { addMissingColumns, type SqlRunner } from '../../src/internal/db/migrate.ts';
-import { authSchema } from '../../src/internal/db/schema.ts';
+import { authSchema, lessonCompletions } from '../../src/internal/db/schema.ts';
 import { openDatabase } from '../../src/internal/db/sqlite.ts';
+import { withDb } from '../helpers/server.ts';
 
 /** 列の定義のうち、3か所で一致させる部分 */
 interface Column {
@@ -58,8 +59,7 @@ function drizzleColumns(table: SQLiteTable): Column[] {
 }
 
 function sqliteColumns(path: string, table: string): Column[] {
-  const db = new DatabaseSync(path, { readOnly: true });
-  try {
+  return withDb(path, (db) => {
     const uniqueColumns = new Set(
       (db.prepare(`PRAGMA index_list(${table})`).all() as { name: string; unique: number; origin: string }[])
         .filter((index) => index.unique === 1 && index.origin === 'u')
@@ -74,9 +74,7 @@ function sqliteColumns(path: string, table: string): Column[] {
         unique: uniqueColumns.has(column.name),
       })),
     );
-  } finally {
-    db.close();
-  }
+  });
 }
 
 describe('認証のテーブルの定義', () => {
@@ -98,6 +96,45 @@ describe('認証のテーブルの定義', () => {
 
     expect(sqliteColumns(path, `auth_${model}`)).toEqual(betterAuthColumns(model));
   });
+});
+
+/** 主キーの列名（順序どおり）。複合主キー（primaryKey）と、列の主キー（primaryKey()）のどちらも扱う */
+function drizzlePrimaryKey(table: SQLiteTable): string[] {
+  const config = getTableConfig(table);
+  const composite = config.primaryKeys.flatMap((key) => key.columns.map((column) => column.name));
+  return composite.length > 0 ? composite : config.columns.filter((column) => column.primary).map((column) => column.name);
+}
+
+function sqlitePrimaryKey(path: string, table: string): string[] {
+  const info = withDb(path, (db) => db.prepare(`PRAGMA table_info(${table})`).all() as { name: string; pk: number }[]);
+  return info
+    .filter((column) => column.pk > 0)
+    .sort((a, b) => a.pk - b.pk)
+    .map((column) => column.name);
+}
+
+/** フレームワークのすべてのテーブル（進捗と認証） */
+const TABLES = [lessonCompletions, ...Object.values(authSchema)];
+
+describe('Drizzle の定義と CREATE_TABLES の一致', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'oslaf-schema-')), 'oslaf.db');
+  openDatabase(path).close();
+
+  it('CREATE_TABLES が作るテーブルが、Drizzle で定義したテーブルと一致する', () => {
+    const tables = withDb(
+      path,
+      (db) => db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as { name: string }[],
+    );
+    expect(tables.map((table) => table.name)).toEqual(TABLES.map((table) => getTableConfig(table).name).sort());
+  });
+
+  it.each(TABLES.map((table) => [getTableConfig(table).name, table] as const))(
+    '%s：列名・型・NOT NULL・一意制約・主キーが一致する',
+    (name, table) => {
+      expect(sqliteColumns(path, name)).toEqual(drizzleColumns(table));
+      expect(sqlitePrimaryKey(path, name)).toEqual(drizzlePrimaryKey(table));
+    },
+  );
 });
 
 describe('addMissingColumns', () => {

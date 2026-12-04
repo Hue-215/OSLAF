@@ -133,3 +133,20 @@ export const rules = {
     figureAlt: '指数関数y=e^xのグラフ',
   },
 };
+
+/** 表示位置 from の並び替えの項目を、ハンドルの↑↓キーで表示位置 to へ移す */
+export async function moveOrderByKeys(page: Page, from: number, to: number) {
+  await orderHandle(orderItems(page).nth(from)).focus();
+  for (let i = 0; i < Math.abs(from - to); i++) await page.keyboard.press(from > to ? 'ArrowUp' : 'ArrowDown');
+}
+
+/** rules の並び替えを、初期表示 [2, 0, 3, 1] から正解の順 [0, 1, 2, 3] に並べ替える */
+export async function arrangeRulesOrder(page: Page) {
+  await moveOrderByKeys(page, 1, 0); // [0, 2, 3, 1]
+  await moveOrderByKeys(page, 3, 1); // [0, 1, 2, 3]
+}
+
+/** rules の組み合わせの、左列の位置 index の項目 */
+export const matchLeft = (page: Page, index: number): Locator => matchItems(page, '左列').nth(index);
+/** rules の組み合わせの右列の項目を、Pair の位置で取得する（右列は match.initial の順に表示する） */
+export const matchRight = (page: Page, pair: number): Locator => matchItems(page, '右列').nth(rules.match.initial.indexOf(pair));

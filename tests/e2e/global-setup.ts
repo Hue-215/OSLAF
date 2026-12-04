@@ -5,7 +5,8 @@
 import { execFileSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { createProject, projectsRoot, repoRoot } from '../helpers/project.ts';
+import { wranglerEnv } from '../helpers/cloudflare.ts';
+import { astroBin, astroEnv, createProject, projectsRoot, repoRoot } from '../helpers/project.ts';
 import { sampleProjectFiles } from '../helpers/sample-map.ts';
 
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
@@ -28,12 +29,8 @@ export default function globalSetup() {
     // file: の依存は、バージョンが同じだと更新されない場合があるため、消してから取り込み直す
     for (const name of ['oslaf', '@oslaf-examples/math']) rmSync(join(dir, 'node_modules', name), { recursive: true, force: true });
     execFileSync(npm, ['install', '--install-links', '--no-audit', '--no-fund'], { cwd: dir, stdio: 'inherit' });
-    execFileSync(process.execPath, ['node_modules/astro/bin/astro.mjs', 'build'], {
-      cwd: dir,
-      stdio: 'inherit',
-      // cloudflare のビルド（workerdでの静的生成）で、wranglerのテレメトリを送らない
-      env: { ...process.env, ASTRO_TELEMETRY_DISABLED: '1', WRANGLER_SEND_METRICS: 'false' },
-    });
+    // cloudflare のビルド（workerdでの静的生成）で、wranglerのテレメトリを送らない
+    execFileSync(process.execPath, [astroBin(dir), 'build'], { cwd: dir, stdio: 'inherit', env: wranglerEnv });
   }
 
   for (const [dir, progress] of [
@@ -42,10 +39,6 @@ export default function globalSetup() {
   ] as const) {
     rmSync(dir, { recursive: true, force: true });
     createProject(basename(dir), sampleProjectFiles(), { dir, progress });
-    execFileSync(process.execPath, [join(repoRoot, 'node_modules/astro/bin/astro.mjs'), 'build'], {
-      cwd: dir,
-      stdio: 'inherit',
-      env: { ...process.env, ASTRO_TELEMETRY_DISABLED: '1' },
-    });
+    execFileSync(process.execPath, [astroBin(), 'build'], { cwd: dir, stdio: 'inherit', env: astroEnv });
   }
 }

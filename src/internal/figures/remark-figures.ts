@@ -6,15 +6,13 @@ import { fromHtml } from 'hast-util-from-html';
 import type { Image, Parent, Root } from 'mdast';
 import { visit } from 'unist-util-visit';
 import type { VFile } from 'vfile';
+import { expectedFailures } from '../errors.ts';
 import { imageRefIssues } from '../lesson-body.ts';
+import type { CacheOptions } from '../typst/compiler.ts';
 import { FigureError, isFigureSource, renderFigure } from './render.ts';
 import { checkFigureSvg, transformSvg } from './svg.ts';
 
-export interface RemarkFiguresOptions {
-  cacheDir: string;
-}
-
-export default function remarkFigures(options: RemarkFiguresOptions) {
+export default function remarkFigures(options: CacheOptions) {
   return async (tree: Root, file: VFile) => {
     const targets: { node: Image; parent: Parent; index: number }[] = [];
     visit(tree, 'image', (node: Image, index, parent) => {
@@ -53,11 +51,7 @@ export default function remarkFigures(options: RemarkFiguresOptions) {
         } as unknown as Image;
       }),
     );
-    const failures = results.flatMap((result) => (result.status === 'rejected' ? [result.reason as unknown] : []));
-    const other = failures.find((reason) => !(reason instanceof FigureError));
-    if (other) throw other;
-    if (failures.length > 0) {
-      throw new FigureError(`${mdxPath}\n${failures.map((reason) => (reason as FigureError).message).join('\n')}`);
-    }
+    const failures = expectedFailures(results, FigureError);
+    if (failures.length > 0) throw new FigureError(`${mdxPath}\n${failures.map((failure) => failure.message).join('\n')}`);
   };
 }

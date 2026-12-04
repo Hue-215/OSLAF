@@ -10,14 +10,12 @@ export const AUTH_SECRET = 'oslaf-test-secret-0123456789-abcdefghij';
 /** http のサーバーでのセッションのCookieの名前（https では __Secure- が付く） */
 export const SESSION_COOKIE = 'better-auth.session_token';
 
-export type Provider = ProviderId;
-
 export interface TestUser {
   id: string;
   name: string;
   email: string;
   image?: string | null;
-  providers?: Provider[];
+  providers?: ProviderId[];
   /** セッションのトークン。省略時は id から作る */
   token?: string;
   /** セッションの期限（UNIX時間、ミリ秒）。省略時は1日後 */
@@ -28,7 +26,7 @@ export interface TestUser {
 export const tokenOf = (user: TestUser): string => user.token ?? `token-${user.id}-0123456789abcdef`;
 
 /** 認証ありのモードの環境変数。url はサーバーのURL（OSLAF_AUTH_URL） */
-export function authEnv(url: string, providers: Provider[] = ['google', 'github']): Record<string, string> {
+export function authEnv(url: string, providers: ProviderId[] = ['google', 'github']): Record<string, string> {
   const env: Record<string, string> = { OSLAF_AUTH_URL: url, OSLAF_AUTH_SECRET: AUTH_SECRET };
   if (providers.includes('google'))
     Object.assign(env, { OSLAF_GOOGLE_CLIENT_ID: 'dummy-google-id', OSLAF_GOOGLE_CLIENT_SECRET: 'dummy-google-secret' });
@@ -61,11 +59,16 @@ export function seedStatements(user: TestUser, now = Date.now()): { sql: string;
   ];
 }
 
-/** SQLite のDBにユーザー・アカウント・セッションを作り、セッションのCookieの値を返す。テーブルはサーバー（実装）が作る */
-export async function seedUser(dbPath: string, user: TestUser): Promise<string> {
+/** SQLite のDBにユーザー・アカウント・セッションを作る。テーブルはサーバー（実装）が作る */
+export function seedDb(dbPath: string, user: TestUser): void {
   withDb(dbPath, (db) => {
     for (const { sql, params } of seedStatements(user)) db.prepare(sql).run(...params);
   });
+}
+
+/** SQLite のDBにユーザー・アカウント・セッションを作り、セッションのCookieの値を返す */
+export async function seedUser(dbPath: string, user: TestUser): Promise<string> {
+  seedDb(dbPath, user);
   return signedSessionToken(tokenOf(user));
 }
 
@@ -77,9 +80,10 @@ export function sessionExpiresAt(dbPath: string, userId: string): number | undef
   });
 }
 
+/** セッションの行の user_id を読むSQL。SQLite と D1（tests/helpers/cloudflare.ts）で共有する */
+export const SESSION_USER_IDS_SQL = 'SELECT user_id FROM auth_session ORDER BY user_id';
+
 /** SQLite のDBのセッションの行（user_id のみ） */
 export function sessionUserIds(dbPath: string): string[] {
-  return withDb(dbPath, (db) =>
-    (db.prepare('SELECT user_id FROM auth_session ORDER BY user_id').all() as { user_id: string }[]).map((row) => row.user_id),
-  );
+  return withDb(dbPath, (db) => (db.prepare(SESSION_USER_IDS_SQL).all() as { user_id: string }[]).map((row) => row.user_id));
 }

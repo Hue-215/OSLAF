@@ -2,12 +2,12 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type AuthConfig, createAuth, getUserId, resolveAuthConfig } from '../../src/internal/auth.ts';
 import type { Database } from '../../src/internal/db/schema.ts';
 import { openDatabase } from '../../src/internal/db/sqlite.ts';
-import { authEnv, SESSION_COOKIE, seedStatements, signedSessionToken, type TestUser } from '../helpers/auth.ts';
+import { authEnv, SESSION_COOKIE, seedDb, signedSessionToken, type TestUser } from '../helpers/auth.ts';
+import { withDb } from '../helpers/server.ts';
 
 const ORIGIN = 'http://127.0.0.1:4321';
 const config = resolveAuthConfig(authEnv(ORIGIN)) as Extract<AuthConfig, { enabled: true }>;
@@ -26,23 +26,7 @@ function tempDb(): { db: Database; path: string } {
   return { db, path };
 }
 
-function seed(path: string, user: TestUser) {
-  const db = new DatabaseSync(path);
-  try {
-    for (const { sql, params } of seedStatements(user)) db.prepare(sql).run(...params);
-  } finally {
-    db.close();
-  }
-}
-
-function query<T>(path: string, sql: string): T[] {
-  const db = new DatabaseSync(path, { readOnly: true });
-  try {
-    return db.prepare(sql).all() as T[];
-  } finally {
-    db.close();
-  }
-}
+const query = <T>(path: string, sql: string): T[] => withDb(path, (db) => db.prepare(sql).all() as T[]);
 
 const cookieHeaders = (value: string) => new Headers({ cookie: `${SESSION_COOKIE}=${value}` });
 const hanako: TestUser = { id: 'u-hanako', name: '山田 花子', email: 'hanako@example.com', token: 'token-hanako-0123456789abcdef' };
@@ -57,15 +41,15 @@ describe('getUserId', () => {
 
   it('認証ありのモードで、有効なセッションのCookieがあれば、そのユーザーのIDとなる', async () => {
     const { db, path } = tempDb();
-    seed(path, hanako);
+    seedDb(path, hanako);
 
     expect(await getUserId(config, db, cookieHeaders(await signedSessionToken(hanako.token!)))).toBe('u-hanako');
   });
 
   it('認証ありのモードで、Cookieがない・署名が不正・期限切れ・DBに行がないセッションでは「なし」となる', async () => {
     const { db, path } = tempDb();
-    seed(path, hanako);
-    seed(path, {
+    seedDb(path, hanako);
+    seedDb(path, {
       id: 'u-expired',
       name: '期限切れ',
       email: 'expired@example.com',
@@ -81,7 +65,7 @@ describe('getUserId', () => {
 
   it('環境変数 BETTER_AUTH_SECRETS を設定しても、OSLAF_AUTH_SECRET で署名を検証する', async () => {
     const { db, path } = tempDb();
-    seed(path, hanako);
+    seedDb(path, hanako);
     const other = 'z'.repeat(40);
     vi.stubEnv('BETTER_AUTH_SECRETS', `1:${other}`);
 
@@ -201,7 +185,7 @@ describe('Googleのログインの模擬', () => {
     it('プロバイダーがメールアドレスを確認済みと返すと、既存のユーザーに Google のアカウントを紐付ける', async () => {
       stubGoogleToken();
       const { db, path } = tempDb();
-      seed(path, existing);
+      seedDb(path, existing);
       profile = { ...profile, email_verified: true };
 
       expect(await login(createAuth(db, config))).toBe('/math/');
@@ -216,8 +200,8 @@ describe('Googleのログインの模擬', () => {
     it('プロバイダーがメールアドレスを未確認と返すと、紐付けずにログイン画面へ移り、セッションを作らない', async () => {
       stubGoogleToken();
       const { db, path } = tempDb();
-      seed(path, existing);
-      // seed は既存のセッションを作るため、ログインの前の行を数えておく
+      seedDb(path, existing);
+      // seedDb は既存のセッションを作るため、ログインの前の行を数えておく
       const sessionsBefore = query(path, 'SELECT id FROM auth_session').length;
       profile = { ...profile, email_verified: false };
 

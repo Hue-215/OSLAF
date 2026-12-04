@@ -2,22 +2,15 @@
 import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { openDatabase, resolveDbPath } from '../../src/internal/db/sqlite.ts';
 import { getCompletedLessonIds, LessonNotFoundError, recordCompletion } from '../../src/internal/progress.ts';
+import { COMPLETION_ROWS_SQL, withDb } from '../helpers/server.ts';
 
 const tempDir = () => mkdtempSync(join(tmpdir(), 'oslaf-db-'));
 const lessonIds = new Set(['math/trig/a', 'math/trig/b']);
 
-function rows(path: string) {
-  const db = new DatabaseSync(path, { readOnly: true });
-  try {
-    return db.prepare('SELECT user_id, lesson_id, completed_at FROM lesson_completions ORDER BY lesson_id').all();
-  } finally {
-    db.close();
-  }
-}
+const rows = (path: string) => withDb(path, (db) => db.prepare(COMPLETION_ROWS_SQL).all());
 
 describe('resolveDbPath', () => {
   it('OSLAF_DB_PATH を省略すると、作業ディレクトリの data/oslaf.db にする', () => {

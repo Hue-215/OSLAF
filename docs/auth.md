@@ -194,7 +194,7 @@ Better Authのコアのテーブル（user、session、account、verification）
 
 - テーブルは、進捗のテーブルと同じく`CREATE TABLE IF NOT EXISTS`で、同じ時点に作成する（[DBの実装](progress.md#dbの実装)）。認証なしのモードでも作成する。モードを切り替えても、作成の処理を変えずに済むため
 - D1では、`CREATE_TABLES`の各文を`prepare`し、`batch`で1回の要求として実行する（`prepare`は最初の文のみを実行し、`exec`は改行で文を区切るため）
-- 定義は、Better Authの定義、フレームワークのDrizzleの定義、`CREATE_TABLES`の3か所で一致させる。単体テストで、列名・型・NOT NULL・一意制約を比較する
+- 定義は、Better Authの定義、フレームワークのDrizzleの定義、`CREATE_TABLES`の3か所で一致させる。単体テストで、列名・型・NOT NULL・一意制約を比較する。Drizzleの定義と`CREATE_TABLES`では、主キーも比較する
 - 進捗の`lesson_completions.user_id`は、外部キーにしない。`local`を同じ列に保存するため
 - ユーザーの削除と、フレームワークの画面でのメールアドレスの変更は扱わない（プロバイダーでの変更は、次のログインで反映する）
 
@@ -247,7 +247,7 @@ Better Authのコアのテーブル（user、session、account、verification）
 | サーバーの構成 | `OSLAF_AUTH_URL`と異なるオリジンからのログアウトの要求が拒否され、セッションが残る | E2E |
 | サーバーの構成 | 前回の延長から1日以上たったセッションでユニット一覧・マップ・アカウント画面のそれぞれを開くと、応答の`Set-Cookie`でセッションのCookieの期限が7日となり、DBの期限も7日後に延びる。作ったばかりのセッションでは`Set-Cookie`を返さない | E2E |
 | サーバーの構成 | 前回の延長から1日以上たったセッションでレッスンを完了しても、DBのセッションの期限は変わらない（`completeLesson`は延長しない） | E2E |
-| テーブル | Better Authのテーブルの定義（固定したバージョン）、フレームワークのDrizzleの定義、`CREATE_TABLES`で作成したテーブルの3つで、列名・型・NOT NULL・一意制約が一致する | 単体 |
+| テーブル | Better Authのテーブルの定義（固定したバージョン）、フレームワークのDrizzleの定義、`CREATE_TABLES`で作成したテーブルの3つで、列名・型・NOT NULL・一意制約が一致する。Drizzleの定義と`CREATE_TABLES`で作成したテーブルでは、主キーも一致する | 単体 |
 | テーブル | D1の`getDatabase()`が、`CREATE_TABLES`の各文を`batch`で実行する。`batch`が失敗すると仕様のエラーとなり、次の`getDatabase()`で再び作成を試みる（既存のD1の単体テストを拡張し、バインディングを模した値で確認する） | 単体 |
 | マイグレーション | 移行の処理の関数が、列がない場合のみ`ADD COLUMN`を実行し、2回実行しても誤りにならない。`ADD COLUMN`が失敗しても列があれば成功し、列がなければテーブル名・列名と原因を含む誤りとなる（本Issueでは移行の対象がないため、関数のみを確認する） | 単体 |
 | Cloudflare | 認証ありの設定（`dist/server/.dev.vars`。[Cloudflare](distribution.md#cloudflare)）の`examples/cloudflare`で、ローカルのD1にユーザーとセッションを作ってログインした状態でレッスンを完了すると、そのユーザーのIDで行が追加され、ユニット一覧で完了と表示される。ログアウトで、D1のセッションの行が削除される。未ログインでは「ログイン」が表示される | E2E |

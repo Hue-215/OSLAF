@@ -10,6 +10,44 @@ export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..'
 const tmpRoot = join(repoRoot, 'tests/.tmp');
 export const projectsRoot = join(tmpRoot, 'projects');
 
+/**
+ * astro.config.mjs のソース。integration は oslaf() の引数、adapter は adapter に指定する式（undefined なら書かない）、
+ * imports は加える import の行、rest は defineConfig に加えるプロパティ（JavaScriptのソース）
+ */
+export function astroConfigSource(options: { integration: string; adapter?: string; imports?: string[]; rest?: string }): string {
+  return [
+    "import { defineConfig } from 'astro/config';",
+    ...(options.imports ?? []),
+    "import oslaf from 'oslaf';",
+    '',
+    'export default defineConfig({',
+    ...(options.adapter === undefined ? [] : [`  adapter: ${options.adapter},`]),
+    `  integrations: [oslaf(${options.integration})],`,
+    ...(options.rest === undefined ? [] : [`  ${options.rest},`]),
+    '});',
+    '',
+  ].join('\n');
+}
+
+/**
+ * astro を実行する環境変数。テレメトリを送らず（docs/testing.md#外部への通信）、出力の色を付けない。
+ * AIエージェントからの実行でも、開発サーバーと preview を切り離さずにフォアグラウンドで動かす（docs/testing.md#実行環境）
+ */
+export const astroEnv: NodeJS.ProcessEnv = {
+  ...process.env,
+  ASTRO_TELEMETRY_DISABLED: '1',
+  NO_COLOR: '1',
+  FORCE_COLOR: '0',
+  ASTRO_DEV_BACKGROUND: '0',
+  ASTRO_PREVIEW_BACKGROUND: '0',
+};
+
+/** astro のCLI。dir に導入したもの（examples/）か、なければリポジトリのもの（tests/.tmp/projects/）を使う */
+export function astroBin(dir?: string): string {
+  const local = dir && join(dir, 'node_modules/astro/bin/astro.mjs');
+  return local && existsSync(local) ? local : join(repoRoot, 'node_modules/astro/bin/astro.mjs');
+}
+
 function ensureFrameworkLink() {
   const link = join(tmpRoot, 'node_modules/oslaf');
   // 別の場所（以前のコンテナの中の実行で作られた /work など）を指すリンクは、張り直す
@@ -56,18 +94,12 @@ export function createProject(name: string, files: Files, options: ProjectOption
       null,
       2,
     ),
-    'astro.config.mjs': [
-      "import { defineConfig } from 'astro/config';",
-      ...(server ? ["import node from '@astrojs/node';"] : []),
-      "import oslaf from 'oslaf';",
-      '',
-      'export default defineConfig({',
-      ...(server ? ["  adapter: node({ mode: 'standalone' }),"] : []),
-      `  integrations: [oslaf(${JSON.stringify({ progress, ...options.integration })})],`,
-      `  ...${JSON.stringify(options.astroConfig ?? {})},`,
-      '});',
-      '',
-    ].join('\n'),
+    'astro.config.mjs': astroConfigSource({
+      imports: server ? ["import node from '@astrojs/node';"] : [],
+      adapter: server ? "node({ mode: 'standalone' })" : undefined,
+      integration: JSON.stringify({ progress, ...options.integration }),
+      rest: `...${JSON.stringify(options.astroConfig ?? {})}`,
+    }),
     'src/content.config.ts': "export { collections } from 'oslaf/content';\n",
     'src/actions/index.ts': server ? "export { server } from 'oslaf/actions';\n" : null,
   };
@@ -88,11 +120,10 @@ export interface RunResult {
 
 /** プロジェクトで astro のコマンドを実行する */
 export function runAstro(dir: string, args: string[], env: NodeJS.ProcessEnv = {}): Promise<RunResult> {
-  const bin = join(repoRoot, 'node_modules/astro/bin/astro.mjs');
   return new Promise((resolvePromise, reject) => {
-    const child = spawn(process.execPath, [bin, ...args], {
+    const child = spawn(process.execPath, [astroBin(), ...args], {
       cwd: dir,
-      env: { ...process.env, ASTRO_TELEMETRY_DISABLED: '1', NO_COLOR: '1', FORCE_COLOR: '0', ...env },
+      env: { ...astroEnv, ...env },
     });
     let output = '';
     child.stdout.on('data', (chunk) => (output += chunk));

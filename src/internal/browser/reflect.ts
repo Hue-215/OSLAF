@@ -4,7 +4,7 @@
 // ページの既存のスクリプトより前に同期的に実行し、既存のスクリプトが反映後の表示を前提にできるようにする
 import { readCompletions } from '../browser-progress.ts';
 import { computeUnitProgress, unmetPrereqLabeler, withAncestors } from '../unit-status.ts';
-import { COOKIE_MAX_AGE, LAST_SUBJECT_COOKIE, MAP_UNIT_COOKIE, resolveLastSubject, resolveMapUnit } from '../view-state.ts';
+import { COOKIE_ATTRIBUTES, LAST_SUBJECT_COOKIE, MAP_UNIT_COOKIE, resolveLastSubject, resolveMapUnit } from '../view-state.ts';
 import { REFLECT_DATA_ID, REFLECT_TEMPLATE_ID, type ReflectData, type ReflectPart, type ReflectView } from './reflect-data.ts';
 
 /** fn の値。保存先を読み書きできない場合（例外）は fallback とする（docs/progress.md#表示状態の保存） */
@@ -31,7 +31,7 @@ function readCookie(name: string): string | undefined {
 function writeCookie(name: string, value: string) {
   attempt(() => {
     // biome-ignore lint/suspicious/noDocumentCookie: Cookie Store API は一部のブラウザが未対応のため（2026年12月時点）、document.cookie で書く
-    document.cookie = `${name}=${encodeURIComponent(value)}; Path=/; Max-Age=${COOKIE_MAX_AGE}; SameSite=Lax`;
+    document.cookie = `${name}=${encodeURIComponent(value)}; ${COOKIE_ATTRIBUTES}`;
   }, undefined);
 }
 

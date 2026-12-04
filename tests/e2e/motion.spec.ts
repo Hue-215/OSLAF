@@ -3,11 +3,15 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import {
   answer,
+  arrangeRulesOrder,
   feedback,
   graph,
   mainButton,
   matchBadge,
   matchItems,
+  matchLeft,
+  matchRight,
+  moveOrderByKeys,
   openLesson,
   options,
   orderHandle,
@@ -137,24 +141,14 @@ async function grab(page: Page, index: number) {
   return point;
 }
 
-/** 表示位置 from の項目を、ハンドルの↑↓キーで表示位置 to へ移す */
-async function moveByKeys(page: Page, from: number, to: number) {
-  await orderHandle(orderItems(page).nth(from)).focus();
-  for (let i = 0; i < Math.abs(from - to); i++) await page.keyboard.press(from > to ? 'ArrowUp' : 'ArrowDown');
-}
-
 /** 組み合わせのページを開く（並び替えを正解して進む） */
 async function openMatch(page: Page) {
   await openOrder(page);
-  await moveByKeys(page, 1, 0); // [0, 2, 3, 1]
-  await moveByKeys(page, 3, 1); // [0, 1, 2, 3]
+  await arrangeRulesOrder(page);
   await press(page, '回答する');
   await next(page, '次へ');
   await expect(matchItems(page, '左列')).toHaveCount(rules.match.left.length);
 }
-
-const left = (page: Page, index: number) => matchItems(page, '左列').nth(index);
-const right = (page: Page, pair: number) => matchItems(page, '右列').nth(rules.match.initial.indexOf(pair));
 
 /** 完了画面の正解数の表示の変化を、ページの中で記録し始める */
 async function recordScore(page: Page) {
@@ -174,8 +168,8 @@ test.describe('共通', () => {
   test('アニメーションがあっても、並び替え・組み合わせと選択のレッスンを最後まで進められる', async ({ page }) => {
     await openMatch(page);
     for (let pair = 0; pair < rules.match.left.length; pair++) {
-      await left(page, pair).click();
-      await right(page, pair).click();
+      await matchLeft(page, pair).click();
+      await matchRight(page, pair).click();
     }
     await press(page, '回答する');
     await expect(feedback(page)).toContainText('正解');
@@ -200,7 +194,7 @@ test.describe('共通', () => {
     await slowDown(page);
     await reduce(page);
     await clearAnimated(page);
-    await moveByKeys(page, 1, 0);
+    await moveOrderByKeys(page, 1, 0);
     for (let i = 0; i < rules.order.items.length; i++) await expectNoAnimation(orderItems(page).nth(i));
   });
 });
@@ -209,7 +203,7 @@ test.describe('A: 並び替えの入れ替え', () => {
   test('↑キーで入れ替えると、入れ替わった2項目にアニメーションが付く', async ({ page }) => {
     await openOrder(page);
     await clearAnimated(page);
-    await moveByKeys(page, 1, 0);
+    await moveOrderByKeys(page, 1, 0);
     expect(await animationCount(orderItems(page).nth(0), 'js')).toBeGreaterThan(0);
     expect(await animationCount(orderItems(page).nth(1), 'js')).toBeGreaterThan(0);
     expect(await animationCount(orderItems(page).nth(2), 'js')).toBe(0);
@@ -220,7 +214,7 @@ test.describe('A: 並び替えの入れ替え', () => {
     await reduce(page);
     await openOrder(page);
     await clearAnimated(page);
-    await moveByKeys(page, 1, 0);
+    await moveOrderByKeys(page, 1, 0);
     for (let i = 0; i < rules.order.items.length; i++) await expectNoAnimation(orderItems(page).nth(i));
   });
 
@@ -245,7 +239,7 @@ test.describe('A: 並び替えの入れ替え', () => {
     await openOrder(page);
     await slowDown(page);
     const item = orderItemOf(page, 0);
-    await moveByKeys(page, 1, 0);
+    await moveOrderByKeys(page, 1, 0);
     await page.waitForTimeout(500);
     const before = (await box(item)).y;
     await page.keyboard.press('ArrowDown');
@@ -413,24 +407,24 @@ test.describe('C: ドラッグの開始と終了', () => {
 test.describe('D: 組み合わせのバッジ', () => {
   test('組にしたときと、組の相手を変えたときにバッジにアニメーションが付き、組の解除では付かない', async ({ page }) => {
     await openMatch(page);
-    const badge = matchBadge(right(page, 0));
+    const badge = matchBadge(matchRight(page, 0));
 
     await clearAnimated(page);
-    await left(page, 0).click();
-    await right(page, 0).click();
+    await matchLeft(page, 0).click();
+    await matchRight(page, 0).click();
     await expect(badge).toHaveText('A');
     expect(await animationCount(badge, 'js')).toBe(1);
 
     // 組の相手を変える
     await clearAnimated(page);
-    await left(page, 1).click();
-    await right(page, 0).click();
+    await matchLeft(page, 1).click();
+    await matchRight(page, 0).click();
     await expect(badge).toHaveText('B');
     expect(await animationCount(badge, 'js')).toBe(1);
 
     // 組を解除する（何も選んでいない状態で、組になっている項目を選ぶ）
     await clearAnimated(page);
-    await right(page, 0).click();
+    await matchRight(page, 0).click();
     await expect(badge).toHaveText('');
     expect(await animationCount(badge, 'js')).toBe(0);
   });
@@ -444,24 +438,25 @@ test.describe('D: 組み合わせのバッジ', () => {
       [2, 2],
       [3, 3],
     ]) {
-      await left(page, l).click();
-      await right(page, r).click();
+      await matchLeft(page, l).click();
+      await matchRight(page, r).click();
     }
     await press(page, '回答する');
     await clearAnimated(page);
     await press(page, 'もう一度');
     await expect(mainButton(page)).toHaveText('回答する');
-    for (let pair = 0; pair < rules.match.left.length; pair++) expect(await animationCount(matchBadge(right(page, pair)), 'js')).toBe(0);
+    for (let pair = 0; pair < rules.match.left.length; pair++)
+      expect(await animationCount(matchBadge(matchRight(page, pair)), 'js')).toBe(0);
   });
 
   test('reduce では、組にしてもバッジにアニメーションが付かない', async ({ page }) => {
     await reduce(page);
     await openMatch(page);
     await clearAnimated(page);
-    await left(page, 0).click();
-    await right(page, 0).click();
-    await expect(matchBadge(right(page, 0))).toHaveText('A');
-    await expectNoAnimation(matchBadge(right(page, 0)));
+    await matchLeft(page, 0).click();
+    await matchRight(page, 0).click();
+    await expect(matchBadge(matchRight(page, 0))).toHaveText('A');
+    await expectNoAnimation(matchBadge(matchRight(page, 0)));
   });
 });
 

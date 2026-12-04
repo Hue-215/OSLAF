@@ -4,8 +4,10 @@
 export const LAST_SUBJECT_COOKIE = 'oslaf_last_subject';
 /** マップから最後に選んだユニット（ユニットの完全ID） */
 export const MAP_UNIT_COOKIE = 'oslaf_map_unit';
-/** Cookieの有効期限（1年、秒） */
-export const COOKIE_MAX_AGE = 31_536_000;
+/** Cookieの属性（有効期限は1年、秒）。サーバー（Astro.cookies.set）で使う */
+export const COOKIE_OPTIONS = { path: '/', maxAge: 31_536_000, sameSite: 'lax' } as const;
+/** ブラウザ（document.cookie）で、値の後に付ける属性。COOKIE_OPTIONS から作る */
+export const COOKIE_ATTRIBUTES = `Path=${COOKIE_OPTIONS.path}; Max-Age=${COOKIE_OPTIONS.maxAge}; SameSite=${COOKIE_OPTIONS.sameSite}`;
 /** ユニット一覧のスクロール位置（sessionStorage のキー） */
 export const SCROLL_KEY = 'oslaf:scroll';
 

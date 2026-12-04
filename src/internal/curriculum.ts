@@ -71,8 +71,8 @@ export interface ResolveOptions {
 
 const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 /** 予約名（docs/distribution.md#予約名）。. で始まる名前も含む */
-const RESERVED_DIRS = new Set(['node_modules', 'src', 'public', 'dist', 'data']);
 const RESERVED_IDS = new Set(['src', 'public', 'dist', 'data']);
+const RESERVED_DIRS = new Set([...RESERVED_IDS, 'node_modules']);
 /** 科目IDの予約名。共通の予約名に、ユニット一覧や出題画面のURLと重なるものを加える（docs/distribution.md#予約名） */
 const RESERVED_SUBJECT_IDS = new Set([...RESERVED_IDS, 'map', 'login', 'account', 'api']);
 const isReservedDir = (name: string) => RESERVED_DIRS.has(name) || name.startsWith('.');
@@ -113,7 +113,8 @@ class Resolver {
     this.issues.push({ file: this.rel(path), message });
   }
 
-  readYaml(path: string): unknown {
+  /** YAML を読む。読めない場合と構文の誤りは、誤りを加えて undefined を返す（空のファイルは { data: null }） */
+  readYaml(path: string): { data: unknown } | undefined {
     let text: string;
     try {
       text = readFileSync(path, 'utf8');
@@ -122,7 +123,7 @@ class Resolver {
       return undefined;
     }
     try {
-      return parseYaml(text);
+      return { data: parseYaml(text) };
     } catch (error) {
       this.add(path, `Invalid YAML syntax (${(error as Error).message.split('\n')[0]})`);
       return undefined;
@@ -185,9 +186,9 @@ class Resolver {
       this.add(yamlPath, 'File not found');
       return undefined;
     }
-    const before = this.issues.length;
-    const data = this.readYaml(yamlPath);
-    if (data === undefined && this.issues.length > before) return undefined;
+    const yaml = this.readYaml(yamlPath);
+    if (!yaml) return undefined;
+    const data = yaml.data;
     if (!isRecord(data)) {
       this.add(yamlPath, 'Must be a mapping with name and units');
       return undefined;
@@ -303,9 +304,11 @@ class Resolver {
 
   resolveCurriculum(): CurriculumSubject[] {
     const yamlPath = join(this.root, 'curriculum.yaml');
-    const data = this.readYaml(yamlPath);
+    const yaml = this.readYaml(yamlPath);
+    if (!yaml) return [];
+    const data = yaml.data;
     if (!isRecord(data)) {
-      if (data !== undefined || this.issues.length === 0) this.add(yamlPath, 'Must be a mapping with subjects');
+      this.add(yamlPath, 'Must be a mapping with subjects');
       return [];
     }
     if (!Array.isArray(data.subjects) || data.subjects.length === 0) {

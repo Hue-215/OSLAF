@@ -2,7 +2,7 @@
 import { type BaseSQLiteDatabase, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
 // テーブルの定義は、Drizzle の定義と CREATE_TABLES の2か所にある。変更するときは両方を同時に変更する。
-// 認証のテーブルは、さらに Better Auth の定義（固定したバージョン）と一致させる（tests/unit/auth-schema.test.ts で比較する）
+// 認証のテーブルは、さらに Better Auth の定義（固定したバージョン）と一致させる（いずれも tests/unit/auth-schema.test.ts で比較する）
 export const lessonCompletions = sqliteTable(
   'lesson_completions',
   {

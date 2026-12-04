@@ -3,12 +3,13 @@ import { execFile } from 'node:child_process';
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { seedStatements, signedSessionToken, type TestUser, tokenOf } from './auth.ts';
-import { type CompletionRow, freePort, type SpawnedServer, spawnServer } from './server.ts';
+import { SESSION_USER_IDS_SQL, seedStatements, signedSessionToken, type TestUser, tokenOf } from './auth.ts';
+import { astroBin, astroEnv } from './project.ts';
+import { COMPLETION_ROWS_SQL, type CompletionRow, freePort, type SpawnedServer, spawnServer } from './server.ts';
 
 const execFileAsync = promisify(execFile);
 /** wranglerとAstroのテレメトリを送らず、出力の色を付けない（docs/testing.md#外部への通信） */
-export const wranglerEnv = { ...process.env, ASTRO_TELEMETRY_DISABLED: '1', WRANGLER_SEND_METRICS: 'false', NO_COLOR: '1' };
+export const wranglerEnv = { ...astroEnv, WRANGLER_SEND_METRICS: 'false' };
 
 export interface PreviewServer extends SpawnedServer {
   /** ローカルのD1の lesson_completions の全行。テーブルがなければ空 */
@@ -58,7 +59,7 @@ export async function startPreview(projectDir: string, options: PreviewOptions =
   // 期限は、呼び出し元の beforeAll の制限時間より短くする（先にフックが時間切れになると、サーバーのログが表示されないため）
   let server: SpawnedServer;
   try {
-    server = await spawnServer(['node_modules/astro/bin/astro.mjs', 'preview', '--host', '127.0.0.1', '--port', String(port)], {
+    server = await spawnServer([astroBin(projectDir), 'preview', '--host', '127.0.0.1', '--port', String(port)], {
       cwd: projectDir,
       env: wranglerEnv,
       port,
@@ -90,7 +91,7 @@ export async function startPreview(projectDir: string, options: PreviewOptions =
     },
     rows: async () => {
       try {
-        return await execute<CompletionRow>('SELECT user_id, lesson_id, completed_at FROM lesson_completions ORDER BY lesson_id');
+        return await execute<CompletionRow>(COMPLETION_ROWS_SQL);
       } catch (error) {
         // テーブルの作成は実装に任せる（テスト側で作ると、実装のテーブルの作成を通らなくなるため）
         const output = `${(error as { stdout?: string }).stdout ?? ''}${(error as { stderr?: string }).stderr ?? ''}`;
@@ -106,7 +107,6 @@ export async function startPreview(projectDir: string, options: PreviewOptions =
       await execute(statements.join('; '));
       return signedSessionToken(tokenOf(user));
     },
-    sessionUserIds: async () =>
-      (await execute<{ user_id: string }>('SELECT user_id FROM auth_session ORDER BY user_id')).map((row) => row.user_id),
+    sessionUserIds: async () => (await execute<{ user_id: string }>(SESSION_USER_IDS_SQL)).map((row) => row.user_id),
   };
 }

@@ -2,6 +2,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import {
+  arrangeRulesOrder,
   expectIcon,
   expectNoHorizontalScroll,
   expectNoLigatureText,
@@ -11,7 +12,10 @@ import {
   mainButton,
   matchBadge,
   matchItems,
+  matchLeft,
+  matchRight,
   mathTexts,
+  moveOrderByKeys,
   openLesson,
   orderHandle,
   orderItems,
@@ -49,36 +53,20 @@ async function expectOrder(page: Page, positions: number[]) {
   }
 }
 
-/** 表示位置 from の項目を、ハンドルの↑↓キーで表示位置 to へ移す */
-async function moveByKeys(page: Page, from: number, to: number) {
-  await orderHandle(orderItems(page).nth(from)).focus();
-  for (let i = 0; i < Math.abs(from - to); i++) await page.keyboard.press(from > to ? 'ArrowUp' : 'ArrowDown');
-}
-
-/** 初期表示 [2, 0, 3, 1] を、正解の順 [0, 1, 2, 3] に並べ替える */
-async function arrangeCorrectOrder(page: Page) {
-  await moveByKeys(page, 1, 0); // [0, 2, 3, 1]
-  await moveByKeys(page, 3, 1); // [0, 1, 2, 3]
-}
-
 /** 組み合わせのページを開く（並び替えを正解して進む） */
 async function openMatch(page: Page) {
   await openOrder(page);
-  await arrangeCorrectOrder(page);
+  await arrangeRulesOrder(page);
   await press(page, '回答する');
   await press(page, '次へ');
   await expect(matchItems(page, '左列')).toHaveCount(match.left.length);
 }
 
-const left = (page: Page, index: number) => matchItems(page, '左列').nth(index);
-/** 右列の項目を、Pair の位置で取得する（右列は initial の順に表示する） */
-const right = (page: Page, pair: number) => matchItems(page, '右列').nth(match.initial.indexOf(pair));
-
 /** 左列の位置 l の項目と、Pair の位置 r の右列の項目を組にする */
 async function pairUp(page: Page, pairs: [number, number][]) {
   for (const [l, r] of pairs) {
-    await left(page, l).click();
-    await right(page, r).click();
+    await matchLeft(page, l).click();
+    await matchRight(page, r).click();
   }
 }
 
@@ -186,7 +174,7 @@ test.describe('並び替え', () => {
     await page.setViewportSize({ width: 400, height: 500 });
     await openOrder(page);
 
-    await arrangeCorrectOrder(page);
+    await arrangeRulesOrder(page);
     await press(page, '回答する');
 
     await expect(feedbackResult(page)).toHaveText('正解');
@@ -200,7 +188,7 @@ test.describe('並び替え', () => {
     page,
   }) => {
     await openOrder(page);
-    await moveByKeys(page, 1, 0); // [0, 2, 3, 1]
+    await moveOrderByKeys(page, 1, 0); // [0, 2, 3, 1]
 
     await press(page, '回答する');
 
@@ -228,7 +216,7 @@ test.describe('並び替え', () => {
 
   test('正解と解説の表示で、各項目に正誤のアイコンを表示し、誤った項目に正解の位置を併記する', async ({ page }) => {
     await openOrder(page);
-    await moveByKeys(page, 1, 0); // [0, 2, 3, 1]
+    await moveOrderByKeys(page, 1, 0); // [0, 2, 3, 1]
     await press(page, '回答する');
     await press(page, 'もう一度');
     await press(page, '回答する');
@@ -261,7 +249,7 @@ test.describe('組み合わせ', () => {
 
     expect(await mathTexts(matchItems(page, '左列'))).toEqual(match.left);
     expect(await mathTexts(matchItems(page, '右列'))).toEqual(match.initial.map((pair) => match.right[pair]));
-    for (const [i, letter] of ['A', 'B', 'C', 'D'].entries()) await expect(matchBadge(left(page, i))).toHaveText(letter);
+    for (const [i, letter] of ['A', 'B', 'C', 'D'].entries()) await expect(matchBadge(matchLeft(page, i))).toHaveText(letter);
     for (let i = 0; i < 4; i++) {
       const badge = matchBadge(matchItems(page, '右列').nth(i));
       await expect(badge).toHaveAttribute('aria-hidden', 'true');
@@ -274,55 +262,55 @@ test.describe('組み合わせ', () => {
     await openMatch(page);
 
     // 何も選んでいない状態で、組になっていない項目を選ぶ → 選択中にする
-    await left(page, 0).click();
-    await expect(left(page, 0)).toHaveAttribute('aria-pressed', 'true');
+    await matchLeft(page, 0).click();
+    await expect(matchLeft(page, 0)).toHaveAttribute('aria-pressed', 'true');
 
     // 選択中の項目を再度選ぶ → 選択を解除する
-    await left(page, 0).click();
-    await expect(left(page, 0)).toHaveAttribute('aria-pressed', 'false');
+    await matchLeft(page, 0).click();
+    await expect(matchLeft(page, 0)).toHaveAttribute('aria-pressed', 'false');
     expect(await pressedCount(page)).toBe(0);
 
     // 選択中の項目と反対の列の、組になっていない項目を選ぶ → 2つを組にする
-    await left(page, 0).click();
-    await right(page, 1).click();
-    await expect(matchBadge(right(page, 1))).toHaveText('A');
+    await matchLeft(page, 0).click();
+    await matchRight(page, 1).click();
+    await expect(matchBadge(matchRight(page, 1))).toHaveText('A');
     expect(await pressedCount(page)).toBe(0);
 
     // 選択中の項目と同じ列の別の項目を選ぶ → 選択中の項目を切り替える（選んだ項目の組は解除しない）
-    await left(page, 1).click();
-    await left(page, 0).click();
-    await expect(left(page, 0)).toHaveAttribute('aria-pressed', 'true');
-    await expect(left(page, 1)).toHaveAttribute('aria-pressed', 'false');
-    await expect(matchBadge(right(page, 1))).toHaveText('A');
+    await matchLeft(page, 1).click();
+    await matchLeft(page, 0).click();
+    await expect(matchLeft(page, 0)).toHaveAttribute('aria-pressed', 'true');
+    await expect(matchLeft(page, 1)).toHaveAttribute('aria-pressed', 'false');
+    await expect(matchBadge(matchRight(page, 1))).toHaveText('A');
 
     // 選択中の項目（組になっている）と反対の列の、組になっていない項目を選ぶ → 2つを組にする（元の組は解除される）
-    await right(page, 2).click();
-    await expect(matchBadge(right(page, 2))).toHaveText('A');
-    await expect(matchBadge(right(page, 1))).toHaveText('');
+    await matchRight(page, 2).click();
+    await expect(matchBadge(matchRight(page, 2))).toHaveText('A');
+    await expect(matchBadge(matchRight(page, 1))).toHaveText('');
 
     // 選択中の項目と反対の列の、組になっている項目を選ぶ → 元の組を解除し、選択中の項目と組にする
-    await left(page, 1).click();
-    await right(page, 2).click();
-    await expect(matchBadge(right(page, 2))).toHaveText('B');
-    for (const pair of [0, 1, 3]) await expect(matchBadge(right(page, pair))).toHaveText('');
+    await matchLeft(page, 1).click();
+    await matchRight(page, 2).click();
+    await expect(matchBadge(matchRight(page, 2))).toHaveText('B');
+    for (const pair of [0, 1, 3]) await expect(matchBadge(matchRight(page, pair))).toHaveText('');
 
     // 何も選んでいない状態で、組になっている項目を選ぶ → その組を解除し、選んだ項目を選択中にする
-    await right(page, 2).click();
-    await expect(matchBadge(right(page, 2))).toHaveText('');
-    await expect(right(page, 2)).toHaveAttribute('aria-pressed', 'true');
+    await matchRight(page, 2).click();
+    await expect(matchBadge(matchRight(page, 2))).toHaveText('');
+    await expect(matchRight(page, 2)).toHaveAttribute('aria-pressed', 'true');
     expect(await pressedCount(page)).toBe(1);
   });
 
   test('Enter・Spaceキーでも項目を選べる', async ({ page }) => {
     await openMatch(page);
 
-    await left(page, 0).focus();
+    await matchLeft(page, 0).focus();
     await page.keyboard.press('Enter');
-    await expect(left(page, 0)).toHaveAttribute('aria-pressed', 'true');
-    await right(page, 0).focus();
+    await expect(matchLeft(page, 0)).toHaveAttribute('aria-pressed', 'true');
+    await matchRight(page, 0).focus();
     await page.keyboard.press('Space');
 
-    await expect(matchBadge(right(page, 0))).toHaveText('A');
+    await expect(matchBadge(matchRight(page, 0))).toHaveText('A');
   });
 
   test('すべて対応付けるまで「回答する」が無効で、正解の組で正解と判定され、フィードバックが表示領域に入る', async ({ page }) => {
@@ -358,13 +346,13 @@ test.describe('組み合わせ', () => {
     await expect(feedbackResult(page)).toHaveText('不正解');
     for (const item of await page.locator('[data-match-item]:visible').all()) await expect(item).toHaveAttribute('aria-disabled', 'true');
     // 判定後は、選んでも組・選択が変わらない（aria-disabled の要素は Playwright が操作を待つため、force で押す）
-    await left(page, 0).click({ force: true });
-    await right(page, 0).click({ force: true });
-    await left(page, 2).focus();
+    await matchLeft(page, 0).click({ force: true });
+    await matchRight(page, 0).click({ force: true });
+    await matchLeft(page, 2).focus();
     await page.keyboard.press('Enter');
     expect(await pressedCount(page)).toBe(0);
-    await expect(matchBadge(right(page, 1))).toHaveText('A');
-    await expect(matchBadge(right(page, 0))).toHaveText('B');
+    await expect(matchBadge(matchRight(page, 1))).toHaveText('A');
+    await expect(matchBadge(matchRight(page, 0))).toHaveText('B');
     // 「もう一度」の状態では、正誤のアイコン・注記・解説を表示しない
     await expect(icon(matchItems(page, '左列'), 'check')).toHaveCount(0);
     await expect(icon(matchItems(page, '左列'), 'close')).toHaveCount(0);
@@ -375,11 +363,11 @@ test.describe('組み合わせ', () => {
     await expect(feedback(page)).toBeHidden();
     for (const item of await page.locator('[data-match-item]:visible').all())
       await expect(item).not.toHaveAttribute('aria-disabled', 'true');
-    await expect(matchBadge(right(page, 1))).toHaveText('A');
-    await expect(matchBadge(right(page, 0))).toHaveText('B');
+    await expect(matchBadge(matchRight(page, 1))).toHaveText('A');
+    await expect(matchBadge(matchRight(page, 0))).toHaveText('B');
     await expect(mainButton(page)).toBeEnabled();
-    await left(page, 0).click();
-    await expect(left(page, 0)).toHaveAttribute('aria-pressed', 'true');
+    await matchLeft(page, 0).click();
+    await expect(matchLeft(page, 0)).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('正解と解説の表示で、各組に正誤のアイコンを表示し、誤った組に正解の相手を併記する', async ({ page }) => {
@@ -396,24 +384,24 @@ test.describe('組み合わせ', () => {
     await press(page, '回答する');
     await expect(mainButton(page)).toHaveText('結果を見る');
 
-    await expectIcon(icon(left(page, 0), 'check'), 600);
+    await expectIcon(icon(matchLeft(page, 0), 'check'), 600);
     for (const i of [0, 3]) {
-      await expect(icon(left(page, i), 'check')).toHaveCount(1);
-      await expect(left(page, i).locator('[data-match-note]')).toBeHidden();
+      await expect(icon(matchLeft(page, i), 'check')).toHaveCount(1);
+      await expect(matchLeft(page, i).locator('[data-match-note]')).toBeHidden();
     }
     for (const i of [1, 2]) {
-      await expect(icon(left(page, i), 'close')).toHaveCount(1);
-      await expect(icon(left(page, i), 'check')).toHaveCount(0);
+      await expect(icon(matchLeft(page, i), 'close')).toHaveCount(1);
+      await expect(icon(matchLeft(page, i), 'check')).toHaveCount(0);
     }
-    const notes = [left(page, 1).locator('[data-match-note]'), left(page, 2).locator('[data-match-note]')];
+    const notes = [matchLeft(page, 1).locator('[data-match-note]'), matchLeft(page, 2).locator('[data-match-note]')];
     for (const note of notes) await expect(note).toContainText('正解：');
     expect(await mathTexts(notes[0])).toEqual([match.right[1]]);
     expect(await mathTexts(notes[1])).toEqual([match.right[2]]);
     // 正誤のアイコンに添える読み上げ用の文言
-    await expect(left(page, 0).getByText('正解', { exact: true })).toHaveCount(1);
-    await expect(left(page, 1).getByText('不正解', { exact: true })).toHaveCount(1);
+    await expect(matchLeft(page, 0).getByText('正解', { exact: true })).toHaveCount(1);
+    await expect(matchLeft(page, 1).getByText('不正解', { exact: true })).toHaveCount(1);
     // 正解の相手の本文の図は、要素のIDが重複しないよう複製せず、代替テキストに置き換える
-    await expect(right(page, 2).locator('.oslaf-figure')).toHaveCount(1);
+    await expect(matchRight(page, 2).locator('.oslaf-figure')).toHaveCount(1);
     await expect(notes[1].locator('.oslaf-figure, svg[id], [id]')).toHaveCount(0);
     await expect(notes[1]).toContainText(match.figureAlt);
   });
@@ -442,7 +430,7 @@ test.describe('組み合わせ', () => {
     await page.setViewportSize({ width: 400, height: 800 });
     await openMatch(page);
 
-    const [l, r] = [await left(page, 0).boundingBox(), await matchItems(page, '右列').nth(0).boundingBox()];
+    const [l, r] = [await matchLeft(page, 0).boundingBox(), await matchItems(page, '右列').nth(0).boundingBox()];
     expect(Math.abs(l!.y - r!.y)).toBeLessThan(1);
     expect(r!.x).toBeGreaterThan(l!.x + l!.width - 1);
     await expectNoHorizontalScroll(page);

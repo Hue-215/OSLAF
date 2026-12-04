@@ -193,7 +193,7 @@ export interface SessionUser {
   image: string | null;
 }
 
-export interface SessionResult {
+interface SessionResult {
   /** ログイン中のユーザー。未ログインでは undefined */
   user: SessionUser | undefined;
   /** セッションを延長した場合の、セッションのCookieの Set-Cookie。ブラウザの Cookie の期限も延ばすため、応答に加える */
@@ -204,7 +204,7 @@ export interface SessionResult {
  * ログイン中のユーザーを取得する。refresh が true の場合は、Better Auth の既定の条件（前回の延長から1日以上）で
  * セッションを延長する（docs/auth.md#サーバーの構成）。延長したときは、setCookies を応答に加える必要がある
  */
-export async function getSession(
+async function getSession(
   config: EnabledAuthConfig,
   db: Database,
   headers: Headers,

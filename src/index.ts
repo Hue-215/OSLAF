@@ -113,9 +113,7 @@ export default function oslaf(options: OslafOptions): AstroIntegration {
         for (const subject of curriculum.subjects) addWatchFile(join(subject.dir, 'subject.yaml'));
 
         const lessonFiles = new Set(
-          curriculum.subjects.flatMap((subject) =>
-            subject.units.flatMap((unit) => unit.lessons.map((lesson) => lessonKey(join(subject.dir, unit.id, `${lesson.id}.mdx`)))),
-          ),
+          curriculum.subjects.flatMap((subject) => subject.units.flatMap((unit) => unit.lessons.map((lesson) => lessonKey(lesson.file)))),
         );
 
         const cacheDir = join(root, 'node_modules/.cache/oslaf/typst');

@@ -408,6 +408,30 @@ const failures: FailureCase[] = [
     file: 'curriculum.yaml',
     reason: 'subjects',
   },
+  {
+    name: 'curriculum.yaml の構文の誤り（構文の誤りのみを表示する）',
+    files: { 'curriculum.yaml': 'subjects: [\n' },
+    file: 'curriculum.yaml',
+    reason: 'Invalid YAML syntax',
+  },
+  {
+    name: 'curriculum.yaml が空',
+    files: { 'curriculum.yaml': '' },
+    file: 'curriculum.yaml',
+    reason: 'Must be a mapping',
+  },
+  {
+    name: 'subject.yaml の構文の誤り（構文の誤りのみを表示する）',
+    files: curriculumWith({ 'a/subject.yaml': 'name: [\n' }),
+    file: 'a/subject.yaml',
+    reason: 'Invalid YAML syntax',
+  },
+  {
+    name: 'subject.yaml が空',
+    files: curriculumWith({ 'a/subject.yaml': '' }),
+    file: 'a/subject.yaml',
+    reason: 'Must be a mapping',
+  },
   // frontmatter
   {
     name: 'frontmatter の title がない',

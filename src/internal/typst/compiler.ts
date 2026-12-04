@@ -2,8 +2,9 @@
 // コンパイラーは子プロセスで動かし、時間の上限で停止する。科目のソースを信頼しないため、子プロセスの環境変数で、
 // パッケージを同梱のものに限り（フォントも同梱のものに限るのは Linux のみ）、ネットワークからの取得を失敗させる
 import { type ChildProcess, fork } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { availableParallelism, platform, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -303,6 +304,19 @@ export interface CacheOptions {
   cacheDir: string;
 }
 
+/** 変換処理のファイルの内容ごとの、typst.ts の版と同梱物を合わせたハッシュ。数式ごとに大きな文字列をハッシュし直さないよう、1回だけ求める */
+const converterDigests = new Map<string, string>();
+function converterDigest(converterSource: string): string {
+  let digest = converterDigests.get(converterSource);
+  if (digest === undefined) {
+    digest = createHash('sha256')
+      .update(JSON.stringify([converterSource, compilerVersion, bundleHash()]))
+      .digest('hex');
+    converterDigests.set(converterSource, digest);
+  }
+  return digest;
+}
+
 /**
  * 変換の結果をキャッシュから返すか、変換して保存する。キーは、種類・ソース・変換処理のファイルの内容・typst.ts の版・
  * 同梱のパッケージとフォントの内容（docs/content-schema.md#キャッシュ）
@@ -315,23 +329,26 @@ export async function cached(
   convert: () => Promise<string>,
 ): Promise<string> {
   const key = createHash('sha256')
-    .update(JSON.stringify([kind, source, converterSource, compilerVersion, bundleHash()]))
+    .update(JSON.stringify([kind, source, converterDigest(converterSource)]))
     .digest('hex');
   const path = join(options.cacheDir, `${key}.${kind === 'figure' ? 'svg' : 'html'}`);
-  if (existsSync(path)) {
-    try {
-      return readFileSync(path, 'utf8');
-    } catch (error) {
+  try {
+    return await readFile(path, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
       throw new TypstError(`Cannot read the conversion result from the cache (${options.cacheDir}) (${(error as Error).message})`);
     }
   }
   const output = await convert();
+  // 同じソースを並行して変換した場合（同じMDXの同じ数式など）も衝突しないよう、書き込みごとに別のファイルにする
+  const partial = `${path}.${process.pid}.${randomUUID()}.tmp`;
   try {
-    mkdirSync(dirname(path), { recursive: true });
-    const partial = `${path}.${process.pid}.tmp`;
-    writeFileSync(partial, output);
-    renameSync(partial, path);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(partial, output);
+    await rename(partial, path);
   } catch (error) {
+    // 一時ファイルは書き込みごとに名前が異なるため、失敗した場合は消す（消せない場合も、保存の失敗を伝える）
+    await rm(partial, { force: true }).catch(() => {});
     throw new TypstError(`Cannot save the conversion result to the cache (${options.cacheDir}) (${(error as Error).message})`);
   }
   return output;

@@ -1,31 +1,16 @@
 // 開発サーバーでのファイルの監視（docs/content-schema.md#ビルド時の検証）。
 // subject.yaml の変更の反映と、検証の誤りのあるレッスンの扱いを確認する。
 // Gitで管理している examples/subject を書き換えないよう、一時ディレクトリへのコピーで実行する
-import { spawn } from 'node:child_process';
 import { cpSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { blockExternal } from '../helpers/server.ts';
+import { blockExternal, type SpawnedServer } from '../helpers/server.ts';
+import { startStatic } from '../helpers/static.ts';
 import { exampleDirs } from './global-setup.ts';
 
-async function freePort(): Promise<number> {
-  return new Promise((resolve) => {
-    const server = createServer();
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address();
-      server.close(() => resolve(typeof address === 'object' && address ? address.port : 0));
-    });
-  });
-}
-
-interface DevServer {
+interface DevServer extends SpawnedServer {
   dir: string;
-  origin: string;
-  /** 標準出力と標準エラー出力をつなげたもの */
-  log(): string;
-  stop(): Promise<void>;
 }
 
 /** examples/subject のコピーで開発サーバーを起動し、path のページがステータス200を返すまで待つ。起動に失敗した場合はサーバーを止める */
@@ -35,33 +20,15 @@ async function startDevServer(path: string): Promise<DevServer> {
   cpSync(exampleDirs.subject, dir, { recursive: true, filter: (src) => !skip.has(basename(src)) });
   symlinkSync(join(exampleDirs.subject, 'node_modules'), join(dir, 'node_modules'), 'dir');
 
-  const port = await freePort();
-  const child = spawn(process.execPath, ['node_modules/astro/bin/astro.mjs', 'dev', '--port', String(port), '--host', '127.0.0.1'], {
-    cwd: dir,
-    env: { ...process.env, ASTRO_TELEMETRY_DISABLED: '1', NO_COLOR: '1', OSLAF_DB_PATH: join(dir, 'data/oslaf.db') },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  let log = '';
-  child.stdout?.on('data', (chunk) => (log += chunk));
-  child.stderr?.on('data', (chunk) => (log += chunk));
-  const exited = new Promise((resolve) => child.once('exit', resolve));
-  const server: DevServer = {
-    dir,
-    origin: `http://127.0.0.1:${port}`,
-    log: () => log,
-    stop: async () => {
-      child.kill();
-      await exited;
-    },
-  };
+  const server = { ...(await startStatic(dir, 'dev', { OSLAF_DB_PATH: join(dir, 'data/oslaf.db') })), dir };
   try {
     await expect
       .poll(
         async () =>
-          fetch(`${server.origin}${path}`)
+          fetch(`${server.url}${path}`)
             .then((r) => r.status)
             .catch(() => 0),
-        { timeout: 90_000, message: log },
+        { timeout: 90_000, message: server.log() },
       )
       .toBe(200);
   } catch (error) {
@@ -77,7 +44,7 @@ test('開発サーバーの起動中に subject.yaml のユニット名を変更
   test.setTimeout(180_000);
   const server = await startDevServer('/math/');
   const yamlPath = join(server.dir, 'subject.yaml');
-  const url = `${server.origin}/math/`;
+  const url = `${server.url}/math/`;
   const firstUnit = page.locator('main h2').first();
 
   try {
@@ -117,7 +84,7 @@ test('開発サーバーで、検証の誤りのあるレッスンには直前�
   const withExpression = (flag: string) => (source: string) =>
     source.replace('</Explain>', `\n{(() => { console.log('${flag}'); return '${flag}' })()}\n</Explain>`);
   const fetchLesson = async () => {
-    const response = await fetch(`${server.origin}${lessonPath}`);
+    const response = await fetch(`${server.url}${lessonPath}`);
     return { status: response.status, html: await response.text() };
   };
   /**

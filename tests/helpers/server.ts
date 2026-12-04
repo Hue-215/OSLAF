@@ -26,6 +26,9 @@ export interface CompletionRow {
   completed_at: number;
 }
 
+/** 完了の記録の全行を読むSQL。SQLite と D1（tests/helpers/cloudflare.ts）で共有する */
+export const COMPLETION_ROWS_SQL = 'SELECT user_id, lesson_id, completed_at FROM lesson_completions ORDER BY lesson_id';
+
 export interface TestServer {
   url: string;
   dbPath: string;
@@ -137,9 +140,7 @@ export async function startServer(projectDir: string, options: StartServerOption
     rows: () =>
       withDb(dbPath, (db) => {
         if (!hasTable(db)) return [];
-        return db
-          .prepare('SELECT user_id, lesson_id, completed_at FROM lesson_completions ORDER BY lesson_id')
-          .all() as unknown as CompletionRow[];
+        return db.prepare(COMPLETION_ROWS_SQL).all() as unknown as CompletionRow[];
       }),
     clear: () =>
       withDb(dbPath, (db) => {

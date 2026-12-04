@@ -1,7 +1,8 @@
 // 数式の変換結果（MathML）の検査（docs/content-schema.md#数式のmathmlの検査）。
 // Typst の数式の中には #html.elem などで任意のHTMLの要素を書けるため、書ける要素・属性・値の列挙で検査する
-import type { Element, ElementContent } from 'hast';
-import { find, html as htmlSchema } from 'property-information';
+import type { Element } from 'hast';
+import { html as htmlSchema } from 'property-information';
+import { attributeName, isElement, stringValue } from '../hast.ts';
 
 const EM = /^\d+(\.\d+)?em$/;
 const BOOLEAN = /^(true|false)$/;
@@ -47,11 +48,6 @@ const MATH_ELEMENTS: Readonly<Record<string, Readonly<Record<string, (value: str
   mprescripts: {},
 };
 
-const isElement = (node: ElementContent): node is Element => node.type === 'element';
-/** 構文木のプロパティ名（className など）を、属性名（class）に戻す */
-const attributeName = (property: string) => find(htmlSchema, property).attribute;
-const stringValue = (value: unknown) => (Array.isArray(value) ? value.join(' ') : String(value));
-
 /** MathML の構文木（ルートの math 要素）の、書けない要素・属性・値の誤りを返す。書けない要素の中身は検査しない */
 export function checkMathml(root: Element): string[] {
   const issues: string[] = [];
@@ -63,7 +59,7 @@ export function checkMathml(root: Element): string[] {
     }
     for (const [property, value] of Object.entries(element.properties)) {
       if (value === undefined || value === null || value === false) continue;
-      const name = attributeName(property);
+      const name = attributeName(htmlSchema, property);
       const valid = attributes[name] ?? GLOBAL_ATTRIBUTES[name];
       if (!valid?.(stringValue(value))) issues.push(`The ${name} attribute of ${element.tagName} is not allowed in math`);
     }

@@ -28,14 +28,12 @@ export const isFigureSource = (path: string): boolean => extname(path).toLowerCa
 const PREAMBLE = readTypstSibling('./preamble.typ');
 const PREAMBLE_LINES = PREAMBLE.split('\n').length - 1;
 
-/** 変換処理のファイル（このモジュール、キャッシュの前に適用する svg.ts、前文、共通の処理）の内容 */
+/** 変換処理のファイル（このモジュール、キャッシュの前に適用する svg.ts とその補助関数、前文、共通の処理）の内容 */
 const CONVERTER_SOURCE = [
-  ...['./render.ts', './svg.ts'].map((path) => readFileSync(new URL(path, import.meta.url), 'utf8')),
+  ...['./render.ts', './svg.ts', '../hast.ts'].map((path) => readFileSync(new URL(path, import.meta.url), 'utf8')),
   PREAMBLE,
   COMMON_CONVERTER_SOURCE,
 ].join('\0');
-
-export type RenderOptions = CacheOptions;
 
 /** 図のソースを変換する。失敗は、図のソースのパスを付けた FigureError とする（TypstError は renderFigure で置き換える） */
 async function convert(sourcePath: string, source: string): Promise<string> {
@@ -54,7 +52,7 @@ async function convert(sourcePath: string, source: string): Promise<string> {
 }
 
 /** 図のソースをSVGに変換する。<svg から始まり、色とIDは加工前（transformSvg を通す前）のもの */
-export async function renderFigure(sourcePath: string, options: RenderOptions): Promise<string> {
+export async function renderFigure(sourcePath: string, options: CacheOptions): Promise<string> {
   if (!isFigureSource(sourcePath)) throw new FigureError(`${sourcePath}: The figure source must have the extension .typ`);
   let source: string;
   try {

@@ -1,11 +1,12 @@
 // 図の変換と、Typst の変換の制限（docs/content-schema.md#図の変換、docs/content-schema.md#変換の制限）
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { expectedFailures } from '../../src/internal/errors.ts';
 import { FigureError, renderFigure } from '../../src/internal/figures/render.ts';
-import { limits } from '../../src/internal/typst/compiler.ts';
+import { cached, limits } from '../../src/internal/typst/compiler.ts';
 
 function workspace() {
   const dir = mkdtempSync(join(tmpdir(), 'oslaf-render-'));
@@ -92,6 +93,59 @@ describe('renderFigure', () => {
 
     expect(svg).toContain('#0000004c');
     expect(svg).not.toContain('#cccccc');
+  });
+});
+
+describe('cached', () => {
+  it('同じソースを並行して変換しても、キャッシュの保存が衝突しない（同じMDXの同じ数式など）', async () => {
+    const cacheDir = join(mkdtempSync(join(tmpdir(), 'oslaf-cache-')), 'cache');
+    const outputs = await Promise.all(
+      Array.from({ length: 5 }, () => cached({ cacheDir }, 'math-inline', 'x', 'converter', async () => '<math></math>')),
+    );
+    expect(outputs).toEqual(Array(5).fill('<math></math>'));
+    const files = readdirSync(cacheDir);
+    expect(files).toEqual([expect.stringMatching(/^[0-9a-f]{64}\.html$/)]);
+    expect(readFileSync(join(cacheDir, files[0]), 'utf8')).toBe('<math></math>');
+  });
+
+  it('2回目は変換せずにキャッシュを返し、変換処理のファイルの内容が異なると変換し直す', async () => {
+    const cacheDir = join(mkdtempSync(join(tmpdir(), 'oslaf-cache-')), 'cache');
+    const convert = vi.fn(async () => '<math>1</math>');
+    expect(await cached({ cacheDir }, 'math-inline', 'x', 'converter-a', convert)).toBe('<math>1</math>');
+    expect(await cached({ cacheDir }, 'math-inline', 'x', 'converter-a', async () => '<math>2</math>')).toBe('<math>1</math>');
+    expect(convert).toHaveBeenCalledTimes(1);
+
+    expect(await cached({ cacheDir }, 'math-inline', 'x', 'converter-b', async () => '<math>3</math>')).toBe('<math>3</math>');
+    expect(readdirSync(cacheDir)).toHaveLength(2);
+  });
+
+  it('キャッシュを読めない場合（ファイルがない場合以外）は、変換せずに誤りとする', async () => {
+    const cacheDir = join(mkdtempSync(join(tmpdir(), 'oslaf-cache-')), 'cache');
+    await cached({ cacheDir }, 'math-inline', 'x', 'converter', async () => '<math></math>');
+    const [file] = readdirSync(cacheDir);
+    rmSync(join(cacheDir, file));
+    mkdirSync(join(cacheDir, file));
+    const convert = vi.fn(async () => '<math></math>');
+
+    await expect(cached({ cacheDir }, 'math-inline', 'x', 'converter', convert)).rejects.toThrow(
+      /^Cannot read the conversion result from the cache/,
+    );
+    expect(convert).not.toHaveBeenCalled();
+  });
+});
+
+describe('expectedFailures', () => {
+  const rejected = (reason: unknown): PromiseSettledResult<unknown> => ({ status: 'rejected', reason });
+
+  it('想定した誤りを集め、成功した結果は含めない', () => {
+    const error = new FigureError('a');
+    expect(expectedFailures([{ status: 'fulfilled', value: 1 }, rejected(error)], FigureError)).toEqual([error]);
+  });
+
+  it.each([undefined, null, '', new Error('other')])('想定外の値（%s）は、そのまま投げる', (reason) => {
+    expect(() => expectedFailures([rejected(new FigureError('a')), rejected(reason)], FigureError)).toThrow(
+      reason instanceof Error ? reason : undefined,
+    );
   });
 });
 

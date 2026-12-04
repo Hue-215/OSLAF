@@ -5,6 +5,8 @@ import type { Element, ElementContent, Parent, Root } from 'hast';
 import { fromHtml } from 'hast-util-from-html';
 import { visit } from 'unist-util-visit';
 import type { VFile } from 'vfile';
+import { expectedFailures } from '../errors.ts';
+import { hasClass, isElement } from '../hast.ts';
 import {
   type CacheOptions,
   COMMON_CONVERTER_SOURCE,
@@ -24,19 +26,12 @@ export class MathError extends Error {
   }
 }
 
-/** 変換処理のファイル（このモジュール、検査、共通の処理）の内容 */
+/** 変換処理のファイル（このモジュール、検査とその補助関数、共通の処理）の内容 */
 const CONVERTER_SOURCE = [
-  ...['./rehype-math.ts', './mathml.ts'].map((path) => readFileSync(new URL(path, import.meta.url), 'utf8')),
+  ...['./rehype-math.ts', './mathml.ts', '../hast.ts'].map((path) => readFileSync(new URL(path, import.meta.url), 'utf8')),
   COMMON_CONVERTER_SOURCE,
 ].join('\0');
 
-export type RehypeMathOptions = CacheOptions;
-
-const isElement = (node: ElementContent): node is Element => node.type === 'element';
-const hasClass = (element: Element, name: string): boolean => {
-  const value = element.properties.className;
-  return Array.isArray(value) && value.includes(name);
-};
 function textOf(element: Element): string {
   return element.children
     .map((child) => {
@@ -68,7 +63,7 @@ function singleMath(html: string): Element | undefined {
 const withoutPosition = (diagnostic: TypstDiagnostic): string => formatDiagnostic({ ...diagnostic, position: undefined });
 
 /** 1つの数式を変換し、検査した math 要素を返す。警告は warn に渡す（変換したときのみ） */
-async function convertMath(value: string, display: boolean, options: RehypeMathOptions, warn: (message: string) => void): Promise<Element> {
+async function convertMath(value: string, display: boolean, options: CacheOptions, warn: (message: string) => void): Promise<Element> {
   // Typst では、前後に空白を置いた $ ... $ がディスプレイ数式となる
   const source = display ? `$ ${value} $` : `$${value.trim()}$`;
   const html = await cached(options, display ? 'math-display' : 'math-inline', value, CONVERTER_SOURCE, async () => {
@@ -92,7 +87,7 @@ interface Target {
   display: boolean;
 }
 
-export default function rehypeMath(options: RehypeMathOptions) {
+export default function rehypeMath(options: CacheOptions) {
   return async (tree: Root, file: VFile) => {
     const targets: Target[] = [];
     visit(tree, 'element', (element: Element, _index, parent) => {
@@ -128,9 +123,7 @@ export default function rehypeMath(options: RehypeMathOptions) {
         }
       }),
     );
-    const failures = results.flatMap((result) => (result.status === 'rejected' ? [result.reason as unknown] : []));
-    const other = failures.find((reason) => !(reason instanceof MathError));
-    if (other) throw other;
-    if (failures.length > 0) throw new MathError(failures.map((reason) => (reason as MathError).message).join('\n'));
+    const failures = expectedFailures(results, MathError);
+    if (failures.length > 0) throw new MathError(failures.map((failure) => failure.message).join('\n'));
   };
 }
