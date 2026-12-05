@@ -22,7 +22,7 @@ export const server = {
         // 延長したセッションの Set-Cookie（無効なセッションの削除を含む）は、ミドルウェアが Action の応答に加える
         return await completeLesson(lessonId, { lessonIds, auth: context.locals.oslafAuth });
       } catch (error) {
-        // completeLesson が投げるのはこの2つのみ。Astro は ActionError 以外の例外のメッセージをクライアントに返すため、変換する
+        // completeLesson が投げるのはこの2つのみ。Astro は ActionError 以外の例外を INTERNAL_SERVER_ERROR にするため、code（NOT_FOUND）を保つよう変換する
         if (error instanceof LessonNotFoundError || error instanceof LessonCompletionFailedError) {
           throw new ActionError({ code: error.code, message: error.message });
         }
