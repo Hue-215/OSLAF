@@ -3,14 +3,12 @@
 import type { RequestAuth } from './auth-runtime.ts';
 import { LessonNotFoundError, recordCompletion } from './progress.ts';
 
-/** 記録に失敗した場合にクライアントへ返すメッセージ。DBとドライバーのエラーのメッセージを返さないため、汎用の文言とする */
-export const COMPLETION_FAILED_MESSAGE = 'Failed to record the lesson completion';
-
+/** 記録の失敗。クライアントにDBとドライバーのエラーのメッセージを返さないため、メッセージは汎用の文言とする */
 export class LessonCompletionFailedError extends Error {
   readonly code = 'INTERNAL_SERVER_ERROR';
 
   constructor() {
-    super(COMPLETION_FAILED_MESSAGE);
+    super('Failed to record the lesson completion');
     this.name = 'LessonCompletionFailedError';
   }
 }
