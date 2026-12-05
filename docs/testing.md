@@ -24,7 +24,7 @@
 | `npm run lint` | リンター・整形・importの並びの検査（[静的な検査](#静的な検査)） |
 | `npm run format` | 整形・importの並び・安全な自動修正を適用する（[静的な検査](#静的な検査)） |
 
-`examples/`のプロジェクトは、テストの前に`npm install --install-links`でインストールする。
+`examples/`のプロジェクトは、テストの前に`npm install --install-links --ignore-scripts`でインストールする。ロックファイルで依存を固定しないため、依存のインストールスクリプトを実行しない。依存のうちインストールスクリプトを持つesbuildとworkerdは、スクリプトを実行しなくてもE2Eが成功することを、npm 10（CIのNode.js 22に付属する版）で確認した（2026-12-05）。
 
 テストが起動する`astro dev`・`astro preview`は、`ASTRO_DEV_BACKGROUND=0`・`ASTRO_PREVIEW_BACKGROUND=0`で実行し、フォアグラウンドで動かす。Astroは、AIエージェント（Claude Codeなど）からの実行を検出すると、サーバーを別のプロセスに切り離して起動する。その場合、テストがサーバーの出力を読めず、停止もできないためである。
 
@@ -156,4 +156,4 @@ GitHub Actionsで、pull requestと`develop`・`main`へのpushのたびに次�
 | --- | --- |
 | `test` | ランナーで型チェック、リンター、ライセンスの確認と、単体・ビルド・E2Eのテストを実行する。E2Eの前に、PlaywrightのChromiumを導入する |
 
-ジョブ名の`test`は、公開後のブランチのRulesetで必須のチェックとして参照する（[ブランチとタグの保護](repository.md#ブランチとタグの保護)）。ジョブ名を変える場合は、Rulesetも変更する。変更しないと、PRを取り込めなくなる。ワークフローのアクションは、コミットのSHAで固定する（[アクションの固定](repository.md#アクションの固定)）。
+ジョブ名の`test`は、公開後のブランチのRulesetで必須のチェックとして参照する（[ブランチとタグの保護](repository.md#ブランチとタグの保護)）。ジョブ名を変える場合は、Rulesetも変更する。変更しないと、PRを取り込めなくなる。ワークフローのアクションは、コミットのSHAで固定する（[アクションの固定](repository.md#アクションの固定)）。ワークフローの`GITHUB_TOKEN`の権限は`contents: read`のみとし、checkoutは認証情報を残さない（`persist-credentials: false`）。リポジトリの既定の権限が変わった場合の備えである。

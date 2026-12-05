@@ -92,11 +92,14 @@ describe('CI', () => {
     'continue-on-error'?: unknown;
   }
   interface Step extends Conditions {
+    uses?: string;
     run?: string;
+    with?: Record<string, unknown>;
   }
   const workflow = parse(readFileSync(join(repoRoot, '.github/workflows/ci.yml'), 'utf8')) as {
+    permissions?: unknown;
     defaults?: unknown;
-    jobs: { test: Conditions & { defaults?: unknown; steps: Step[] } };
+    jobs: { test: Conditions & { permissions?: unknown; defaults?: unknown; steps: Step[] } };
   };
   const job = workflow.jobs.test;
 
@@ -132,4 +135,16 @@ describe('CI', () => {
       expectNotIgnored(step);
     },
   );
+
+  it('permissions が contents: read のみで、ジョブごとに指定しない', () => {
+    expect(workflow.permissions).toEqual({ contents: 'read' });
+    expect(job.permissions).toBeUndefined();
+  });
+
+  it('すべての actions/checkout が persist-credentials: false である', () => {
+    const checkouts = job.steps.filter((step) => step.uses?.split('@')[0] === 'actions/checkout');
+
+    expect(checkouts.length).toBeGreaterThan(0);
+    for (const step of checkouts) expect(step.with?.['persist-credentials']).toBe(false);
+  });
 });
