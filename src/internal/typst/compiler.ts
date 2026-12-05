@@ -280,7 +280,7 @@ const DOWNLOAD = /packages\.typst\.org\/preview\/([a-z0-9-]+)-([0-9.]+)\.tar\.gz
  * 制御文字（Unicode の一般カテゴリ Cc）を \u{1b} の形にする（docs/content-schema.md#失敗）。
  * 科目のソースの文字列が、ANSI エスケープとしてログに出力されたり、1件の誤りが複数の行に分かれたりしないようにする
  */
-const escapeControls = (text: string): string => text.replace(/\p{Cc}/gu, (char) => `\\u{${(char.codePointAt(0) ?? 0).toString(16)}}`);
+const escapeControls = (text: string): string => text.replace(/\p{Cc}/gu, (char) => `\\u{${char.charCodeAt(0).toString(16)}}`);
 
 /** 診断の1件を1行にする。同梱していないパッケージの取得の失敗は、同梱の版の一覧を表示する */
 export function formatDiagnostic(diagnostic: TypstDiagnostic): string {
