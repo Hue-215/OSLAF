@@ -83,7 +83,13 @@ D1（[Issue #36](https://github.com/Hue-215/OSLAF/issues/36)）
 
 完了画面に進むと、押した主ボタンが記録中に無効になるため、フォーカスを完了画面の見出しに移す。
 
-`completeLesson`の入力は`{ lessonId: string }`（レッスンの完全ID）、出力は`{ saved: boolean }`とし、教材にないIDでは`NOT_FOUND`の`ActionError`を返す。`saved`は、記録した場合（既に行がある場合を含む）に`true`、未ログインのため記録しなかった場合に`false`とする。教材にないIDの判定は、ログインの状態によらず先に行う。記録の処理は、DB、ユーザー（未ログインは「なし」）、レッスンのIDの一覧を受け取る関数に分離し、Actionはユーザーを取得してその関数を呼ぶだけとする。
+`completeLesson`の入力は`{ lessonId: string }`（レッスンの完全ID）、出力は`{ saved: boolean }`とし、教材にないIDでは`NOT_FOUND`の`ActionError`を返す。`saved`は、記録した場合（既に行がある場合を含む）に`true`、未ログインのため記録しなかった場合に`false`とする。記録の処理は、DB、ユーザー（未ログインは「なし」）、レッスンのIDの一覧を受け取る関数に分離する。Actionの処理は次の順に行う（[Issue #96](https://github.com/Hue-215/OSLAF/issues/96)、[Issue #97](https://github.com/Hue-215/OSLAF/issues/97)）。
+
+1. 教材にないIDでは、`NOT_FOUND`の`ActionError`を、メッセージ`Lesson "<lessonId>" is not in the curriculum`で返す。ログインの状態によらず、認証の解決（`locals.oslafAuth()`）より前に判定する
+2. 認証を解決し、記録の関数を呼ぶ
+3. 2のエラーは、種類によらず、サーバーのログに`[oslaf] Failed to record the completion of lesson "<lessonId>"`と原因のエラーを出し、`INTERNAL_SERVER_ERROR`の`ActionError`を汎用のメッセージ`Failed to record the lesson completion`で返す。DBとドライバーのエラーのメッセージを、クライアントに返さないため
+
+1の判定を先に行うため、ログに出る`lessonId`は教材の完全ID（[ID](content-schema.md#id)の文字のみ）に限られ、要求から任意の文字列をログに書けない。Actionの処理（1〜3）は、単体テストで確認するため、`astro:`の仮想モジュールに依存しない関数に分離し、Actionはその関数の例外を`ActionError`に変換するだけとする。
 
 ## ブラウザ保存の構成
 
@@ -215,6 +221,7 @@ Cookieの有効期限は1年とし、値を保存するたびに延長する。�
 | 進捗のデータ | 教材にないレッスンの行が、ユニットの状態と完了数に含まれない |
 | 進捗のデータ | `lesson_completions`の、Drizzleの定義と`CREATE_TABLES`で作成したテーブルで、列名・型・NOT NULL・一意制約・主キーが一致する（単体） |
 | 画面の描画とサーバーとの通信 | `completeLesson`が、存在しないレッスンでエラーを返し、行を追加しない |
+| 画面の描画とサーバーとの通信 | `completeLesson`の処理の関数が、存在しないレッスンでは認証を解決せず、ログを出さない。認証の解決と記録のエラーでは、汎用のメッセージのエラーとし、ログに`lessonId`と原因のエラーを出す（単体） |
 | 画面の描画とサーバーとの通信 | 完了画面の「閉じる」が、`completeLesson`の応答まで無効になる |
 | 画面の描画とサーバーとの通信 | `completeLesson`のエラー時に、完了画面に保存の失敗と再試行のボタンが表示され、再試行の成功で行が追加される |
 | 表示状態の保存 | ユニット一覧を表示すると前回の科目が保存され、起動時にその科目のユニット一覧が表示される |
