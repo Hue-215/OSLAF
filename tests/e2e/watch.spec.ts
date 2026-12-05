@@ -1,7 +1,8 @@
 // 開発サーバーでのファイルの監視（docs/content-schema.md#ビルド時の検証、#レッスンの読み込み）。
 // subject.yaml の変更の反映と、検証の誤りのあるレッスン・削除したレッスンの扱いを確認する。
+// 開発サーバーがDBのファイルを配信しないこと（docs/progress.md#dbの実装）も、同じ開発サーバーの起動の方法で確認する。
 // Gitで管理している examples/subject を書き換えないよう、一時ディレクトリへのコピーで実行する
-import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { expect, test } from '@playwright/test';
@@ -74,6 +75,25 @@ test('開発サーバーの起動中に subject.yaml のユニット名を変更
         { timeout: 90_000, message: server.log() },
       )
       .toBe('三角関数（変更）');
+  } finally {
+    await server.stop();
+  }
+});
+
+test('開発サーバーが、SQLiteのDBのファイルを配信しない', async () => {
+  test.setTimeout(180_000);
+  // ユニット一覧は進捗をDBから読むため、表示した時点でDBのファイルがある
+  const server = await startDevServer('/math/');
+  const dbPath = join(server.dir, 'data/oslaf.db');
+
+  try {
+    expect(existsSync(dbPath)).toBe(true);
+    // DBのファイルを加えても、Viteの既定の server.fs.deny が引き継がれる（.env は変更すると再起動するため、*.pem で確認する）
+    writeFileSync(join(server.dir, 'secret.pem'), 'secret\n');
+    for (const path of ['/data/oslaf.db', '/data/oslaf.db?raw', `/@fs${dbPath}`, '/secret.pem']) {
+      const response = await fetch(`${server.url}${path}`);
+      expect(response.status, path).toBe(403);
+    }
   } finally {
     await server.stop();
   }
