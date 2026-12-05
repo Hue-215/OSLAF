@@ -54,6 +54,40 @@ describe('対象とする要求', () => {
     expect(context.locals.oslafAuth).toBeUndefined();
     expect(resolver).not.toHaveBeenCalled();
   });
+
+  // Astro は全てのルートでフォームの Action を処理するため、認証の文脈のない Action の実行を防ぐ（Issue #96）
+  it.each([
+    ['POST で値がある', 'http://localhost/api/auth/x?_action=completeLesson', 'POST'],
+    ['値が空', 'http://localhost/api/auth/x?_action=', 'POST'],
+    ['GET', 'http://localhost/api/auth/get-session?_action=completeLesson', 'GET'],
+  ])(
+    'Better Auth のエンドポイントでクエリに _action がある要求（%s）は、next() も解決も呼ばずに本文なしの404を返す',
+    async (_, url, method) => {
+      const { resolver, run } = setup();
+      const context = fakeContext({ request: new Request(url, { method }), routePattern: '/api/auth/[...all]' });
+      const next = vi.fn(async () => new Response('body'));
+
+      const response = await run(context, next);
+
+      expect(response.status).toBe(404);
+      expect(response.body).toBeNull();
+      expect(next).not.toHaveBeenCalled();
+      expect(context.locals.oslafAuth).toBeUndefined();
+      expect(resolver).not.toHaveBeenCalled();
+    },
+  );
+
+  it('ほかのルートでは、クエリに _action があっても next() を呼び、locals.oslafAuth を置く', async () => {
+    const { run } = setup();
+    const context = fakeContext({ request: new Request('http://localhost/math/?_action=completeLesson', { method: 'POST' }) });
+    const next = vi.fn(async () => new Response('body'));
+
+    const response = await run(context, next);
+
+    expect(next).toHaveBeenCalledOnce();
+    expect(await response.text()).toBe('body');
+    expect(context.locals.oslafAuth).toBeTypeOf('function');
+  });
 });
 
 describe('認証の解決', () => {

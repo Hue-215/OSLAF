@@ -6,6 +6,9 @@ import type { ProgressStorage } from '../index.ts';
 /** Better Auth のエンドポイント。Better Auth 自身が Set-Cookie を返し、ログアウトなどの要求自体がセッションを変更するため、対象外とする */
 const AUTH_API_ROUTE = '/api/auth/[...all]';
 
+/** Astro のフォームの Action の名前のクエリ（Astro の ACTION_QUERY_PARAMS.actionName と同じ値。astro: の仮想モジュールに依存しないため、定数を読み込まない） */
+const ACTION_QUERY_PARAM = '_action';
+
 /** 応答の確定より後に、locals.oslafAuth を初めて呼んだ場合の誤り */
 export const LATE_CALL_MESSAGE =
   '[oslaf] locals.oslafAuth() was called after the response headers were finalized. Call it in the page frontmatter or the action handler';
@@ -25,7 +28,13 @@ export function createAuthMiddleware<Auth extends { setCookies: readonly string[
 ): MiddlewareHandler {
   return async (context, next) => {
     // 静的に生成するページは、ビルド時の生成でもミドルウェアを通る
-    if (context.isPrerendered || context.routePattern === AUTH_API_ROUTE) return next();
+    if (context.isPrerendered) return next();
+    if (context.routePattern === AUTH_API_ROUTE) {
+      // Astro は要求ごとに描画する全てのルートでフォームの Action（?_action=<名前>）を処理するため、認証の文脈のない Action の実行を防ぐ。
+      // Astro の内部の条件（POST で値が空でない）に依存しないよう、キーの有無のみで判定する
+      if (new URL(context.request.url).searchParams.has(ACTION_QUERY_PARAM)) return new Response(null, { status: 404 });
+      return next();
+    }
 
     let auth: Promise<Auth> | undefined;
     let finalized = false;
