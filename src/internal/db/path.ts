@@ -1,6 +1,6 @@
 // SQLiteのDBのファイルのパス（docs/progress.md#dbの実装）。integrationが設定時に読むため、node:sqlite を読み込まない
 import { realpathSync } from 'node:fs';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 
 /** DBのファイルのパス。OSLAF_DB_PATH、省略時は data/oslaf.db。相対パスは作業ディレクトリを基準とする */
 export function resolveDbPath(env: Record<string, string | undefined> = process.env, cwd = process.cwd()): string {
@@ -18,15 +18,12 @@ const SQLITE_FILE_SUFFIXES = ['', '-journal', '-wal', '-shm'];
  * ENOENT以外の理由で解決できない場合は、元のパスを返す（Viteも同じ理由で解決できず、そのパスで読めないため）
  */
 function realPathOf(path: string): string {
-  let existing = path;
-  while (true) {
-    try {
-      return join(realpathSync(existing), relative(existing, path));
-    } catch (error) {
-      const parent = dirname(existing);
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || parent === existing) return path;
-      existing = parent;
-    }
+  try {
+    return realpathSync(path);
+  } catch (error) {
+    const parent = dirname(path);
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || parent === path) return path;
+    return join(realPathOf(parent), basename(path));
   }
 }
 

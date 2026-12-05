@@ -26,48 +26,43 @@ describe('resolveDbPath', () => {
 });
 
 describe('開発サーバーで配信しないDBのファイル', () => {
-  /** patterns を server.fs.deny に指定したViteで、path の読み込みが拒否される */
-  async function denied(patterns: string[], path: string): Promise<boolean> {
+  /** patterns を server.fs.deny に指定したViteで、パスの読み込みが拒否されるかを返す関数 */
+  async function denyCheckerFor(patterns: string[]): Promise<(path: string) => boolean> {
     const config = await resolveConfig(
       { configFile: false, logLevel: 'silent', server: { fs: { allow: ['/'], deny: patterns } } },
       'serve',
     );
     // 照合に使う fsDenyGlob・safeModulePaths・server.fs は、環境ごとの設定でなく全体の設定にある
-    return !isFileLoadingAllowed(config as Parameters<typeof isFileLoadingAllowed>[0], path);
+    return (path) => !isFileLoadingAllowed(config as Parameters<typeof isFileLoadingAllowed>[0], path);
   }
 
   it('DBのファイルと、ジャーナル・WALのファイルに一致し、ほかのファイルに一致しない', async () => {
-    const patterns = dbFsDenyPatterns('/srv/app/data/oslaf.db');
+    const denied = await denyCheckerFor(dbFsDenyPatterns('/srv/app/data/oslaf.db'));
 
-    for (const suffix of ['', '-journal', '-wal', '-shm']) expect(await denied(patterns, `/srv/app/data/oslaf.db${suffix}`)).toBe(true);
-    for (const path of ['/srv/app/data/oslaf.dbx', '/srv/app/data/other.db', '/srv/app/oslaf.db']) {
-      expect(await denied(patterns, path)).toBe(false);
-    }
+    for (const suffix of ['', '-journal', '-wal', '-shm']) expect(denied(`/srv/app/data/oslaf.db${suffix}`)).toBe(true);
+    for (const path of ['/srv/app/data/oslaf.dbx', '/srv/app/data/other.db', '/srv/app/oslaf.db']) expect(denied(path)).toBe(false);
   });
 
   it('パスのglobの記号を文字として照合する', async () => {
     const path = '/srv/a (x86)/[b]/{c,d}/e*f?/g!+@h.db';
-    const patterns = dbFsDenyPatterns(path);
+    const denied = await denyCheckerFor(dbFsDenyPatterns(path));
 
-    expect(await denied(patterns, path)).toBe(true);
-    expect(await denied(patterns, '/srv/a (x86)/b/c/eXf_/g!+@h.db')).toBe(false);
+    expect(denied(path)).toBe(true);
+    expect(denied('/srv/a (x86)/b/c/eXf_/g!+@h.db')).toBe(false);
   });
 
   it.skipIf(process.platform === 'win32')('シンボリックリンクを経由するパスでは、解決したパスにも一致する', async () => {
     const root = tempDir();
     mkdirSync(join(root, 'storage'));
     symlinkSync(join(root, 'storage'), join(root, 'data'), 'dir');
+    const realRoot = realpathSync(root);
     // DBのファイルが未作成の場合も、存在する祖先のディレクトリで解決する
-    const patterns = dbFsDenyPatterns(join(root, 'data/oslaf.db'));
+    const denied = await denyCheckerFor(dbFsDenyPatterns(join(root, 'data/oslaf.db')));
 
-    for (const path of [
-      join(root, 'data/oslaf.db'),
-      join(realpathSync(root), 'storage/oslaf.db'),
-      join(realpathSync(root), 'storage/oslaf.db-wal'),
-    ]) {
-      expect(await denied(patterns, path), path).toBe(true);
+    for (const path of [join(root, 'data/oslaf.db'), join(realRoot, 'storage/oslaf.db'), join(realRoot, 'storage/oslaf.db-wal')]) {
+      expect(denied(path), path).toBe(true);
     }
-    expect(await denied(patterns, join(realpathSync(root), 'storage/other.db'))).toBe(false);
+    expect(denied(join(realRoot, 'storage/other.db'))).toBe(false);
   });
 
   it('server.fs.deny が指定されていればパターンのみを、指定がなければViteの既定値とパターンを加える', () => {
