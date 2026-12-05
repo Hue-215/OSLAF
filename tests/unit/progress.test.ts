@@ -2,6 +2,8 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+// vite は devDependencies に加えず、astro の依存として入った版を使う。Astroが使うViteの動作と既定値を確認するため
+// （版を別に指定すると範囲がずれ、Astroが使わない版を確認するおそれがある）
 import { isFileLoadingAllowed, resolveConfig } from 'vite';
 import { describe, expect, it, vi } from 'vitest';
 import { dbFsDenyPatterns, devServerFsDeny, resolveDbPath, VITE_DEFAULT_FS_DENY } from '../../src/internal/db/path.ts';
