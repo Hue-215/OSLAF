@@ -1,5 +1,5 @@
 // SQLiteのDB（docs/progress.md#dbの実装）。アダプターが @astrojs/node のときに使う。node:sqlite を Drizzle の sqlite-proxy で使う
-import { mkdirSync } from 'node:fs';
+import { chmodSync, closeSync, mkdirSync, openSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { drizzle } from 'drizzle-orm/sqlite-proxy';
@@ -10,11 +10,23 @@ export function resolveDbPath(env: Record<string, string | undefined> = process.
   return resolve(cwd, env.OSLAF_DB_PATH || 'data/oslaf.db');
 }
 
-/** DBを開く。ディレクトリがなければ作成し、テーブルを作る */
+/** ファイルの権限を0o600にする。所有者が別の利用者のファイルは変更できないため、所有者の設定のままとする */
+function restrictToOwner(path: string): void {
+  try {
+    chmodSync(path, 0o600);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EPERM') throw error;
+  }
+}
+
+/** DBを開く。ディレクトリがなければ作成し、テーブルを作る。作成するディレクトリは0o700、DBのファイルは0o600とする */
 export function openDatabase(path: string): Database {
   let sqlite: DatabaseSync | undefined;
   try {
-    mkdirSync(dirname(path), { recursive: true });
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    // SQLiteが作成するファイルの権限はumaskに従うため、先に0o600で作成する。既存のファイルにはモードが反映されないため、chmodSyncで変更する
+    closeSync(openSync(path, 'a', 0o600));
+    restrictToOwner(path);
     sqlite = new DatabaseSync(path);
     sqlite.exec('PRAGMA busy_timeout = 5000');
     for (const statement of CREATE_TABLES) sqlite.exec(statement);

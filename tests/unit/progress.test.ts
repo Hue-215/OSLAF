@@ -1,5 +1,5 @@
 // DBと完了の記録（docs/progress.md#dbの実装、#画面の描画とサーバーとの通信）
-import { existsSync, mkdtempSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -32,6 +32,44 @@ describe('openDatabase', () => {
 
     expect(existsSync(path)).toBe(true);
     expect(rows(path)).toEqual([]);
+  });
+
+  // Windowsのモードは読み取り専用のみを表すため、POSIXの権限を確認しない
+  describe.skipIf(process.platform === 'win32')('権限', () => {
+    const mode = (path: string) => statSync(path).mode & 0o777;
+
+    it('作成するディレクトリを0o700、DBのファイルを0o600にする', () => {
+      const root = tempDir();
+      const path = join(root, 'nested/dir/oslaf.db');
+
+      openDatabase(path).close();
+
+      expect(mode(join(root, 'nested'))).toBe(0o700);
+      expect(mode(join(root, 'nested/dir'))).toBe(0o700);
+      expect(mode(path)).toBe(0o600);
+    });
+
+    it('既存のDBのファイルを0o600にし、内容を保つ', async () => {
+      const path = join(tempDir(), 'oslaf.db');
+      const db = openDatabase(path);
+      await recordCompletion(db, { userId: 'local', lessonId: 'math/trig/a', lessonIds, now: 1000 });
+      db.close();
+      chmodSync(path, 0o644);
+
+      openDatabase(path).close();
+
+      expect(mode(path)).toBe(0o600);
+      expect(rows(path)).toEqual([{ user_id: 'local', lesson_id: 'math/trig/a', completed_at: 1000 }]);
+    });
+
+    it('既存のディレクトリの権限を変えない', () => {
+      const dir = tempDir();
+      chmodSync(dir, 0o755);
+
+      openDatabase(join(dir, 'oslaf.db')).close();
+
+      expect(mode(dir)).toBe(0o755);
+    });
   });
 });
 
