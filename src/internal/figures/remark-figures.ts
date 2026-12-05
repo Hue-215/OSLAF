@@ -33,7 +33,7 @@ export default function remarkFigures(options: CacheOptions) {
         // Astro の画像と同じく、decodeURI で戻した参照で解決する（docs/content-schema.md#図）
         const ref = decodeFigureRef(node.url);
         // 誤りのない参照は戻せるため、戻せない場合はフレームワークの不具合とする
-        if (ref === undefined) throw new Error(`Cannot decode the figure reference that passed the check: ${node.url}`);
+        if (ref === undefined) throw new Error(`${mdxPath}: Cannot decode the figure reference that passed the check: ${node.url}`);
         const sourcePath = resolve(dirname(mdxPath), ref);
         const svg = await renderFigure(sourcePath, resolve(dirname(mdxPath), 'figures'), options);
         // 同じページに同じ図が複数あってもIDが重複しないよう、MDXと出現の位置から接頭辞を作る

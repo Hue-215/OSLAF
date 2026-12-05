@@ -112,7 +112,7 @@ export interface AnalyzeOptions {
   lineOffset?: number;
   /**
    * MDXのあるディレクトリ（ユニットのディレクトリ）。図の参照先のファイルの確認に使う。
-   * null は確認を省くことを示す。渡し忘れで確認が抜けないよう、必須とする
+   * null は確認を省くことを示し、呼び出し元が別の手段で確認する場合に限る。渡し忘れで確認が抜けないよう、必須とする
    */
   lessonDir: string | null;
 }
@@ -129,7 +129,7 @@ const FIGURE_REF = /^\.\/figures\/[^/\\\0]+$/;
 /** ローカルの参照に書ける画像の拡張子（小文字）。.svg はスクリプトを含められるため除く */
 const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif'];
 
-/** decodeURI で戻した参照。戻せない場合は undefined。参照先のファイルは、戻した参照で扱う（docs/content-schema.md#図） */
+/** decodeURI で戻した参照。戻せない場合は undefined */
 export function decodeFigureRef(url: string): string | undefined {
   try {
     return decodeURI(url);
@@ -182,7 +182,8 @@ function figureRefIssue(url: string, lessonDir: string | null): string | undefin
 
 /**
  * 画像の参照の誤りの理由（docs/content-schema.md#図）。誤りがなければ空。
- * 外部の画像以外について、代替テキストの誤りと、参照の誤り（figureRefIssue）を返す
+ * 外部の画像以外について、代替テキストの誤りと、参照の誤り（figureRefIssue）を返す。
+ * lessonDir は AnalyzeOptions の lessonDir と同じ（null は参照先のファイルの確認を省く）
  */
 export function imageRefIssues(url: string, alt: string | null | undefined, lessonDir: string | null): string[] {
   if (isExternal(url)) return [];
