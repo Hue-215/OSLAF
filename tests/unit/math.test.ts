@@ -32,6 +32,13 @@ function mathMessage(error: unknown): string {
   return (error as MathError).message;
 }
 
+/** Unicode の一般カテゴリ Cc の文字（U+0000〜U+001F、U+007F〜U+009F）を含むか */
+const hasControl = (text: string): boolean =>
+  [...text].some((char) => {
+    const code = char.codePointAt(0) ?? 0;
+    return code <= 0x1f || (code >= 0x7f && code <= 0x9f);
+  });
+
 describe('rehypeMath', () => {
   it('インラインの数式を math 要素に、ディスプレイ数式を display="block" の math 要素に変換する', async () => {
     const { html, error } = await convert('長さ$P L$の棒。\n\n$$\nM(x) = -P(L - x)\n$$\n');
@@ -68,6 +75,14 @@ describe('rehypeMath', () => {
     expect(lines[1]).toMatch(/^lesson\.mdx: .*\(math at line 5\)$/);
     // 数式の中の位置（$ で包んだソースの行と列）は表示しない
     for (const line of lines) expect(line).not.toMatch(/\(line \d+, column \d+\)/);
+  });
+
+  it('数式の誤りの制御文字は、エスケープして表示する（docs/content-schema.md#失敗）', async () => {
+    const { error } = await convert('$#assert(false, message: "m\\u{1b}[31mx")$');
+
+    const message = mathMessage(error);
+    expect(message).toBe('lesson.mdx: assertion failed: m\\u{1b}[31mx (math at line 1)');
+    expect(hasControl(message)).toBe(false);
   });
 
   it('書けない要素は、キャッシュから読んだ場合も誤りになる', async () => {

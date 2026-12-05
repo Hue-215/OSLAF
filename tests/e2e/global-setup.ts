@@ -28,7 +28,8 @@ export default function globalSetup() {
   for (const dir of [exampleDirs.subject, exampleDirs.curriculum, exampleDirs.cloudflare, exampleDirs.static]) {
     // file: の依存は、バージョンが同じだと更新されない場合があるため、消してから取り込み直す
     for (const name of ['oslaf', '@oslaf-examples/math']) rmSync(join(dir, 'node_modules', name), { recursive: true, force: true });
-    execFileSync(npm, ['install', '--install-links', '--no-audit', '--no-fund'], { cwd: dir, stdio: 'inherit' });
+    // ロックファイルで依存を固定しないため、依存のインストールスクリプトを実行しない
+    execFileSync(npm, ['install', '--install-links', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: dir, stdio: 'inherit' });
     // cloudflare のビルド（workerdでの静的生成）で、wranglerのテレメトリを送らない
     execFileSync(process.execPath, [astroBin(dir), 'build'], { cwd: dir, stdio: 'inherit', env: wranglerEnv });
   }

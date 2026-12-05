@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { expectedFailures } from '../../src/internal/errors.ts';
 import { FigureError, renderFigure } from '../../src/internal/figures/render.ts';
-import { cached, limits } from '../../src/internal/typst/compiler.ts';
+import { cached, formatDiagnostic, limits } from '../../src/internal/typst/compiler.ts';
 
 function workspace() {
   const dir = mkdtempSync(join(tmpdir(), 'oslaf-render-'));
@@ -37,6 +37,13 @@ afterEach(() => {
   limits.timeoutMs = 60_000;
   vi.restoreAllMocks();
 });
+
+/** Unicode の一般カテゴリ Cc の文字（U+0000〜U+001F、U+007F〜U+009F）を含むか */
+const hasControl = (text: string): boolean =>
+  [...text].some((char) => {
+    const code = char.codePointAt(0) ?? 0;
+    return code <= 0x1f || (code >= 0x7f && code <= 0x9f);
+  });
 
 describe('renderFigure', () => {
   it.each([
@@ -256,6 +263,36 @@ describe('expectedFailures', () => {
   });
 });
 
+// 制御文字のエスケープ（docs/content-schema.md#失敗）
+describe('formatDiagnostic', () => {
+  it('メッセージの制御文字を \\u{..} の形にエスケープする', () => {
+    const controls = [0x0, 0x9, 0xa, 0xd, 0x1b, 0x1f, 0x7f, 0x80, 0x9b, 0x9f];
+    const message = `a${controls.map((code) => String.fromCodePoint(code)).join('-')}`;
+
+    const formatted = formatDiagnostic({ message, hints: [] });
+
+    expect(formatted).toBe('a\\u{0}-\\u{9}-\\u{a}-\\u{d}-\\u{1b}-\\u{1f}-\\u{7f}-\\u{80}-\\u{9b}-\\u{9f}');
+    expect(hasControl(formatted)).toBe(false);
+  });
+
+  it('ヒントの制御文字をエスケープする', () => {
+    expect(formatDiagnostic({ message: 'm', hints: ['h\x1b[31m'] })).toBe('m; hint: h\\u{1b}[31m');
+  });
+
+  it('ソースの外の位置の制御文字をエスケープする', () => {
+    expect(formatDiagnostic({ message: 'm', hints: [], location: '@preview/x:1.0.0 /a\x1b.typ' })).toBe(
+      'm (in @preview/x:1.0.0 /a\\u{1b}.typ)',
+    );
+  });
+
+  it('制御文字でない文字は変えない', () => {
+    // Cc のすぐ外側（U+0020、U+007E、U+00A0）、双方向テキストの制御文字（Cf の U+200E、U+202E）、日本語、文字どおりの \u{1b}
+    const message = '空白 ~\u00a0\u200e\u202e\\u{1b}';
+
+    expect(formatDiagnostic({ message, hints: [], position: { line: 2, column: 3 } })).toBe(`${message} (line 2, column 3)`);
+  });
+});
+
 describe('変換の制限', () => {
   it('同梱していないパッケージ・版は、同梱の版の一覧を表示して誤りになる', async () => {
     const { error } = await render('#import "@preview/cetz:0.4.0"\n#cetz.canvas({})');
@@ -286,6 +323,22 @@ describe('変換の制限', () => {
     const lines = figureMessage(error).split('\n');
     expect(lines).toContainEqual(expect.stringMatching(/^.*: assertion failed: .* \(in @preview\/cetz:0\.5\.3 \/src\/draw\/.*\.typ\)$/));
     expect(lines).toContain(`${source}: while calling line (line 2, column 37)`);
+  });
+
+  it('Typst の誤りの制御文字は、エスケープして1行で表示する', async () => {
+    const { error, source } = await render('#assert(false, message: "a\\u{1b}[31mb\\nc")');
+
+    const message = figureMessage(error);
+    expect(message).toBe(`${source}: assertion failed: a\\u{1b}[31mb\\u{a}c (line 1, column 2)`);
+    expect(hasControl(message)).toBe(false);
+  });
+
+  it('存在しないフォントの名前の制御文字は、エスケープして誤りになる', async () => {
+    const { error } = await render('#set text(font: "a\\u{1b}b")\nx');
+
+    const message = figureMessage(error);
+    expect(message).toContain('unknown font family: a\\u{1b}b');
+    expect(hasControl(message)).toBe(false);
   });
 
   it('存在しないフォントの指定は、誤りになる', async () => {

@@ -10,6 +10,7 @@ import remarkMath from 'remark-math';
 import { authMiddlewareFor } from './internal/auth-middleware.ts';
 import { bundleBrowserScripts, SCRIPTS_BY_PROGRESS } from './internal/browser-scripts.ts';
 import { resolveCurriculum } from './internal/curriculum.ts';
+import { devServerFsDeny, resolveDbPath } from './internal/db/path.ts';
 import rehypeFigureParagraphs from './internal/figures/rehype-figure-paragraphs.ts';
 import remarkFigures from './internal/figures/remark-figures.ts';
 import { lessonKey, renderableSource } from './internal/lesson-source.ts';
@@ -59,8 +60,9 @@ function resolveProgress(value: unknown, adapterName: string | undefined): Progr
 }
 
 /** アダプターごとのDBの実装（docs/progress.md#dbの実装）。選ばれなかった実装はバンドルに含まれない */
+const SQLITE_DB_MODULE = './internal/db/sqlite.ts';
 const DB_MODULES = new Map([
-  ['@astrojs/node', './internal/db/sqlite.ts'],
+  ['@astrojs/node', SQLITE_DB_MODULE],
   ['@astrojs/cloudflare', './internal/db/d1-workers.ts'],
 ]);
 
@@ -132,6 +134,15 @@ export default function oslaf(options: OslafOptions): AstroIntegration {
               {
                 name: 'oslaf:db',
                 resolveId: (id: string) => (id === DB_VIRTUAL_ID ? dbModule : undefined),
+              },
+              {
+                // 開発サーバーで、SQLiteのDBのファイルを配信しない（docs/progress.md#dbの実装）
+                name: 'oslaf:db-fs-deny',
+                apply: 'serve',
+                config: (viteConfig) =>
+                  dbModule === resolvePath(SQLITE_DB_MODULE)
+                    ? { server: { fs: { deny: devServerFsDeny(viteConfig.server?.fs?.deny, resolveDbPath()) } } }
+                    : undefined,
               },
               {
                 name: 'oslaf:progress-client',

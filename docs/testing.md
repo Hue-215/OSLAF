@@ -6,9 +6,9 @@
 
 | 種類 | ツール | 対象 | 配置 |
 | --- | --- | --- | --- |
-| 単体 | Vitest | 構成の解決と検証、問題数、SVG・MathMLの加工と検査、数式と図の変換とその制限、完了の記録の関数（DBとブラウザの保存先）、`completeLesson`の処理の関数、D1のバインディングの確認、回答の状態の関数（並び替え・組み合わせ）、ユニットの状態の関数、マップの配置の関数、表示状態のCookieの値の解決、教材の組み替え（remarkプラグイン）、パッケージの内容、依存のライセンスの確認のスクリプト、リンターの設定、ページのスクリプトのバンドル、CIのジョブ、自動デプロイの雛形のワークフロー、リポジトリの設定（Dependabotの設定とアクションの固定）、認証の設定と戻り先の解決、認証のミドルウェア（登録の判定と応答への追加）、テーブルの定義（DrizzleとCREATE_TABLES、認証のテーブルとBetter Authの一致）、ログインの後に保存する内容 | `tests/unit/` |
+| 単体 | Vitest | 構成の解決と検証、問題数、SVG・MathMLの加工と検査、数式と図の変換とその制限、完了の記録の関数（DBとブラウザの保存先）、`completeLesson`の処理の関数、SQLiteのDBのファイルの権限と、開発サーバーで配信しないDBのファイルのパターン、D1のバインディングの確認、回答の状態の関数（並び替え・組み合わせ）、ユニットの状態の関数、マップの配置の関数、表示状態のCookieの値の解決、教材の組み替え（remarkプラグイン）、パッケージの内容、依存のライセンスの確認のスクリプト、リンターの設定、ページのスクリプトのバンドル、CIのジョブ、自動デプロイの雛形のワークフロー、リポジトリの設定（Dependabotの設定とアクションの固定）、認証の設定と戻り先の解決、認証のミドルウェア（登録の判定と応答への追加）、テーブルの定義（DrizzleとCREATE_TABLES、認証のテーブルとBetter Authの一致）、ログインの後に保存する内容 | `tests/unit/` |
 | ビルド | Vitest | 一時ディレクトリに生成したプロジェクトで`astro build`を実行し、終了コードと出力を確認する | `tests/build/` |
-| E2E | Playwright Test（Chromium） | ビルドしたプロジェクトのサーバーを起動し、ブラウザで操作する。開発サーバーでの監視のテストのみ、開発サーバーを起動する。Cloudflareの構成（`examples/cloudflare`）は、`astro preview`（ローカルのworkerdとD1）で起動する。ブラウザ保存の構成は、`astro preview`（静的なファイルの配信）で起動する。自動デプロイのartifactの確認のスクリプトと`wrangler deploy --dry-run`は、グローバルのセットアップのビルドの成果物と`examples/cloudflare`のwranglerを使うためE2Eに置き、ブラウザを使わずに実行する | `tests/e2e/` |
+| E2E | Playwright Test（Chromium） | ビルドしたプロジェクトのサーバーを起動し、ブラウザで操作する。開発サーバーでの監視と、DBのファイルを配信しないことのテストのみ、開発サーバーを起動する。Cloudflareの構成（`examples/cloudflare`）は、`astro preview`（ローカルのworkerdとD1）で起動する。ブラウザ保存の構成は、`astro preview`（静的なファイルの配信）で起動する。自動デプロイのartifactの確認のスクリプトと`wrangler deploy --dry-run`は、グローバルのセットアップのビルドの成果物と`examples/cloudflare`のwranglerを使うためE2Eに置き、ブラウザを使わずに実行する | `tests/e2e/` |
 
 ## 実行環境
 
@@ -24,7 +24,7 @@
 | `npm run lint` | リンター・整形・importの並びの検査（[静的な検査](#静的な検査)） |
 | `npm run format` | 整形・importの並び・安全な自動修正を適用する（[静的な検査](#静的な検査)） |
 
-`examples/`のプロジェクトは、テストの前に`npm install --install-links`でインストールする。
+`examples/`のプロジェクトは、テストの前に`npm install --install-links --ignore-scripts`でインストールする。ロックファイルで依存を固定しないため、依存のインストールスクリプトを実行しない。依存のうちインストールスクリプトを持つesbuildとworkerdは、スクリプトを実行しなくてもE2Eが成功することを、npm 10（CIのNode.js 22に付属する版）で確認した（2026-12-05）。
 
 テストが起動する`astro dev`・`astro preview`は、`ASTRO_DEV_BACKGROUND=0`・`ASTRO_PREVIEW_BACKGROUND=0`で実行し、フォアグラウンドで動かす。Astroは、AIエージェント（Claude Codeなど）からの実行を検出すると、サーバーを別のプロセスに切り離して起動する。その場合、テストがサーバーの出力を読めず、停止もできないためである。
 
@@ -156,4 +156,4 @@ GitHub Actionsで、pull requestと`develop`・`main`へのpushのたびに次�
 | --- | --- |
 | `test` | ランナーで型チェック、リンター、ライセンスの確認と、単体・ビルド・E2Eのテストを実行する。E2Eの前に、PlaywrightのChromiumを導入する |
 
-ジョブ名の`test`は、公開後のブランチのRulesetで必須のチェックとして参照する（[ブランチとタグの保護](repository.md#ブランチとタグの保護)）。ジョブ名を変える場合は、Rulesetも変更する。変更しないと、PRを取り込めなくなる。ワークフローのアクションは、コミットのSHAで固定する（[アクションの固定](repository.md#アクションの固定)）。
+ジョブ名の`test`は、公開後のブランチのRulesetで必須のチェックとして参照する（[ブランチとタグの保護](repository.md#ブランチとタグの保護)）。ジョブ名を変える場合は、Rulesetも変更する。変更しないと、PRを取り込めなくなる。ワークフローのアクションは、コミットのSHAで固定する（[アクションの固定](repository.md#アクションの固定)）。ワークフローの`GITHUB_TOKEN`の権限は`contents: read`のみとし、checkoutは認証情報を残さない（`persist-credentials: false`）。`permissions`は、リポジトリの既定の権限が変わった場合の備えである。`persist-credentials: false`は、後続のステップ（依存のコードを含む）がトークンを読めないようにするためである。
