@@ -81,7 +81,7 @@ function onlyStep(steps: Step[], pattern: RegExp): Step {
   expect(found).toHaveLength(1);
   return found[0];
 }
-const deployStep = () => onlyStep(job('deploy').steps, /\bwrangler\s+deploy\b/);
+const deployStep = () => onlyStep(job('deploy').steps, /\bwrangler(\.js)?\s+deploy\b/);
 const installStep = () => onlyStep(job('deploy').steps, /\bnpm\s+(ci|install|i)\b/);
 const checkStep = () => onlyStep(job('deploy').steps, /\.github\/scripts\/check-artifact\.mjs\b/);
 const settingsStep = () => job('deploy').steps[0];
@@ -212,14 +212,16 @@ describe('自動デプロイの雛形のワークフロー', () => {
     expect(steps.indexOf(check)).toBeLessThan(steps.indexOf(deployStep()));
   });
 
-  it('deploy が build に依存し、wrangler deploy を確認した設定（--config）で --env なしで実行し、CLOUDFLARE_ACCOUNT_ID を変数から与える', () => {
+  it('deploy が build に依存し、wrangler deploy を node_modules/.bin を使わずに、確認した設定（--config）で --env なしで実行し、CLOUDFLARE_ACCOUNT_ID を変数から与える', () => {
     const deploy = job('deploy');
     expect([deploy.needs].flat()).toEqual(['build']);
 
     const step = deployStep();
+    // node_modules/.bin のリンクは、同じ名前の bin を宣言したほかの依存を指すことがあるため、wrangler のパッケージのファイルを直接実行する
     expect(step.run).toMatch(
-      /^\s*(\.\/)?node_modules\/\.bin\/wrangler\s+deploy\s+(--config[\s=]|-c\s)\.?\/?dist\/server\/wrangler\.json\s*$/,
+      /^\s*node\s+(\.\/)?node_modules\/wrangler\/bin\/wrangler\.js\s+deploy\s+(--config[\s=]|-c\s)\.?\/?dist\/server\/wrangler\.json\s*$/,
     );
+    expect(step.run).not.toContain('node_modules/.bin');
     expect(step.run).not.toMatch(/--env\b|(^|\s)-e(\s|=|$)/);
     expectCloudflareEnv(step);
   });

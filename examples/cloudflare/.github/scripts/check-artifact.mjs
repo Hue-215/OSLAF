@@ -4,13 +4,15 @@
 // ほかのWorkerを上書きし（name）、同じアカウントのほかのリソースを読み書きする（バインディング）ことを防ぐため、次を確認する。
 // - @astrojs/cloudflare が加える項目は、ビルドが生成する値と一致する
 // - それ以外の項目は、コミットした wrangler.jsonc を wrangler が正規化した値と一致する
+// - dist/server のすべてのファイルの sourceMappingURL は、同じディレクトリの .map を指す
+// - dist の下は、通常のファイルとディレクトリのみである（wrangler はリンク先を読んで送るため）
 // 確認した版: @astrojs/cloudflare 14.4.9、wrangler 4.169.1。アダプターが加える項目が増えると失敗するため、
 // 増えた項目がコマンドの実行やファイルの読み取りに使われないことを確認してから、ADAPTER_KEYS に加える。
 // 使い方: リポジトリのルートで node .github/scripts/check-artifact.mjs [distのディレクトリ（既定は dist）]
 // ステージングなどの環境は、ビルドと同じ CLOUDFLARE_ENV で選ぶ
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
 // package-lock.json で固定し、スクリプトなしで導入した wrangler で、コミットした設定を読む
@@ -20,6 +22,8 @@ const { unstable_readConfig } = createRequire(join(process.cwd(), 'package.json'
 const asJson = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
 
 const RULES = [{ type: 'ESModule', globs: ['**/*.js', '**/*.mjs'] }];
+
+const SOURCE_MAPPING_PREFIX = '//# sourceMappingURL=';
 
 /** @astrojs/cloudflare が加える項目と、その値の確認。true なら妥当 */
 const ADAPTER_KEYS = {
@@ -43,14 +47,59 @@ const ADAPTER_KEYS = {
     ),
 };
 
+/**
+ * file の sourceMappingURL の誤り。wrangler と同じく \n で行を分けて前後の空白（\r、U+2028 を含む）を除く。
+ * wrangler は末尾のコメントの行のみを読むが、すべての行を確認する
+ */
+function checkSourceMappingURL(file) {
+  const errors = [];
+  for (const line of readFileSync(file, 'utf8').split('\n')) {
+    const text = line.trim();
+    if (!text.startsWith(SOURCE_MAPPING_PREFIX)) continue;
+    const url = text.slice(SOURCE_MAPPING_PREFIX.length).trim();
+    if (!/^[\w.-]+\.map$/.test(url)) errors.push(`${file} has an unexpected sourceMappingURL: ${url}`);
+  }
+  return errors;
+}
+
+/**
+ * dir の下の通常のファイルのパス。通常のファイルとディレクトリ以外は errors に加え、たどらない。
+ * readdirSync の recursive は、ディレクトリへのリンクをたどるため使わない（Node.js 26 で確認した）
+ */
+function filesIn(dir, errors) {
+  const files = [];
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    const stats = lstatSync(path);
+    if (stats.isDirectory()) files.push(...filesIn(path, errors));
+    else if (stats.isFile()) files.push(path);
+    else errors.push(`${path} is not a regular file or directory`);
+  }
+  return files;
+}
+
 /** 誤りの一覧。空なら公開してよい */
 function checkArtifact(dist) {
+  if (!lstatSync(dist).isDirectory()) return [`${dist} is not a directory`];
+  // wrangler は、リンク先のファイルをモジュールや静的なファイルとして読んで送るため、リンクなどは誤りとする。
+  // 誤りがあれば、リンク先の設定を読んだり FIFO の読み取りで止まったりしないよう、設定を読まずに終える
+  const irregular = [];
+  const files = filesIn(dist, irregular);
+  if (irregular.length > 0) return irregular;
+
   const configFile = join(dist, 'server/wrangler.json');
-  if (!existsSync(configFile)) return [`${configFile} is missing from the artifact`];
+  if (!files.includes(configFile)) return [`${configFile} is missing from the artifact`];
   const errors = [];
   // .assetsignore は . で始まるため、upload-artifact の include-hidden-files がないと抜ける
   const assetsIgnore = join(dist, 'client/.assetsignore');
-  if (!existsSync(assetsIgnore)) errors.push(`${assetsIgnore} is missing from the artifact. Set include-hidden-files: true`);
+  if (!files.includes(assetsIgnore)) errors.push(`${assetsIgnore} is missing from the artifact. Set include-hidden-files: true`);
+
+  // wrangler は、rules と既定の規則（.txt、.html、.sql、.bin、.wasm）に一致するファイルをモジュールとし、
+  // 種類を問わず sourceMappingURL のファイルを読んで送る。規則が増えても漏れないよう、拡張子を問わずに確認する
+  const serverDir = join(dist, 'server');
+  for (const path of files) {
+    if (!relative(serverDir, path).startsWith(`..${sep}`)) errors.push(...checkSourceMappingURL(path));
+  }
 
   const env = process.env.CLOUDFLARE_ENV || undefined;
   const user = {
@@ -64,15 +113,6 @@ function checkArtifact(dist) {
     if (!valid) errors.push(`${configFile} has "${key}" that does not match wrangler.jsonc or the build: ${JSON.stringify(value)}`);
   }
 
-  // wrangler は、モジュールの sourceMappingURL のファイルを読んで送るため、同じディレクトリのファイルに限る
-  for (const entry of readdirSync(join(dist, 'server'), { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile() || !/\.m?js$/.test(entry.name)) continue;
-    const file = join(entry.parentPath, entry.name);
-    for (const [, match] of readFileSync(file, 'utf8').matchAll(/# sourceMappingURL=(.+)/g)) {
-      const url = match.trim();
-      if (!/^[\w.-]+\.map$/.test(url)) errors.push(`${file} has an unexpected sourceMappingURL: ${url}`);
-    }
-  }
   return errors;
 }
 
