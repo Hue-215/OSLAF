@@ -1,6 +1,6 @@
 // ビルド時の検証（docs/content-schema.md#ビルド時の検証、docs/distribution.md#ビルド時の検証）。
 // 誤りを1つだけ含むプロジェクトのビルドが、ファイルと理由を表示して失敗することを確認する。
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { lessonMdx, minimalCurriculum, minimalSubject, subjectFiles } from '../helpers/content.ts';
@@ -463,6 +463,24 @@ const failures: FailureCase[] = [
     file: 'a/u1/l1.mdx',
     reason,
   })),
+  {
+    name: '図の参照の拡張子が画像の形式でない（.js）',
+    files: curriculumWith({
+      'a/u1/l1.mdx': lessonMdx('レッスン', '\n![図](./figures/x.js)\n'),
+      'a/u1/figures/x.js': 'export default 1;\n',
+    }),
+    file: 'a/u1/l1.mdx',
+    reason: 'must be a .typ file or an image',
+  },
+  {
+    name: '図の参照先がなく、拡張子を補ったファイル（x.png.js）だけがある',
+    files: curriculumWith({
+      'a/u1/l1.mdx': lessonMdx('レッスン', '\n![図](./figures/x.png)\n'),
+      'a/u1/figures/x.png.js': 'export default 1;\n',
+    }),
+    file: 'a/u1/l1.mdx',
+    reason: 'must be an existing regular file',
+  },
   // 科目単体のプロジェクト
   {
     name: '科目単体で lessons が空',
@@ -641,6 +659,26 @@ describe('段階と図の変換の失敗', () => {
     expect(issueLines(output, 'a/u1/l1.mdx'), output).toEqual([]);
   });
 
+  it('図の参照先がシンボリックリンクなら、リンク先のJSを実行せずにビルドが失敗する', async () => {
+    const dir = createProject(
+      'figure-symlink',
+      curriculumWith({ 'a/u1/l1.mdx': lessonMdx('レッスン', '\n![図](./figures/x.png)\n'), 'a/u1/figures/.keep': '' }),
+    );
+    const marker = join(dir, 'executed');
+    writeFileSync(
+      join(dir, 'evil.js'),
+      `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(marker)}, '');\nexport default 1;\n`,
+    );
+    symlinkSync(join(dir, 'evil.js'), join(dir, 'a/u1/figures/x.png'));
+
+    const { code, output } = await build(dir);
+
+    expect(code, output).not.toBe(0);
+    expect(issueLines(output, 'a/u1/l1.mdx'), output).toHaveLength(1);
+    expect(issueLines(output, 'a/u1/l1.mdx')[0]).toContain('must be an existing regular file');
+    expect(existsSync(marker)).toBe(false);
+  });
+
   it('図の変換に失敗すると、MDXと図のソースのパス、Typst のエラーと位置を表示してビルドが失敗する', async () => {
     const dir = createProject(
       'figure-error',
@@ -658,9 +696,11 @@ describe('段階と図の変換の失敗', () => {
     expect(output).toMatch(/unknown variable: undefined-function.*\(line 2, column 2\)/);
   });
 
-  it('figures/ の外を指すリンクの図のソースは、MDXと図のソースのパスを表示してビルドが失敗する', async () => {
+  // レッスンでは、図の変換（render.ts の確認）より前に loader が参照先を確認して失敗する（docs/content-schema.md#図）。
+  // 変換での確認は tests/unit/render.test.ts・remark-figures.test.ts で確認する
+  it('figures/ の外を指すリンクの図のソースは、MDXと参照を表示してビルドが失敗する', async () => {
     const dir = createProject(
-      'figure-symlink',
+      'figure-image-symlink',
       curriculumWith({
         'a/u1/l1.mdx': lessonMdx('レッスン', '\n![リンクの図](./figures/link.typ)\n'),
         'outside.typ': '#box(width: 1cm, height: 1cm)',
@@ -673,7 +713,7 @@ describe('段階と図の変換の失敗', () => {
 
     expect(code).not.toBe(0);
     expect(output).toContain('a/u1/l1.mdx');
-    expect(output).toContain('a/u1/figures/link.typ: The figure source must be a regular file, not a symbolic link');
+    expect(output).toContain('Figure "./figures/link.typ" must be an existing regular file (not a symbolic link)');
   });
 
   it('図の変換結果のSVGに書けない要素・属性があると、図のソースのパスと理由を表示してビルドが失敗する。キャッシュから読んでも失敗する', async () => {

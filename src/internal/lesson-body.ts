@@ -1,5 +1,7 @@
 // レッスンの本文の解析と検証（docs/content-schema.md#問題数、#図、#コンポーネントの書き方、#ビルド時の検証）。
 // loader が本文を構文木にし、問題数とページの種類を数え、本文と図の参照を検証する
+import { lstatSync, type Stats } from 'node:fs';
+import { join, posix } from 'node:path';
 import type { Nodes, Paragraph, PhrasingContent, Root, RootContent } from 'mdast';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
@@ -108,6 +110,8 @@ export interface LessonBodyAnalysis {
 export interface AnalyzeOptions {
   /** 本文の1行目より前にある、MDXのファイルの行数（frontmatter など）。行番号に加える */
   lineOffset?: number;
+  /** MDXのあるディレクトリ（ユニットのディレクトリ）。渡した場合は、図の参照先のファイルも確認する */
+  lessonDir?: string;
 }
 
 // MDXのページ（src/index.ts の markdown.processor と @astrojs/mdx）と同じ構文の拡張を、同じ順序（remark-mdx、GFM、
@@ -117,17 +121,72 @@ const parser = unified().use(remarkParse).use(remarkMdx).use(remarkGfm).use(rema
 
 /** 外部の画像の参照か（http:・https:・data: のスキームを持つ）。それ以外はローカルの参照とする */
 const isExternal = (url: string) => /^(https?|data):/i.test(url);
-const FIGURE_REF = /^\.\/figures\/[^/\\]+$/;
+/** ./figures/<ファイル名>。ファイル名に含められない NUL は、lstat の引数の誤りにならないよう、場所の誤りとする */
+const FIGURE_REF = /^\.\/figures\/[^/\\\0]+$/;
+/** ローカルの参照に書ける画像の拡張子（小文字）。.svg はスクリプトを含められるため除く */
+const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif'];
+
+/** decodeURI で戻した参照。戻せない場合は undefined */
+function decodeFigureRef(url: string): string | undefined {
+  try {
+    return decodeURI(url);
+  } catch (error) {
+    if (!(error instanceof URIError)) throw error;
+    return undefined;
+  }
+}
+
+/** path の lstat の結果。ない場合と、権限などで確認に失敗した場合（fs の誤り）は undefined（誤りとする） */
+function lstatOrUndefined(path: string): Stats | undefined {
+  try {
+    return lstatSync(path, { throwIfNoEntry: false });
+  } catch (error) {
+    if (typeof (error as NodeJS.ErrnoException).code !== 'string') throw error;
+    return undefined;
+  }
+}
+/** path が、シンボリックリンクでないディレクトリか */
+const isRealDirectory = (path: string) => lstatOrUndefined(path)?.isDirectory() === true;
+/** path が、シンボリックリンクでない通常のファイルか */
+const isRegularFile = (path: string) => lstatOrUndefined(path)?.isFile() === true;
+
+/**
+ * ローカルの参照の、代替テキスト以外の誤りの理由。場所、?・#・%、拡張子、参照先のファイルの順に判定し、最初に反した1件のみとする。
+ * 参照先のファイルは、lessonDir を渡した場合のみ確認する
+ */
+function figureRefIssue(url: string, lessonDir: string | undefined): string | undefined {
+  // Astro は参照を decodeURI で戻してから読み込むため、場所と ?・#・% は戻した後の参照で判定する。
+  // Vite は ? 以降をクエリとするため、./figures/x.js?.png は x.js を読み込む。decodeURI は %3F などを戻さないため、残る % も誤りとする
+  const characterIssue = `Figure "${url}" must not contain ?, # or % after percent-decoding`;
+  const decoded = decodeFigureRef(url);
+  if (decoded === undefined) return characterIssue;
+  if (!FIGURE_REF.test(decoded)) return `Figure "${url}" must be placed directly in the unit's ./figures/ and referenced from there`;
+  if (/[?#%]/.test(decoded)) return characterIssue;
+  // 拡張子は、remark-figures が .typ の図かを判定する値（書かれたままの参照）で判定する。
+  // ./figures/x%2Etyp（戻すと x.typ）が図の変換を経ずに Astro に読み込まれないようにするため
+  const extension = posix.extname(url);
+  if (extension !== '.typ' && !IMAGE_EXTENSIONS.includes(extension.toLowerCase())) {
+    return `Figure "${url}" must be a .typ file or an image (${IMAGE_EXTENSIONS.join(', ')})`;
+  }
+  // Vite は参照先がない場合に .js などを補ったファイルやディレクトリの index.js を読み込み、シンボリックリンクはリンク先で扱う。
+  // 拡張子が画像でも JS として実行され得るため、figures/ と参照先が、シンボリックリンクでない通常のファイルであることを確認する
+  if (lessonDir === undefined) return undefined;
+  const isFigureFile = isRealDirectory(join(lessonDir, 'figures')) && isRegularFile(join(lessonDir, decoded));
+  return isFigureFile
+    ? undefined
+    : `Figure "${url}" must be an existing regular file (not a symbolic link) in the unit's figures/ directory`;
+}
 
 /**
  * 画像の参照の誤りの理由（docs/content-schema.md#図）。誤りがなければ空。
- * ローカルの参照は ./figures/<ファイル名> に限る（絶対パスや ../ で、科目の外のファイルを変換しないため）
+ * 外部の画像以外について、代替テキストの誤りと、参照の誤り（figureRefIssue）を返す
  */
-export function imageRefIssues(url: string, alt: string | null | undefined): string[] {
+export function imageRefIssues(url: string, alt: string | null | undefined, lessonDir?: string): string[] {
   if (isExternal(url)) return [];
   const issues: string[] = [];
   if (!alt || alt.trim() === '') issues.push(`Figure "${url}" has no alt text`);
-  if (!FIGURE_REF.test(url)) issues.push(`Figure "${url}" must be placed directly in the unit's ./figures/ and referenced from there`);
+  const refIssue = figureRefIssue(url, lessonDir);
+  if (refIssue !== undefined) issues.push(refIssue);
   return issues;
 }
 
@@ -220,7 +279,10 @@ interface Page {
 class BodyValidator {
   readonly issues: string[] = [];
 
-  constructor(private readonly lineOffset: number) {}
+  constructor(
+    private readonly lineOffset: number,
+    private readonly lessonDir: string | undefined,
+  ) {}
 
   add(message: string, node?: Nodes) {
     const line = node?.position?.start.line;
@@ -327,7 +389,7 @@ class BodyValidator {
         continue;
       }
       if (node.type === 'image') {
-        for (const message of imageRefIssues(node.url, node.alt)) this.add(message, node);
+        for (const message of imageRefIssues(node.url, node.alt, this.lessonDir)) this.add(message, node);
         continue;
       }
       // 画像はインライン形式のみとする。参照形式の画像は図の参照の検証と変換（remark-figures）を経ずに Astro に取り込まれるため（docs/content-schema.md#図）
@@ -516,7 +578,7 @@ class BodyValidator {
 
 export function analyzeLessonBody(body: string, options: AnalyzeOptions = {}): LessonBodyAnalysis {
   const tree = parser.parse(body) as Root;
-  const validator = new BodyValidator(options.lineOffset ?? 0);
+  const validator = new BodyValidator(options.lineOffset ?? 0, options.lessonDir);
 
   const pages = validator.checkTopLevel(tree);
   const lastPage = pages.at(-1);

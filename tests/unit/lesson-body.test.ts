@@ -1,5 +1,8 @@
 // 本文の解析：問題数、図の参照、本文の検証（docs/content-schema.md#問題数、#図、#コンポーネントの書き方、#ビルド時の検証）
-import { describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
 import { analyzeLessonBody } from '../../src/internal/lesson-body.ts';
 
 const prompt = '  <Prompt>問題</Prompt>';
@@ -41,10 +44,21 @@ describe('問題数とページの種類', () => {
 });
 
 describe('図の参照', () => {
-  it('正しい図の参照では誤りがない', () => {
-    const body = lesson(explain('![説明](./figures/a.tex)\n\n![説明](./figures/b.py)\n\n![説明](./figures/c.png)'), choice);
-
-    expect(issuesOf(body)).toEqual([]);
+  it.each([
+    ['Typst の図（.typ）', './figures/a.typ'],
+    ['PNG', './figures/a.png'],
+    ['JPEG（.jpg）', './figures/a.jpg'],
+    ['JPEG（.jpeg）', './figures/a.jpeg'],
+    ['WebP', './figures/a.webp'],
+    ['GIF', './figures/a.gif'],
+    ['AVIF', './figures/a.avif'],
+    ['大文字の画像の拡張子（.PNG）', './figures/a.PNG'],
+    ['大文字・小文字の混ざった画像の拡張子（.Jpg）', './figures/a.Jpg'],
+    ['大文字の画像の拡張子（.AVIF）', './figures/a.AVIF'],
+    ['パーセントエンコーディングで書いた名前', './figures/%E5%9B%B3.png'],
+    ['名前に . を含む', './figures/a.b.png'],
+  ])('正しい図の参照（%s）では誤りがない', (_name, url) => {
+    expect(issuesOf(lesson(explain(`![説明](${url})`), choice))).toEqual([]);
   });
 
   it('外部の画像（https:）は、図の参照の条件の対象外', () => {
@@ -54,13 +68,167 @@ describe('図の参照', () => {
   });
 
   it.each([
-    ['代替テキストがない', '![](./figures/a.tex)', /alt text/],
+    ['代替テキストがない', '![](./figures/a.typ)', /alt text/],
     ['../ で参照する', '![説明](../other/figures/a.tex)', /\.\/figures\//],
     ['ユニットの直下を参照する', '![説明](./a.tex)', /\.\/figures\//],
     ['figures/ の下の階層を参照する', '![説明](./figures/sub/a.tex)', /\.\/figures\//],
     ['絶対パスで参照する', '![説明](/home/x/figures/a.py)', /\.\/figures\//],
   ])('図の参照が条件に反する（%s）と誤りになる', (_name, image, reason) => {
     expectOneIssue(lesson(explain(image), choice), reason);
+  });
+
+  const extensionIssue = /must be a \.typ file or an image \(\.png, \.jpg, \.jpeg, \.webp, \.gif, \.avif\)/;
+  it.each([
+    ['JavaScript（.js）', './figures/x.js'],
+    ['JavaScript（.mjs）', './figures/x.mjs'],
+    ['TypeScript', './figures/x.ts'],
+    ['MDX', './figures/x.mdx'],
+    ['JSON', './figures/x.json'],
+    ['SVG', './figures/x.svg'],
+    ['APNG', './figures/x.apng'],
+    ['TIFF', './figures/x.tiff'],
+    ['TeX', './figures/x.tex'],
+    ['拡張子なし', './figures/x'],
+    ['. で始まる名前', './figures/.png'],
+    ['末尾が .', './figures/x.png.'],
+    ['画像の拡張子の後に .js', './figures/x.png.js'],
+    ['大文字の .typ（.TYP）', './figures/x.TYP'],
+    ['大文字・小文字の混ざった .typ（.Typ）', './figures/x.Typ'],
+    ['パーセントエンコーディングで書いた .（戻すと .js）', './figures/x%2Ejs'],
+    ['パーセントエンコーディングで書いた .（戻すと .typ）', './figures/x%2Etyp'],
+    ['パーセントエンコーディングで書いた拡張子', './figures/x.%74yp'],
+  ])('許可しない拡張子の図の参照（%s）は誤りになる', (_name, url) => {
+    expectOneIssue(lesson(explain(`![説明](${url})`), choice), extensionIssue);
+  });
+
+  const characterIssue = /must not contain \?, # or % after percent-decoding/;
+  it.each([
+    ['? の後に画像の拡張子', './figures/x.js?.png'],
+    ['画像の拡張子の後に #', './figures/x.png#a'],
+    ['パーセントエンコーディングで書いた ?', './figures/x.js%3F.png'],
+    ['パーセントエンコーディングで書いた #', './figures/x%23.png'],
+    ['パーセントエンコーディングで書いた %', './figures/x%25.png'],
+    ['戻せないパーセントエンコーディング', './figures/x%E0.png'],
+    ['? の後に許可しない拡張子（拡張子より先に判定する）', './figures/x.png?.js'],
+    ['# の後に許可しない拡張子（拡張子より先に判定する）', './figures/x.png#.js'],
+    ['場所の誤りを含む、戻せないパーセントエンコーディング', '../x%E0.png'],
+  ])('?・#・% を含む図の参照（%s）は誤りになる', (_name, url) => {
+    expectOneIssue(lesson(explain(`![説明](${url})`), choice), characterIssue);
+  });
+
+  it('場所と ?・#・% の両方に反する参照は、場所の誤りのみとする', () => {
+    expectOneIssue(lesson(explain('![説明](../x.png?a)'), choice), /\.\/figures\//);
+  });
+
+  it('場所は、パーセントエンコーディングを戻した後の参照で判定する', () => {
+    expectOneIssue(lesson(explain('![説明](./figures/x%5Cy.png)'), choice), /\.\/figures\//);
+  });
+
+  it('誤りのメッセージには、書かれたままの参照を表示する', () => {
+    expect(issuesOf(lesson(explain('![説明](./figures/x.js%3F.png)'), choice))[0]).toContain('"./figures/x.js%3F.png"');
+  });
+
+  it('代替テキストの誤りと拡張子の誤りは、それぞれ1件とする', () => {
+    const issues = issuesOf(lesson(explain('![](./figures/x.js)'), choice));
+
+    expect(issues).toHaveLength(2);
+    expect(issues[0]).toMatch(/alt text/);
+    expect(issues[1]).toMatch(extensionIssue);
+  });
+});
+
+describe('図の参照先のファイル', () => {
+  const fileIssue = /must be an existing regular file \(not a symbolic link\) in the unit's figures\/ directory/;
+  const dirs: string[] = [];
+  afterAll(() => {
+    for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+  });
+  /** ユニットのディレクトリを作り、files（figures/ からの相対パスと内容）を置く。prepare で、そのほかの準備を行う */
+  function unitDir(files: Record<string, string>, prepare?: (dir: string) => void): string {
+    const dir = mkdtempSync(join(tmpdir(), 'oslaf-lesson-body-'));
+    dirs.push(dir);
+    mkdirSync(join(dir, 'figures'));
+    for (const [name, content] of Object.entries(files)) writeFileSync(join(dir, 'figures', name), content);
+    prepare?.(dir);
+    return dir;
+  }
+  const issuesIn = (dir: string, url: string) => analyzeLessonBody(lesson(explain(`![説明](${url})`), choice), { lessonDir: dir }).issues;
+
+  it.each([
+    ['画像', 'a.png', './figures/a.png'],
+    ['Typst の図', 'a.typ', './figures/a.typ'],
+    ['パーセントエンコーディングで書いた名前', '図.png', './figures/%E5%9B%B3.png'],
+  ])('参照先が figures/ の通常のファイル（%s）なら誤りがない', (_name, file, url) => {
+    expect(issuesIn(unitDir({ [file]: 'x' }), url)).toEqual([]);
+  });
+
+  it.each([
+    ['ファイルがなく、拡張子を補ったファイル（a.png.js）だけがある', () => unitDir({ 'a.png.js': 'export default 1;' }), './figures/a.png'],
+    ['ファイルがない', () => unitDir({}), './figures/a.png'],
+    [
+      'ディレクトリ（index.js を含む）',
+      () =>
+        unitDir({}, (dir) => {
+          mkdirSync(join(dir, 'figures/a.png'));
+          writeFileSync(join(dir, 'figures/a.png/index.js'), 'export default 1;');
+        }),
+      './figures/a.png',
+    ],
+    [
+      'シンボリックリンク',
+      () =>
+        unitDir({}, (dir) => {
+          writeFileSync(join(dir, 'evil.js'), 'export default 1;');
+          symlinkSync(join(dir, 'evil.js'), join(dir, 'figures/a.png'));
+        }),
+      './figures/a.png',
+    ],
+    [
+      'Typst の図のシンボリックリンク',
+      () =>
+        unitDir({}, (dir) => {
+          writeFileSync(join(dir, 'evil.typ'), '');
+          symlinkSync(join(dir, 'evil.typ'), join(dir, 'figures/a.typ'));
+        }),
+      './figures/a.typ',
+    ],
+    [
+      'figures/ がシンボリックリンク',
+      () =>
+        unitDir({}, (dir) => {
+          rmSync(join(dir, 'figures'), { recursive: true });
+          mkdirSync(join(dir, 'other'));
+          writeFileSync(join(dir, 'other/a.png'), 'x');
+          symlinkSync(join(dir, 'other'), join(dir, 'figures'), 'dir');
+        }),
+      './figures/a.png',
+    ],
+    ['figures/ がない', () => unitDir({}, (dir) => rmSync(join(dir, 'figures'), { recursive: true })), './figures/a.png'],
+  ])('参照先の状態が「%s」の場合は誤りになる', (_name, makeDir, url) => {
+    const issues = issuesIn(makeDir(), url);
+
+    expect(issues, issues.join('\n')).toHaveLength(1);
+    expect(issues[0]).toMatch(fileIssue);
+    expect(issues[0]).toContain(`"${url}"`);
+  });
+
+  it('ディレクトリを渡さない場合は、参照先のファイルを確認しない', () => {
+    expect(issuesOf(lesson(explain('![説明](./figures/missing.png)'), choice))).toEqual([]);
+  });
+
+  it.each([
+    ['拡張子', './figures/a.js', /must be a \.typ file or an image/],
+    ['?・#・%', './figures/a.png?a', /must not contain \?, # or %/],
+    ['NUL を含む場所', './figures/a%00.png', /\.\/figures\//],
+  ])('参照の誤り（%s）がある場合は、参照先のファイルの誤りを加えない', (_name, url, reason) => {
+    const issues = issuesIn(unitDir({}), url);
+
+    expect(issues, issues.join('\n')).toHaveLength(1);
+    expect(issues[0]).toMatch(reason);
+  });
+
+  it('外部の画像は、参照先のファイルを確認しない', () => {
+    expect(issuesIn(unitDir({}), 'https://example.com/a.png')).toEqual([]);
   });
 });
 
@@ -467,7 +635,7 @@ describe('空白・コメントと、属性の誤りからの連鎖', () => {
 describe('問題の子要素とHTMLの要素の中の図の参照', () => {
   it.each([
     ['Option の中', choiceOf([prompt, '  <Option correct>![図](../a.tex)</Option>', '  <Option>B</Option>', explanation]), /\.\/figures\//],
-    ['Left の中（代替テキストなし）', matchOf([pair, '  <Pair><Left>![](./figures/a.tex)</Left><Right>b</Right></Pair>']), /alt text/],
+    ['Left の中（代替テキストなし）', matchOf([pair, '  <Pair><Left>![](./figures/a.typ)</Left><Right>b</Right></Pair>']), /alt text/],
     ['Explain の中の div の中', lesson(explain('<div>\n![図](../a.tex)\n</div>'), choice), /\.\/figures\//],
   ])('%s の誤った図の参照は誤りになる（1件のみ）', (_name, body, reason) => {
     expectOneIssue(body, reason);
@@ -929,7 +1097,7 @@ describe('本文の式とHTMLの要素の属性', () => {
 
   it.each([
     ['表のセルの中の誤った図の参照', '| a |\n| - |\n| ![図](../a.tex) |', /\.\/figures\//],
-    ['脚注の定義の中の代替テキストのない図', '本文[^1]\n\n[^1]: ![](./figures/a.tex)', /alt text/],
+    ['脚注の定義の中の代替テキストのない図', '本文[^1]\n\n[^1]: ![](./figures/a.typ)', /alt text/],
     ['表のセルの中の img 要素', '| a |\n| - |\n| <img src="./figures/a.png" alt="図" /> |', /^img elements are not allowed/],
   ])('GFM の構文の中の%sは誤りになる（1件のみ）', (_name, body, reason) => {
     expectOneIssue(lesson(explain(body), choice), reason);

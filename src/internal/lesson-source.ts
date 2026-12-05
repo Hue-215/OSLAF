@@ -1,7 +1,7 @@
 // レッスンのMDXのソースの検証と、直前の正しい本文の対応表（docs/content-schema.md#ビルド時の検証、#レッスンの読み込み）。
 // loader（Viteのモジュールランナーが読み込む）と integration（Nodeが直接読み込む）の両方から使うため、
 // 仮想モジュールに依存しない
-import { realpathSync } from 'node:fs';
+import { lstatSync, readdirSync, realpathSync, type Stats } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { parseFrontmatter } from '@astrojs/markdown-remark';
 import { z } from 'astro/zod';
@@ -68,9 +68,10 @@ export type LessonSource = { issues: [string, ...string[]] } | { issues: []; dat
  * MDXのソース全体を frontmatter と本文に分けて検証し、本文から問題数とページの種類を求める（docs/content-schema.md#レッスンの読み込み）。
  * frontmatter と本文は @astrojs/mdx の getEntryInfo と同じ方法で分ける。frontmatter を同じ行数の空白に置き換えた内容を
  * 解析するため、本文の誤りの行番号はファイルの行番号になる。frontmatter の分割の例外は、構文の誤りとして返す。
- * 本文の解析での、MDXの構文の誤り以外の例外（フレームワークの不具合）は投げる
+ * 本文の解析での、MDXの構文の誤り以外の例外（フレームワークの不具合）は投げる。
+ * 図の参照先のファイルは、mdxPath（MDXの絶対パス）のディレクトリを基準に確認する
  */
-export function readLessonSource(source: string): LessonSource {
+export function readLessonSource(source: string, mdxPath: string): LessonSource {
   let frontmatter: Record<string, unknown>;
   let content: string;
   try {
@@ -84,7 +85,7 @@ export function readLessonSource(source: string): LessonSource {
   const issues = parsed.success ? [] : frontmatterIssues(frontmatter, parsed.error);
   let analysis: LessonBodyAnalysis | undefined;
   try {
-    analysis = analyzeLessonBody(content);
+    analysis = analyzeLessonBody(content, { lessonDir: dirname(mdxPath) });
     issues.push(...analysis.issues);
   } catch (error) {
     if (!isSyntaxError(error)) throw error;
@@ -100,8 +101,37 @@ export function readLessonSource(source: string): LessonSource {
   return { issues: [], data, body: content.trim() };
 }
 
-/** MDXのソース全体に、loader と同じ検証（frontmatter と本文）の誤りがあるか */
-export const hasLessonSourceIssues = (source: string): boolean => readLessonSource(source).issues.length > 0;
+/** mdxPath のMDXのソース全体に、loader と同じ検証（frontmatter と本文、図の参照先のファイル）の誤りがあるか */
+export const hasLessonSourceIssues = (source: string, mdxPath: string): boolean => readLessonSource(source, mdxPath).issues.length > 0;
+
+/** lstat・Dirent の種類（リンクはたどらない） */
+function entryKind(entry: Pick<Stats, 'isFile' | 'isDirectory' | 'isSymbolicLink'>): string {
+  if (entry.isFile()) return 'file';
+  if (entry.isDirectory()) return 'directory';
+  if (entry.isSymbolicLink()) return 'symlink';
+  return 'other';
+}
+
+/**
+ * mdxPath のレッスンのユニットの figures/ の状態（figures/ 自体と、直下のファイルの名前と種類。lstat と同じくリンクをたどらない）。
+ * loader が解析を省く判定のダイジェストに含め、図のファイルの追加・削除や種類の変更があれば解析し直すために使う。
+ * 権限などで確認に失敗した場合は undefined とし、loader は解析を省かない
+ */
+export function figuresState(mdxPath: string): string | undefined {
+  const figuresDir = join(dirname(mdxPath), 'figures');
+  try {
+    const stat = lstatSync(figuresDir, { throwIfNoEntry: false });
+    if (!stat) return 'none';
+    if (!stat.isDirectory()) return entryKind(stat);
+    return readdirSync(figuresDir, { withFileTypes: true })
+      .map((entry) => `${entry.name}\0${entryKind(entry)}`)
+      .sort()
+      .join('\n');
+  } catch (error) {
+    if (typeof (error as NodeJS.ErrnoException).code !== 'string') throw error;
+    return undefined;
+  }
+}
 
 /** 対応表のキー。同じファイルがシンボリックリンクや区切り文字の違いで異なるパスで表されても、同じキーにする */
 export function lessonKey(path: string): string {
@@ -147,6 +177,18 @@ export function recordValidBody(path: string, body: string | undefined): void {
 
 /** path のレッスンの直前の正しい本文 */
 export const validBody = (path: string): string | undefined => validBodies().get(lessonKey(path));
+
+/**
+ * 開発サーバーで、描画の前に mdxPath のレッスンのソースを検証し、描画する内容を返す（docs/content-schema.md#レッスンの読み込み）。
+ * 誤りがなければソースを、誤りがあれば直前の正しい本文を返す。直前の正しい本文も、図の参照先のファイルを現在の状態で
+ * 確認し直す（検証の後に figures/ が変わり得るため）。描画できる内容がなければ undefined
+ */
+export function renderableSource(source: string, mdxPath: string): string | undefined {
+  if (!hasLessonSourceIssues(source, mdxPath)) return source;
+  const body = validBody(mdxPath);
+  if (body === undefined) return undefined;
+  return analyzeLessonBody(body, { lessonDir: dirname(mdxPath) }).issues.length === 0 ? body : undefined;
+}
 
 /** すべての記録を消す（ストアを消すとき） */
 export const clearValidBodies = (): void => validBodies().clear();

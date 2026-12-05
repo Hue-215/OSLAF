@@ -1,10 +1,14 @@
 // レッスンの読み込み（docs/content-schema.md#レッスンの読み込み）。
-// ストアが残った状態で、内容が変わらず解析を省いたレッスンと、場所だけが変わったレッスンが描画されることを確認する
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+// ストアが残った状態で、内容が変わらず解析を省いたレッスンと、場所だけが変わったレッスンが描画されること、
+// 図のファイルだけを置き換えたレッスンを確認し直すことを確認する
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { minimalCurriculum } from '../helpers/content.ts';
+import { lessonMdx, minimalCurriculum } from '../helpers/content.ts';
 import { build, createProject } from '../helpers/project.ts';
+
+/** 1×1の透明なPNG */
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 
 describe('レッスンの読み込み', () => {
   it('ストアが残った状態での2回目のビルドで、内容が変わらないレッスンの本文が描画される', async () => {
@@ -18,6 +22,30 @@ describe('レッスンの読み込み', () => {
       expect(html, attempt).toContain('本文です。');
       expect(html, attempt).toContain('正しいものはどれですか。');
     }
+  });
+
+  it('ストアが残った状態で、MDXを変えずに図のファイルだけを置き換えると、参照先のファイルを確認し直してビルドが失敗する', async () => {
+    const files = minimalCurriculum();
+    const dir = createProject(
+      'loader-figure-swap',
+      { ...files, 'a/u1/l1.mdx': lessonMdx('レッスン', '\n![図](./figures/x.png)\n'), 'a/u1/figures/x.png': png },
+      { progress: 'browser' },
+    );
+    const first = await build(dir);
+    expect(first.code, first.output).toBe(0);
+
+    // 参照先を消し、Vite が拡張子を補って読み込むファイルだけを置く
+    const marker = join(dir, 'executed');
+    rmSync(join(dir, 'a/u1/figures/x.png'));
+    writeFileSync(
+      join(dir, 'a/u1/figures/x.png.js'),
+      `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(marker)}, '');\nexport default 1;\n`,
+    );
+    const { code, output } = await build(dir);
+
+    expect(code, output).not.toBe(0);
+    expect(output).toContain('must be an existing regular file');
+    expect(existsSync(marker)).toBe(false);
   });
 
   it('ストアが残った状態で科目の置き場所だけを変えると、新しい場所のレッスンの本文が描画される', async () => {
