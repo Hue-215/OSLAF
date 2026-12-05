@@ -276,20 +276,26 @@ export function compileTypst(request: TypstRequest): Promise<TypstResult> {
 
 const DOWNLOAD = /packages\.typst\.org\/preview\/([a-z0-9-]+)-([0-9.]+)\.tar\.gz/i;
 
+/**
+ * 制御文字（Unicode の一般カテゴリ Cc）を \u{1b} の形にする（docs/content-schema.md#失敗）。
+ * 科目のソースの文字列が、ANSI エスケープとしてログに出力されたり、1件の誤りが複数の行に分かれたりしないようにする
+ */
+const escapeControls = (text: string): string => text.replace(/\p{Cc}/gu, (char) => `\\u{${char.charCodeAt(0).toString(16)}}`);
+
 /** 診断の1件を1行にする。同梱していないパッケージの取得の失敗は、同梱の版の一覧を表示する */
 export function formatDiagnostic(diagnostic: TypstDiagnostic): string {
   const download = DOWNLOAD.exec(diagnostic.message);
   if (download) {
     return `Package @preview/${download[1]}:${download[2]} is not bundled with OSLAF (bundled: ${bundledPackages().join(', ')})`;
   }
-  const hints = diagnostic.hints.map((hint) => `; hint: ${hint}`).join('');
-  return `${diagnostic.message}${positionOf(diagnostic)}${hints}`;
+  const hints = diagnostic.hints.map((hint) => `; hint: ${escapeControls(hint)}`).join('');
+  return `${escapeControls(diagnostic.message)}${positionOf(diagnostic)}${hints}`;
 }
 
 /** 診断の位置の表示。ソースの行と列か、ソースの外の位置 */
 function positionOf({ position, location }: TypstDiagnostic): string {
   if (position) return ` (line ${position.line}, column ${position.column})`;
-  if (location) return ` (in ${location})`;
+  if (location) return ` (in ${escapeControls(location)})`;
   return '';
 }
 
