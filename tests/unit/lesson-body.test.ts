@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { analyzeLessonBody } from '../../src/internal/lesson-body.ts';
+import { analyzeLessonBody, imageRefIssues } from '../../src/internal/lesson-body.ts';
 
 const prompt = '  <Prompt>問題</Prompt>';
 const options = ['  <Option correct>A</Option>', '  <Option>B</Option>'];
@@ -16,7 +16,8 @@ const matchOf = (pairs: string[]) => `<Match initial={[1, 0]}>\n${prompt}\n${pai
 const pair = '  <Pair><Left>a</Left><Right>b</Right></Pair>';
 const lesson = (...pages: string[]) => pages.join('\n\n');
 
-const issuesOf = (body: string) => analyzeLessonBody(body).issues;
+/** 参照先のファイルの確認を省いて、本文の誤りを返す */
+const issuesOf = (body: string) => analyzeLessonBody(body, { lessonDir: null }).issues;
 
 /** 誤りが1件のみで、理由が pattern に合い、末尾に行番号が付く */
 function expectOneIssue(body: string, pattern: RegExp) {
@@ -30,7 +31,7 @@ describe('問題数とページの種類', () => {
   it('説明ページと問題ページを含むレッスンで、問題数を問題ページの数にする', () => {
     const body = lesson(explain(), choice, '{/* コメント */}', explain('本文2'), choiceOf([prompt, ...options, explanation], ' multiple'));
 
-    const analysis = analyzeLessonBody(body);
+    const analysis = analyzeLessonBody(body, { lessonDir: null });
 
     expect(analysis.questionCount).toBe(2);
     expect(analysis.pageTypes).toEqual(['explain', 'choice', 'explain', 'choice']);
@@ -39,7 +40,7 @@ describe('問題数とページの種類', () => {
   it('最上位の Order と Match も問題として数える', () => {
     const body = lesson(orderOf(' initial={[1, 0]}'), matchOf([pair, pair]), choice);
 
-    expect(analyzeLessonBody(body).questionCount).toBe(3);
+    expect(analyzeLessonBody(body, { lessonDir: null }).questionCount).toBe(3);
   });
 });
 
@@ -212,8 +213,27 @@ describe('図の参照先のファイル', () => {
     expect(issues[0]).toContain(`"${url}"`);
   });
 
-  it('ディレクトリを渡さない場合は、参照先のファイルを確認しない', () => {
+  it('lessonDir に null を渡した場合は、参照先のファイルを確認しない', () => {
     expect(issuesOf(lesson(explain('![説明](./figures/missing.png)'), choice))).toEqual([]);
+  });
+
+  it('参照先のディレクトリの省略と undefined は、型の検査で誤りにする', () => {
+    // 渡し忘れを型の検査で検出するため（Issue #105）。呼び出しは実行しない
+    const omitted = () => [
+      // @ts-expect-error
+      analyzeLessonBody(choice),
+      // @ts-expect-error
+      analyzeLessonBody(choice, {}),
+      // @ts-expect-error
+      analyzeLessonBody(choice, { lineOffset: 4 }),
+      // @ts-expect-error
+      analyzeLessonBody(choice, { lessonDir: undefined }),
+      // @ts-expect-error
+      imageRefIssues('./figures/a.png', '説明'),
+      // @ts-expect-error
+      imageRefIssues('./figures/a.png', '説明', undefined),
+    ];
+    expect(omitted).toBeTypeOf('function');
   });
 
   it.each([
@@ -388,7 +408,7 @@ describe('ページの並び', () => {
   });
 
   it('1行に書いた問題は、子要素を検証せず、ページとして数える（1件のみ）', () => {
-    const analysis = analyzeLessonBody(lesson(explain(), '<Choice><Prompt>問題</Prompt></Choice>'));
+    const analysis = analyzeLessonBody(lesson(explain(), '<Choice><Prompt>問題</Prompt></Choice>'), { lessonDir: null });
 
     expect(analysis.issues, analysis.issues.join('\n')).toHaveLength(1);
     expect(analysis.issues[0]).toMatch(/^Choice must not be written on a single line/);
@@ -582,7 +602,7 @@ describe('行番号と誤りの集約', () => {
   it('行のずれ（frontmatterの行数）を、行番号に加える', () => {
     const body = lesson(explain(), choiceOf([...options, explanation]));
 
-    expect(analyzeLessonBody(body, { lineOffset: 4 }).issues).toEqual(['Choice has no Prompt (line 9)']);
+    expect(analyzeLessonBody(body, { lineOffset: 4, lessonDir: null }).issues).toEqual(['Choice has no Prompt (line 9)']);
   });
 
   it('独立した2つの誤りを、すべて返す', () => {

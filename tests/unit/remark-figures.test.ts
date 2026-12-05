@@ -89,3 +89,50 @@ describe('remarkFigures：図のソースの確認', () => {
     expect(nodes.map((node) => node.type)).toEqual(['image', 'oslafFigure', 'image']);
   });
 });
+
+describe('remarkFigures：パーセントエンコーディングの参照', () => {
+  it.each([
+    ['./figures/a%20b.typ', 'a b.typ'],
+    ['./figures/%E5%9B%B3.typ', '図.typ'],
+  ])('参照（%s）は、decodeURI で戻した名前のファイル（%s）を図に置き換える', async (url, file) => {
+    const context = unit();
+    writeFileSync(join(context.dir, 'figures', file), FIGURE);
+
+    const { nodes, error } = await transform([url], context);
+
+    expect(error).toBeUndefined();
+    expect(nodes[0].type).toBe('oslafFigure');
+  });
+
+  it('書かれたままの名前のファイル（a%20b.typ）は読まず、戻した名前のファイルがない誤りにする', async () => {
+    const context = unit();
+    const figures = join(context.dir, 'figures');
+    writeFileSync(join(figures, 'a%20b.typ'), FIGURE);
+
+    const { nodes, error } = await transform(['./figures/a%20b.typ'], context);
+
+    expect(error).toBeInstanceOf(FigureError);
+    const lines = (error as FigureError).message.split('\n');
+    expect(lines, lines.join('\n')).toHaveLength(2);
+    expect(lines[0]).toBe(context.mdxPath);
+    expect(lines[1].startsWith(`${join(figures, 'a b.typ')}: Cannot read the figure source (`), lines[1]).toBe(true);
+    expect(nodes).toEqual([image('./figures/a%20b.typ')]);
+  });
+
+  it.each([
+    ['./figures/..%2Fx.typ', 'Figure "./figures/..%2Fx.typ" must not contain ?, # or % after percent-decoding'],
+    [
+      './figures/%2E%2E/x.typ',
+      'Figure "./figures/%2E%2E/x.typ" must be placed directly in the unit\'s ./figures/ and referenced from there',
+    ],
+  ])('戻すと figures/ の外を指す参照（%s）は、ファイルを読まずに参照の誤りにする', async (url, issue) => {
+    const context = unit();
+    writeFileSync(join(context.dir, 'x.typ'), FIGURE);
+
+    const { nodes, error } = await transform([url], context);
+
+    expect(error).toBeInstanceOf(FigureError);
+    expect((error as FigureError).message.split('\n')).toEqual([context.mdxPath, issue]);
+    expect(nodes).toEqual([image(url)]);
+  });
+});
