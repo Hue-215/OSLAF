@@ -10,6 +10,7 @@ import remarkMath from 'remark-math';
 import { authMiddlewareFor } from './internal/auth-middleware.ts';
 import { bundleBrowserScripts, SCRIPTS_BY_PROGRESS } from './internal/browser-scripts.ts';
 import { resolveCurriculum } from './internal/curriculum.ts';
+import { dbFsDenyPatterns, resolveDbPath, VITE_DEFAULT_FS_DENY } from './internal/db/path.ts';
 import rehypeFigureParagraphs from './internal/figures/rehype-figure-paragraphs.ts';
 import remarkFigures from './internal/figures/remark-figures.ts';
 import { lessonKey, renderableSource } from './internal/lesson-source.ts';
@@ -59,8 +60,9 @@ function resolveProgress(value: unknown, adapterName: string | undefined): Progr
 }
 
 /** アダプターごとのDBの実装（docs/progress.md#dbの実装）。選ばれなかった実装はバンドルに含まれない */
+const SQLITE_DB_MODULE = './internal/db/sqlite.ts';
 const DB_MODULES = new Map([
-  ['@astrojs/node', './internal/db/sqlite.ts'],
+  ['@astrojs/node', SQLITE_DB_MODULE],
   ['@astrojs/cloudflare', './internal/db/d1-workers.ts'],
 ]);
 
@@ -132,6 +134,16 @@ export default function oslaf(options: OslafOptions): AstroIntegration {
               {
                 name: 'oslaf:db',
                 resolveId: (id: string) => (id === DB_VIRTUAL_ID ? dbModule : undefined),
+              },
+              {
+                // 開発サーバーで、SQLiteのDBのファイルを配信しない。利用者が server.fs.deny を指定していれば、それに加える
+                name: 'oslaf:db-fs-deny',
+                apply: 'serve',
+                config: (viteConfig) => {
+                  if (dbModule !== resolvePath(SQLITE_DB_MODULE)) return undefined;
+                  const patterns = dbFsDenyPatterns(resolveDbPath());
+                  return { server: { fs: { deny: viteConfig.server?.fs?.deny ? patterns : [...VITE_DEFAULT_FS_DENY, ...patterns] } } };
+                },
               },
               {
                 name: 'oslaf:progress-client',

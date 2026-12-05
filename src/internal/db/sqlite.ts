@@ -1,14 +1,10 @@
 // SQLiteのDB（docs/progress.md#dbの実装）。アダプターが @astrojs/node のときに使う。node:sqlite を Drizzle の sqlite-proxy で使う
 import { chmodSync, closeSync, mkdirSync, openSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { drizzle } from 'drizzle-orm/sqlite-proxy';
+import { resolveDbPath } from './path.ts';
 import { CREATE_TABLES, causeMessage, type Database, type GetDatabase } from './schema.ts';
-
-/** DBのファイルのパス。OSLAF_DB_PATH、省略時は data/oslaf.db。相対パスは作業ディレクトリを基準とする */
-export function resolveDbPath(env: Record<string, string | undefined> = process.env, cwd = process.cwd()): string {
-  return resolve(cwd, env.OSLAF_DB_PATH || 'data/oslaf.db');
-}
 
 /** ファイルの権限を0o600にする。所有者が別の利用者のファイルは変更できないため、所有者の設定のままとする */
 function restrictToOwner(path: string): void {

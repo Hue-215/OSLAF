@@ -2,8 +2,10 @@
 import { chmodSync, existsSync, mkdtempSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { isFileLoadingAllowed, resolveConfig } from 'vite';
 import { describe, expect, it } from 'vitest';
-import { openDatabase, resolveDbPath } from '../../src/internal/db/sqlite.ts';
+import { dbFsDenyPatterns, resolveDbPath, VITE_DEFAULT_FS_DENY } from '../../src/internal/db/path.ts';
+import { openDatabase } from '../../src/internal/db/sqlite.ts';
 import { getCompletedLessonIds, LessonNotFoundError, recordCompletion } from '../../src/internal/progress.ts';
 import { COMPLETION_ROWS_SQL, withDb } from '../helpers/server.ts';
 
@@ -20,6 +22,41 @@ describe('resolveDbPath', () => {
   it('相対パスは作業ディレクトリを基準にし、絶対パスはそのまま使う', () => {
     expect(resolveDbPath({ OSLAF_DB_PATH: 'var/x.db' }, '/srv/app')).toBe('/srv/app/var/x.db');
     expect(resolveDbPath({ OSLAF_DB_PATH: '/data/x.db' }, '/srv/app')).toBe('/data/x.db');
+  });
+});
+
+describe('開発サーバーで配信しないDBのファイル', () => {
+  /** patterns を server.fs.deny に指定したViteで、path の読み込みが拒否される */
+  async function denied(patterns: string[], path: string): Promise<boolean> {
+    const config = await resolveConfig(
+      { configFile: false, logLevel: 'silent', server: { fs: { allow: ['/srv'], deny: patterns } } },
+      'serve',
+    );
+    // 照合に使う fsDenyGlob・safeModulePaths・server.fs は、環境ごとの設定でなく全体の設定にある
+    return !isFileLoadingAllowed(config as Parameters<typeof isFileLoadingAllowed>[0], path);
+  }
+
+  it('DBのファイルと、ジャーナル・WALのファイルに一致し、ほかのファイルに一致しない', async () => {
+    const patterns = dbFsDenyPatterns('/srv/app/data/oslaf.db');
+
+    for (const suffix of ['', '-journal', '-wal', '-shm']) expect(await denied(patterns, `/srv/app/data/oslaf.db${suffix}`)).toBe(true);
+    for (const path of ['/srv/app/data/oslaf.dbx', '/srv/app/data/other.db', '/srv/app/oslaf.db']) {
+      expect(await denied(patterns, path)).toBe(false);
+    }
+  });
+
+  it('パスのglobの記号を文字として照合する', async () => {
+    const path = '/srv/a (x86)/[b]/{c,d}/e*f?/g!+@h.db';
+    const patterns = dbFsDenyPatterns(path);
+
+    expect(await denied(patterns, path)).toBe(true);
+    expect(await denied(patterns, '/srv/a (x86)/b/c/eXf_/g!+@h.db')).toBe(false);
+  });
+
+  it('VITE_DEFAULT_FS_DENY が、導入した版のViteの既定値と一致する', async () => {
+    const config = await resolveConfig({ configFile: false, logLevel: 'silent' }, 'serve');
+
+    expect(VITE_DEFAULT_FS_DENY).toEqual(config.server.fs.deny);
   });
 });
 
