@@ -23,6 +23,7 @@ export default function remarkFigures(options: CacheOptions) {
     if (targets.length === 0) return;
 
     const mdxPath = file.path;
+    const lessonDir = dirname(mdxPath);
     // 同じMDXのすべての図の誤りを、まとめて表示する
     const results = await Promise.allSettled(
       targets.map(async ({ node, parent, index }, n) => {
@@ -30,12 +31,11 @@ export default function remarkFigures(options: CacheOptions) {
         // 科目の外のファイルを変換しないよう、ここでも確認する。参照先のファイルは renderFigure が読み込む前に確認する
         const issues = imageRefIssues(node.url, node.alt, null);
         if (issues.length > 0) throw new FigureError(issues.join('\n'));
-        // Astro の画像と同じく、decodeURI で戻した参照で解決する（docs/content-schema.md#図）
+        // Astro の画像と同じく、decodeURI で戻した参照で解決する（docs/content-schema.md#図）。誤りのない参照は必ず戻せる
         const ref = decodeFigureRef(node.url);
-        // 誤りのない参照は戻せるため、戻せない場合はフレームワークの不具合とする
         if (ref === undefined) throw new Error(`${mdxPath}: Cannot decode the figure reference that passed the check: ${node.url}`);
-        const sourcePath = resolve(dirname(mdxPath), ref);
-        const svg = await renderFigure(sourcePath, resolve(dirname(mdxPath), 'figures'), options);
+        const sourcePath = resolve(lessonDir, ref);
+        const svg = await renderFigure(sourcePath, resolve(lessonDir, 'figures'), options);
         // 同じページに同じ図が複数あってもIDが重複しないよう、MDXと出現の位置から接頭辞を作る
         const prefix = `f${createHash('sha1').update(`${mdxPath}#${n}`).digest('hex').slice(0, 8)}`;
         const fragment = fromHtml(transformSvg(svg, prefix), { fragment: true, space: 'svg' });

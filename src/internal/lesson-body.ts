@@ -183,7 +183,7 @@ function figureRefIssue(url: string, lessonDir: string | null): string | undefin
 /**
  * 画像の参照の誤りの理由（docs/content-schema.md#図）。誤りがなければ空。
  * 外部の画像以外について、代替テキストの誤りと、参照の誤り（figureRefIssue）を返す。
- * lessonDir は AnalyzeOptions の lessonDir と同じ（null は参照先のファイルの確認を省く）
+ * lessonDir は AnalyzeOptions の lessonDir と同じ
  */
 export function imageRefIssues(url: string, alt: string | null | undefined, lessonDir: string | null): string[] {
   if (isExternal(url)) return [];
