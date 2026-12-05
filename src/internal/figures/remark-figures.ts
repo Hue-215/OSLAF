@@ -7,7 +7,7 @@ import type { Image, Parent, Root } from 'mdast';
 import { visit } from 'unist-util-visit';
 import type { VFile } from 'vfile';
 import { expectedFailures } from '../errors.ts';
-import { imageRefIssues } from '../lesson-body.ts';
+import { decodeFigureRef, imageRefIssues } from '../lesson-body.ts';
 import type { CacheOptions } from '../typst/compiler.ts';
 import { FigureError, isFigureSource, renderFigure } from './render.ts';
 import { checkFigureSvg, transformSvg } from './svg.ts';
@@ -23,15 +23,19 @@ export default function remarkFigures(options: CacheOptions) {
     if (targets.length === 0) return;
 
     const mdxPath = file.path;
+    const lessonDir = dirname(mdxPath);
     // 同じMDXのすべての図の誤りを、まとめて表示する
     const results = await Promise.allSettled(
       targets.map(async ({ node, parent, index }, n) => {
         // レッスンでは loader の検証を通った参照のみが来るが、このプラグインはほかの Markdown にも適用されるため、
-        // 科目の外のファイルを変換しないよう、ここでも確認する
-        const issues = imageRefIssues(node.url, node.alt);
+        // 科目の外のファイルを変換しないよう、ここでも確認する。参照先のファイルは renderFigure が読み込む前に確認する
+        const issues = imageRefIssues(node.url, node.alt, null);
         if (issues.length > 0) throw new FigureError(issues.join('\n'));
-        const sourcePath = resolve(dirname(mdxPath), node.url);
-        const svg = await renderFigure(sourcePath, resolve(dirname(mdxPath), 'figures'), options);
+        // Astro の画像と同じく、decodeURI で戻した参照で解決する（docs/content-schema.md#図）。誤りのない参照は必ず戻せる
+        const ref = decodeFigureRef(node.url);
+        if (ref === undefined) throw new Error(`${mdxPath}: Cannot decode the figure reference that passed the check: ${node.url}`);
+        const sourcePath = resolve(lessonDir, ref);
+        const svg = await renderFigure(sourcePath, resolve(lessonDir, 'figures'), options);
         // 同じページに同じ図が複数あってもIDが重複しないよう、MDXと出現の位置から接頭辞を作る
         const prefix = `f${createHash('sha1').update(`${mdxPath}#${n}`).digest('hex').slice(0, 8)}`;
         const fragment = fromHtml(transformSvg(svg, prefix), { fragment: true, space: 'svg' });

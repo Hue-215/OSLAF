@@ -110,8 +110,11 @@ export interface LessonBodyAnalysis {
 export interface AnalyzeOptions {
   /** 本文の1行目より前にある、MDXのファイルの行数（frontmatter など）。行番号に加える */
   lineOffset?: number;
-  /** MDXのあるディレクトリ（ユニットのディレクトリ）。渡した場合は、図の参照先のファイルも確認する */
-  lessonDir?: string;
+  /**
+   * MDXのあるディレクトリ（ユニットのディレクトリ）。図の参照先のファイルの確認に使う。
+   * null は確認を省くことを示し、呼び出し元が別の手段で確認する場合に限る。渡し忘れで確認が抜けないよう、必須とする
+   */
+  lessonDir: string | null;
 }
 
 // MDXのページ（src/index.ts の markdown.processor と @astrojs/mdx）と同じ構文の拡張を、同じ順序（remark-mdx、GFM、
@@ -127,7 +130,7 @@ const FIGURE_REF = /^\.\/figures\/[^/\\\0]+$/;
 const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif'];
 
 /** decodeURI で戻した参照。戻せない場合は undefined */
-function decodeFigureRef(url: string): string | undefined {
+export function decodeFigureRef(url: string): string | undefined {
   try {
     return decodeURI(url);
   } catch (error) {
@@ -152,9 +155,9 @@ const isRegularFile = (path: string) => lstatOrUndefined(path)?.isFile() === tru
 
 /**
  * ローカルの参照の、代替テキスト以外の誤りの理由。場所、?・#・%、拡張子、参照先のファイルの順に判定し、最初に反した1件のみとする。
- * 参照先のファイルは、lessonDir を渡した場合のみ確認する
+ * 参照先のファイルは、lessonDir が null の場合は確認しない
  */
-function figureRefIssue(url: string, lessonDir: string | undefined): string | undefined {
+function figureRefIssue(url: string, lessonDir: string | null): string | undefined {
   // Astro は参照を decodeURI で戻してから読み込むため、場所と ?・#・% は戻した後の参照で判定する。
   // Vite は ? 以降をクエリとするため、./figures/x.js?.png は x.js を読み込む。decodeURI は %3F などを戻さないため、残る % も誤りとする
   const characterIssue = `Figure "${url}" must not contain ?, # or % after percent-decoding`;
@@ -170,7 +173,7 @@ function figureRefIssue(url: string, lessonDir: string | undefined): string | un
   }
   // Vite は参照先がない場合に .js などを補ったファイルやディレクトリの index.js を読み込み、シンボリックリンクはリンク先で扱う。
   // 拡張子が画像でも JS として実行され得るため、figures/ と参照先が、シンボリックリンクでない通常のファイルであることを確認する
-  if (lessonDir === undefined) return undefined;
+  if (lessonDir === null) return undefined;
   const isFigureFile = isRealDirectory(join(lessonDir, 'figures')) && isRegularFile(join(lessonDir, decoded));
   return isFigureFile
     ? undefined
@@ -179,9 +182,10 @@ function figureRefIssue(url: string, lessonDir: string | undefined): string | un
 
 /**
  * 画像の参照の誤りの理由（docs/content-schema.md#図）。誤りがなければ空。
- * 外部の画像以外について、代替テキストの誤りと、参照の誤り（figureRefIssue）を返す
+ * 外部の画像以外について、代替テキストの誤りと、参照の誤り（figureRefIssue）を返す。
+ * lessonDir は AnalyzeOptions の lessonDir と同じ
  */
-export function imageRefIssues(url: string, alt: string | null | undefined, lessonDir?: string): string[] {
+export function imageRefIssues(url: string, alt: string | null | undefined, lessonDir: string | null): string[] {
   if (isExternal(url)) return [];
   const issues: string[] = [];
   if (!alt || alt.trim() === '') issues.push(`Figure "${url}" has no alt text`);
@@ -281,7 +285,7 @@ class BodyValidator {
 
   constructor(
     private readonly lineOffset: number,
-    private readonly lessonDir: string | undefined,
+    private readonly lessonDir: string | null,
   ) {}
 
   add(message: string, node?: Nodes) {
@@ -576,7 +580,7 @@ class BodyValidator {
   }
 }
 
-export function analyzeLessonBody(body: string, options: AnalyzeOptions = {}): LessonBodyAnalysis {
+export function analyzeLessonBody(body: string, options: AnalyzeOptions): LessonBodyAnalysis {
   const tree = parser.parse(body) as Root;
   const validator = new BodyValidator(options.lineOffset ?? 0, options.lessonDir);
 

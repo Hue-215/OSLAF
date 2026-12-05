@@ -561,6 +561,14 @@ describe('正しいプロジェクトのビルドが成功する', () => {
       options: asSubject,
     },
     {
+      // loader の確認と図の変換が、どちらも decodeURI で戻した名前のファイルを扱う（Issue #106）
+      name: 'パーセントエンコーディングで名前を書いた .typ の図がある',
+      files: curriculumWith({
+        'a/u1/l1.mdx': lessonMdx('レッスン', '\n![図](./figures/a%20b.typ)\n'),
+        'a/u1/figures/a b.typ': '#box(width: 1cm, height: 1cm)',
+      }),
+    },
+    {
       name: 'パッケージの科目（dependencies にあり、解決できる）',
       files: curriculumWith({ 'curriculum.yaml': "subjects: [a, b, m]\nsources:\n  m: '@x/math'\n", ...packageSubject('@x/math') }),
       options: { dependencies: { '@x/math': '1.0.0' } },
