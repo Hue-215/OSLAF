@@ -13,7 +13,10 @@ export const VITE_DEFAULT_FS_DENY = ['.env', '.env.*', '*.{crt,pem,key,p12,pfx,c
 /** SQLiteがDBのファイルと同じディレクトリに作るファイルの接尾辞（ジャーナルとWAL） */
 const SQLITE_FILE_SUFFIXES = ['', '-journal', '-wal', '-shm'];
 
-/** シンボリックリンクを解決したパス。ファイルは未作成の場合があるため、存在する最も近い祖先のディレクトリで解決する */
+/**
+ * シンボリックリンクを解決したパス。ファイルは未作成の場合があるため、存在する最も近い祖先のディレクトリで解決する。
+ * ENOENT以外の理由で解決できない場合は、元のパスを返す（Viteも同じ理由で解決できず、そのパスで読めないため）
+ */
 function realPathOf(path: string): string {
   let existing = path;
   while (true) {
@@ -40,4 +43,13 @@ export function dbFsDenyPatterns(dbPath: string): string[] {
       .replace(/[\\*?[\]{}()!+@|^$.,]/g, '\\$&');
     return SQLITE_FILE_SUFFIXES.map((suffix) => `${escaped}${suffix}`);
   });
+}
+
+/**
+ * 開発サーバーの server.fs.deny に加える値。Viteは config フックの戻り値の配列を既存の値に連結するため、
+ * 既に指定されていればDBのパターンのみとし、指定がなければViteの既定値を含める
+ */
+export function devServerFsDeny(currentDeny: string[] | undefined, dbPath: string): string[] {
+  const patterns = dbFsDenyPatterns(dbPath);
+  return currentDeny ? patterns : [...VITE_DEFAULT_FS_DENY, ...patterns];
 }

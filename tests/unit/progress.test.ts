@@ -1,11 +1,11 @@
 // DBと完了の記録（docs/progress.md#dbの実装、#画面の描画とサーバーとの通信）
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, statSync, symlinkSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isFileLoadingAllowed, resolveConfig } from 'vite';
-import { describe, expect, it } from 'vitest';
-import { dbFsDenyPatterns, resolveDbPath, VITE_DEFAULT_FS_DENY } from '../../src/internal/db/path.ts';
-import { openDatabase } from '../../src/internal/db/sqlite.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { dbFsDenyPatterns, devServerFsDeny, resolveDbPath, VITE_DEFAULT_FS_DENY } from '../../src/internal/db/path.ts';
+import { openDatabase, restrictToOwner } from '../../src/internal/db/sqlite.ts';
 import { getCompletedLessonIds, LessonNotFoundError, recordCompletion } from '../../src/internal/progress.ts';
 import { COMPLETION_ROWS_SQL, withDb } from '../helpers/server.ts';
 
@@ -70,6 +70,14 @@ describe('開発サーバーで配信しないDBのファイル', () => {
     expect(await denied(patterns, join(realpathSync(root), 'storage/other.db'))).toBe(false);
   });
 
+  it('server.fs.deny が指定されていればパターンのみを、指定がなければViteの既定値とパターンを加える', () => {
+    const patterns = dbFsDenyPatterns('/srv/app/data/oslaf.db');
+
+    expect(devServerFsDeny(['custom'], '/srv/app/data/oslaf.db')).toEqual(patterns);
+    expect(devServerFsDeny([], '/srv/app/data/oslaf.db')).toEqual(patterns);
+    expect(devServerFsDeny(undefined, '/srv/app/data/oslaf.db')).toEqual([...VITE_DEFAULT_FS_DENY, ...patterns]);
+  });
+
   it('VITE_DEFAULT_FS_DENY が、導入した版のViteの既定値と一致する', async () => {
     const config = await resolveConfig({ configFile: false, logLevel: 'silent' }, 'serve');
 
@@ -114,6 +122,36 @@ describe('openDatabase', () => {
 
       expect(mode(path)).toBe(0o600);
       expect(rows(path)).toEqual([{ user_id: 'local', lesson_id: 'math/trig/a', completed_at: 1000 }]);
+    });
+
+    it('権限の変更が EPERM で失敗した場合は、現在の権限のままとし、他の利用者に権限があれば警告する', () => {
+      const path = join(tempDir(), 'oslaf.db');
+      writeFileSync(path, '');
+      const eperm = () => {
+        throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
+      };
+      const warn = vi.fn();
+
+      chmodSync(path, 0o600);
+      restrictToOwner(path, eperm, warn);
+      expect(warn).not.toHaveBeenCalled();
+
+      chmodSync(path, 0o640);
+      restrictToOwner(path, eperm, warn);
+      expect(mode(path)).toBe(0o640);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining(path));
+    });
+
+    it('権限の変更が EPERM 以外で失敗した場合は、例外とする', () => {
+      const path = join(tempDir(), 'oslaf.db');
+      writeFileSync(path, '');
+      const failure = Object.assign(new Error('ENOTSUP'), { code: 'ENOTSUP' });
+
+      expect(() =>
+        restrictToOwner(path, () => {
+          throw failure;
+        }),
+      ).toThrow(failure);
     });
 
     it('既存のディレクトリの権限を変えない', () => {
