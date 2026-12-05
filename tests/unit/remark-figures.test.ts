@@ -125,7 +125,7 @@ describe('remarkFigures：パーセントエンコーディングの参照', () 
       './figures/%2E%2E/x.typ',
       'Figure "./figures/%2E%2E/x.typ" must be placed directly in the unit\'s ./figures/ and referenced from there',
     ],
-  ])('戻すと figures/ の外を指す参照（%s）は、ファイルを読まずに参照の誤りにする', async (url, issue) => {
+  ])('figures/ の外を指し得る参照（%s）は、ファイルを読まずに参照の誤りにする', async (url, issue) => {
     const context = unit();
     writeFileSync(join(context.dir, 'x.typ'), FIGURE);
 

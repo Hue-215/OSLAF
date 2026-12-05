@@ -159,6 +159,7 @@ describe('図の参照先のファイル', () => {
     ['画像', 'a.png', './figures/a.png'],
     ['Typst の図', 'a.typ', './figures/a.typ'],
     ['パーセントエンコーディングで書いた名前', '図.png', './figures/%E5%9B%B3.png'],
+    ['パーセントエンコーディングで書いた空白を含む Typst の図', 'a b.typ', './figures/a%20b.typ'],
   ])('参照先が figures/ の通常のファイル（%s）なら誤りがない', (_name, file, url) => {
     expect(issuesIn(unitDir({ [file]: 'x' }), url)).toEqual([]);
   });
@@ -166,6 +167,11 @@ describe('図の参照先のファイル', () => {
   it.each([
     ['ファイルがなく、拡張子を補ったファイル（a.png.js）だけがある', () => unitDir({ 'a.png.js': 'export default 1;' }), './figures/a.png'],
     ['ファイルがない', () => unitDir({}), './figures/a.png'],
+    [
+      '戻した名前のファイルがなく、書かれたままの名前のファイル（a%20b.typ）だけがある',
+      () => unitDir({ 'a%20b.typ': 'x' }),
+      './figures/a%20b.typ',
+    ],
     [
       'ディレクトリ（index.js を含む）',
       () =>
@@ -217,7 +223,7 @@ describe('図の参照先のファイル', () => {
     expect(issuesOf(lesson(explain('![説明](./figures/missing.png)'), choice))).toEqual([]);
   });
 
-  it('参照先のディレクトリの省略と undefined は、型の検査で誤りにする', () => {
+  it('lessonDir の省略と undefined は、型の検査で誤りにする', () => {
     // 渡し忘れを型の検査で検出するため（Issue #105）。呼び出しは実行しない
     const omitted = () => [
       // @ts-expect-error
@@ -232,6 +238,9 @@ describe('図の参照先のファイル', () => {
       imageRefIssues('./figures/a.png', '説明'),
       // @ts-expect-error
       imageRefIssues('./figures/a.png', '説明', undefined),
+      // ほかの引数が正しいことを示す対照
+      analyzeLessonBody(choice, { lessonDir: null }),
+      imageRefIssues('./figures/a.png', '説明', null),
     ];
     expect(omitted).toBeTypeOf('function');
   });
