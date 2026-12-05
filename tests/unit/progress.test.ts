@@ -1,5 +1,5 @@
 // DBと完了の記録（docs/progress.md#dbの実装、#画面の描画とサーバーとの通信）
-import { chmodSync, existsSync, mkdtempSync, statSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, statSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isFileLoadingAllowed, resolveConfig } from 'vite';
@@ -29,7 +29,7 @@ describe('開発サーバーで配信しないDBのファイル', () => {
   /** patterns を server.fs.deny に指定したViteで、path の読み込みが拒否される */
   async function denied(patterns: string[], path: string): Promise<boolean> {
     const config = await resolveConfig(
-      { configFile: false, logLevel: 'silent', server: { fs: { allow: ['/srv'], deny: patterns } } },
+      { configFile: false, logLevel: 'silent', server: { fs: { allow: ['/'], deny: patterns } } },
       'serve',
     );
     // 照合に使う fsDenyGlob・safeModulePaths・server.fs は、環境ごとの設定でなく全体の設定にある
@@ -51,6 +51,23 @@ describe('開発サーバーで配信しないDBのファイル', () => {
 
     expect(await denied(patterns, path)).toBe(true);
     expect(await denied(patterns, '/srv/a (x86)/b/c/eXf_/g!+@h.db')).toBe(false);
+  });
+
+  it.skipIf(process.platform === 'win32')('シンボリックリンクを経由するパスでは、解決したパスにも一致する', async () => {
+    const root = tempDir();
+    mkdirSync(join(root, 'storage'));
+    symlinkSync(join(root, 'storage'), join(root, 'data'), 'dir');
+    // DBのファイルが未作成の場合も、存在する祖先のディレクトリで解決する
+    const patterns = dbFsDenyPatterns(join(root, 'data/oslaf.db'));
+
+    for (const path of [
+      join(root, 'data/oslaf.db'),
+      join(realpathSync(root), 'storage/oslaf.db'),
+      join(realpathSync(root), 'storage/oslaf.db-wal'),
+    ]) {
+      expect(await denied(patterns, path), path).toBe(true);
+    }
+    expect(await denied(patterns, join(realpathSync(root), 'storage/other.db'))).toBe(false);
   });
 
   it('VITE_DEFAULT_FS_DENY が、導入した版のViteの既定値と一致する', async () => {
