@@ -87,7 +87,7 @@ D1（[Issue #36](https://github.com/Hue-215/OSLAF/issues/36)）
 
 `completeLesson`の入力は`{ lessonId: string }`（レッスンの完全ID）、出力は`{ saved: boolean }`とする。`saved`は、記録した場合（既に行がある場合を含む）に`true`、未ログインのため記録しなかった場合に`false`とする。記録の処理は、DB、ユーザー（未ログインは「なし」）、レッスンのIDの一覧を受け取る記録の関数（`recordCompletion`）に分離する。Actionの処理は次の順に行う（[Issue #96](https://github.com/Hue-215/OSLAF/issues/96)、[Issue #97](https://github.com/Hue-215/OSLAF/issues/97)）。
 
-1. 教材にないIDでは、`NOT_FOUND`の`ActionError`を、汎用のメッセージ`Lesson is not in the curriculum`で返す。メッセージには要求の`lessonId`を含めない（[Issue #113](https://github.com/Hue-215/OSLAF/issues/113)）。クライアントに返すメッセージを、3と同じく固定の文言とするため。ログインの状態によらず、認証の解決（`locals.oslafAuth()`）より前に判定し、ログは出さない
+1. 教材にないIDでは、`NOT_FOUND`の`ActionError`を、汎用のメッセージ`Lesson is not in the curriculum`で返す。メッセージには要求の`lessonId`を含めない（[Issue #113](https://github.com/Hue-215/OSLAF/issues/113)）。要求の任意の文字列を応答に含めないため。ログインの状態によらず、認証の解決（`locals.oslafAuth()`）より前に判定し、ログは出さない
 2. 認証を解決し（段階「認証の解決」）、記録の関数（`recordCompletion`）を呼ぶ（段階「記録」）。`locals.oslafAuth`がない場合は、認証の解決の失敗とする
 3. 2のエラーは、種類によらず、サーバーのログに失敗した段階の文言と原因のエラーを出し、`INTERNAL_SERVER_ERROR`の`ActionError`を汎用のメッセージ`Failed to record the lesson completion`で返す。DBとドライバーのエラーのメッセージを、クライアントに返さないため。ログの文言は次のとおり（[Issue #112](https://github.com/Hue-215/OSLAF/issues/112)）
    - 認証の解決: `[oslaf] Failed to resolve the authentication for the completion of lesson "<lessonId>"`
@@ -95,7 +95,7 @@ D1（[Issue #36](https://github.com/Hue-215/OSLAF/issues/36)）
 4. 3のエラーは、原因のエラーを標準の`cause`に持つ。`cause`はサーバー内でのみ使い、`ActionError`には`code`と`message`のみを渡す
 5. 1と3以外の例外（通常は起きない）でも、サーバーのログに`[oslaf] Unexpected error in completeLesson`と例外を出し、`INTERNAL_SERVER_ERROR`の`ActionError`を3と同じ汎用のメッセージで返す。例外のメッセージをクライアントに返さないため。Astroは`ActionError`以外の例外をログに出さないため、ここでログに出す。この文言には、教材の完全IDか確認できていない場合があるため、`lessonId`を含めない
 
-ログの出力は既定では`console.error`とし、単体テストでは差し替える。1の判定を先に行うため、ログに出る`lessonId`は教材の完全ID（[ID](content-schema.md#id)の文字のみ）に限られ、要求から任意の文字列をログに書けない。Actionの処理（1〜4）と、例外から`ActionError`の`code`と`message`への変換（1・3の変換と5）は、単体テストで確認するため、`astro:`の仮想モジュールに依存しない関数（`completeLesson`と`toActionErrorFields`、`src/internal/complete-lesson.ts`）に分離する。Actionは、`completeLesson`の例外を`toActionErrorFields`で変換し、その結果で`ActionError`を作るだけとする。
+ログの出力は既定では`console.error`とし、単体テストでは差し替える。1の判定を先に行うため、ログに出る`lessonId`は教材の完全ID（[ID](content-schema.md#id)の文字のみ）に限られ、要求から任意の文字列をログに書けない。Actionの処理（1〜3と、4の`cause`）と、例外から`ActionError`の`code`と`message`への変換（1・3の変換と5）は、単体テストで確認するため、`astro:`の仮想モジュールに依存しない関数（`completeLesson`と`toActionErrorFields`、`src/internal/complete-lesson.ts`）に分離する。Actionは、`completeLesson`の例外を`toActionErrorFields`で変換し、その結果で`ActionError`を作るだけとする。
 
 ## ブラウザ保存の構成
 

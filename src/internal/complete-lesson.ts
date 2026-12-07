@@ -33,12 +33,12 @@ export interface CompleteLessonOptions {
 export async function completeLesson(lessonId: string, options: CompleteLessonOptions): Promise<{ saved: boolean }> {
   const { lessonIds, auth, logError = console.error } = options;
   if (!lessonIds.has(lessonId)) throw new LessonNotFoundError();
+  // Astro は Action の例外を記録しないため、どちらの段階でも原因をここでサーバーのログに出す
   let resolved: Pick<RequestAuth, 'db' | 'userId'>;
   try {
     if (!auth) throw new TypeError('locals.oslafAuth is not set');
     resolved = await auth();
   } catch (error) {
-    // Astro は Action の例外を記録しないため、原因をここでサーバーのログに出す
     logError(`[oslaf] Failed to resolve the authentication for the completion of lesson "${lessonId}"`, error);
     throw new LessonCompletionFailedError(error);
   }
@@ -57,7 +57,7 @@ export async function completeLesson(lessonId: string, options: CompleteLessonOp
 export function toActionErrorFields(
   error: unknown,
   logError: LogError = console.error,
-): { code: 'NOT_FOUND' | 'INTERNAL_SERVER_ERROR'; message: string } {
+): { code: LessonNotFoundError['code'] | LessonCompletionFailedError['code']; message: string } {
   if (error instanceof LessonNotFoundError || error instanceof LessonCompletionFailedError) {
     return { code: error.code, message: error.message };
   }

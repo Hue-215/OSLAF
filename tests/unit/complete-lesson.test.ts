@@ -82,6 +82,8 @@ describe('教材にないID', () => {
     const error = await completeLesson('x\ninjected', { lessonIds, auth: undefined, logError }).catch((e: unknown) => e);
 
     expect(error).toBeInstanceOf(LessonNotFoundError);
+    expect((error as LessonNotFoundError).code).toBe('NOT_FOUND');
+    expect((error as LessonNotFoundError).message).toBe('Lesson is not in the curriculum');
     expect(logError).not.toHaveBeenCalled();
   });
 });
