@@ -224,6 +224,7 @@ describe('recordCompletion', () => {
 
     expect(error).toBeInstanceOf(LessonNotFoundError);
     expect((error as LessonNotFoundError).code).toBe('NOT_FOUND');
+    expect((error as LessonNotFoundError).message).toBe('Lesson is not in the curriculum');
     expect(rows(path)).toEqual([]);
   });
 });

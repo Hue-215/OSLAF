@@ -5,11 +5,12 @@ import { type Database, lessonCompletions } from './db/schema.ts';
 /** 認証なしのモードの固定のユーザーID（docs/auth.md#動作のモード） */
 export const LOCAL_USER_ID = 'local';
 
+/** 教材にないレッスン。メッセージは Action の応答としてクライアントに返るため、要求の lessonId を含めない汎用の文言とする */
 export class LessonNotFoundError extends Error {
   readonly code = 'NOT_FOUND';
 
-  constructor(lessonId: string) {
-    super(`Lesson "${lessonId}" is not in the curriculum`);
+  constructor() {
+    super('Lesson is not in the curriculum');
     this.name = 'LessonNotFoundError';
   }
 }
@@ -30,7 +31,7 @@ export interface RecordCompletionInput {
  * 未ログインの場合は記録せずに saved: false を返す。教材にないレッスンの判定は、ログインの状態によらず先に行う
  */
 export async function recordCompletion(db: Database, input: RecordCompletionInput): Promise<{ saved: boolean }> {
-  if (!input.lessonIds.has(input.lessonId)) throw new LessonNotFoundError(input.lessonId);
+  if (!input.lessonIds.has(input.lessonId)) throw new LessonNotFoundError();
   if (input.userId === undefined) return { saved: false };
   await db.orm
     .insert(lessonCompletions)
