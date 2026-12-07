@@ -1,0 +1,51 @@
+---
+// ログイン画面（docs/auth.md#ログイン画面）。認証なしのモードでは404、ログイン中は戻り先へリダイレクトする
+import { PROVIDERS, resolveReturnPath } from '../auth.ts';
+import Icon from '../components/Icon.astro';
+import InlineScript from '../components/InlineScript.astro';
+import Layout from '../components/Layout.astro';
+
+export const prerender = false;
+
+// Cache-Control: no-store と、延長したセッションの Set-Cookie（無効なセッションの削除を含む）は、ミドルウェアが応答に加える（docs/auth.md#サーバーの構成）
+const { config, user } = await Astro.locals.oslafAuth();
+if (!config.enabled) {
+  return new Response(null, { status: 404 });
+}
+const returnPath = resolveReturnPath(Astro.url.searchParams.get('return'), config.url);
+if (user) {
+  return Astro.redirect(returnPath);
+}
+const providers = PROVIDERS.filter((provider) => config.providers[provider.id]);
+const failed = Astro.url.searchParams.has('error');
+// プロバイダーから戻ったときの失敗は、戻り先を保ったままログイン画面で受け取る
+const errorCallbackURL = `/login/?return=${encodeURIComponent(returnPath)}&error=1`;
+---
+
+<Layout title="ログイン">
+  <header class="app-header">
+    <div class="header-row">
+      <a class="icon-button" href={returnPath}>
+        <Icon name="arrow_back" />
+        <span class="visually-hidden">戻る</span>
+      </a>
+      <h1 class="header-single">ログイン</h1>
+    </div>
+  </header>
+  <main class="auth-main" data-callback={returnPath} data-error-callback={errorCallbackURL}>
+    <div class="auth-actions">
+      {
+        providers.map((provider) => (
+          <button type="button" class="secondary-button auth-wide" data-provider={provider.id}>
+            {`${provider.label}でログイン`}
+          </button>
+        ))
+      }
+      <p class="auth-error" role="alert" hidden={!failed}>
+        <Icon name="error" />
+        ログインに失敗しました
+      </p>
+    </div>
+  </main>
+  <InlineScript name="login" />
+</Layout>

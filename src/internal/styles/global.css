@@ -1,0 +1,1097 @@
+/* デザイントークン（docs/lesson-screen.md#デザイントークン、docs/unit-list.md#デザイントークンの追加） */
+:root {
+  color-scheme: light dark;
+  --bg: #fafafa;
+  --fg: #1f1b1a;
+  --fg-muted: #6e6461;
+  --fg-faint: #e4dedb;
+  --accent: #8d3a1f;
+  --correct: #1e7a4c;
+  --incorrect: #b4234f;
+  --content-width: 40rem;
+  --gutter: 16px;
+  --radius: 10px;
+  --footer-height: 76px;
+  /* アニメーション（docs/lesson-screen.md#アニメーション）。JSのアニメーションもここから読む */
+  --motion-fast: 150ms;
+  --motion-base: 250ms;
+  --motion-slow: 400ms;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  font-family: 'Noto Sans JP Variable', 'Noto Sans JP', sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #000000;
+    --fg: #ede7e4;
+    --fg-muted: #a0938e;
+    --fg-faint: #2a2422;
+    --accent: #d9805f;
+    --correct: #5cc48e;
+    --incorrect: #f0789a;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html {
+  /* 縦のスクロールの有無によらず、各画面のヘッダーの位置を揃える */
+  scrollbar-gutter: stable;
+  background: var(--bg);
+  color: var(--fg);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+
+h1,
+h2,
+h3,
+button {
+  font-weight: 700;
+}
+
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* アイコン（docs/lesson-screen.md#デザイントークン）。色は文字色に従う */
+.icon {
+  display: inline-block;
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.complete-title:focus {
+  outline: none;
+}
+
+/* ヘッダー（各画面で共通の配置。docs/unit-list.md#画面遷移） */
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--bg);
+  border-bottom: 1px solid var(--fg-faint);
+}
+
+.header-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: 8px var(--gutter);
+  min-height: 60px;
+}
+
+.icon-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  text-decoration: none;
+}
+
+.icon-button:hover {
+  background: var(--fg-faint);
+}
+
+.header-titles {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.header-title {
+  font-size: 0.8125rem;
+  color: var(--fg-muted);
+}
+
+.header-subtitle {
+  font-weight: 700;
+}
+
+/* 進捗バー */
+.bar {
+  position: relative;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--fg-faint);
+  overflow: hidden;
+}
+
+.bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--accent);
+  border-radius: inherit;
+}
+
+.lesson-progress {
+  border-radius: 0;
+}
+
+/* ユニット一覧（docs/unit-list.md#ユニット一覧） */
+.unit-list {
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: 8px var(--gutter) 48px;
+}
+
+.unit {
+  padding: 24px 0 8px;
+}
+
+.unit-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.unit-name {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+/* マップから最後に選んだユニット */
+.unit[data-map-unit] .unit-name {
+  color: var(--accent);
+}
+
+.unit-done {
+  color: var(--accent);
+}
+
+.unit-progress {
+  margin-left: auto;
+  color: var(--fg-muted);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.unit-prereqs {
+  margin: 8px 0 0;
+  color: var(--fg-muted);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.lessons {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+/* チェックの欄は未完了でも幅を取り、レッスン名の左端を揃える */
+.lesson-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px 12px;
+  border: 1px solid var(--fg-faint);
+  border-radius: var(--radius);
+  text-decoration: none;
+  line-height: 1.4;
+}
+
+.lesson-row:hover {
+  border-color: var(--fg-muted);
+}
+
+/* 次のレッスン。枠線の太さの差は余白で吸収し、行の中の位置を揃える */
+.lesson-row[data-next] {
+  border: 2px solid var(--accent);
+  padding: 7px 11px;
+}
+
+.lesson-check {
+  color: var(--accent);
+}
+
+.lesson-check.hidden {
+  visibility: hidden;
+}
+
+.lesson-title {
+  min-width: 0;
+}
+
+/* 右端の「n問 >」。次のレッスンだけ背景をアクセントで塗る。位置が揃うよう、塗らない行も同じ余白を取る */
+.lesson-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 8px 8px 12px;
+  border-radius: var(--radius);
+  color: var(--fg-muted);
+  font-size: 0.875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.lesson-row[data-next] .lesson-end {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+/* マップ（docs/unit-list.md#マップ）。図の領域のみ画面の幅まで広げる */
+.map-main {
+  padding: 16px 0 48px;
+}
+
+.map-scroll {
+  position: relative;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 4px;
+}
+
+.map {
+  position: relative;
+  margin-inline: auto;
+}
+
+.map-edges {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+
+.edge {
+  fill: none;
+  stroke: var(--fg-muted);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  marker-end: url(#oslaf-arrow);
+}
+
+.edge[data-highlight] {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  marker-end: url(#oslaf-arrow-highlight);
+}
+
+.arrow-head {
+  fill: var(--fg-muted);
+}
+
+.arrow-head-highlight {
+  fill: var(--accent);
+}
+
+.map-column {
+  position: absolute;
+  top: 0;
+  display: grid;
+  place-items: center;
+  border-bottom: 1px solid var(--fg-faint);
+  color: var(--fg-muted);
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
+}
+
+/* 遷移元の科目 */
+.map-column[aria-current='true'] {
+  border-bottom: 2px solid var(--accent);
+  color: var(--accent);
+}
+
+.map-node {
+  position: absolute;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px 4px 12px;
+  border: 2px solid var(--fg-faint);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+
+.map-node:hover {
+  border-color: var(--fg-muted);
+}
+
+.map-node[data-highlight] {
+  border-color: var(--accent);
+}
+
+/* マップから最後に選んだユニット */
+.map-node[aria-current='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.map-node-name {
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.map-node-state {
+  display: inline-flex;
+  align-items: center;
+  color: var(--fg-muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.map-node-state .icon {
+  color: var(--accent);
+}
+
+.map-node[aria-current='true'] .map-node-state,
+.map-node[aria-current='true'] .map-node-state .icon {
+  color: var(--bg);
+}
+
+/* 出題画面 */
+
+/* ページの切り替え（I）の後半で、本文が右から現れる間に画面の右へはみ出さないよう切り取る（docs/lesson-screen.md#ページの切り替えi）。
+   Android Chromeは、はみ出しを収めるようレイアウトのビューポートを広げ、画面下端に固定したフッターが画面外へ出るため */
+.lesson {
+  overflow-x: clip;
+}
+
+.lesson-main {
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: 24px var(--gutter) calc(var(--footer-height) + 32px);
+}
+
+/* ハイドレーションの前は、最初のページのみを表示する */
+.lesson:not([data-ready]) [data-page] ~ [data-page] {
+  display: none;
+}
+
+.page {
+  display: grid;
+  gap: 16px;
+}
+
+.explain-title {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.prose > :first-child {
+  margin-top: 0;
+}
+
+.prose > :last-child {
+  margin-bottom: 0;
+}
+
+.prose p {
+  margin: 0.75em 0;
+}
+
+/*
+ * 数式（docs/content-schema.md#数式の変換）。Typst が出力する MathML を、同梱の STIX Two Math で表示する。
+ * @fontsource のCSSは unicode-range がラテン文字に限られ、数式の記号に適用されないため、@font-face を書く
+ */
+@font-face {
+  font-family: "STIX Two Math";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../typst/fonts/STIXTwoMath-Regular.woff2") format("woff2");
+}
+
+math {
+  font-family: "STIX Two Math", math;
+}
+
+math[display="block"] {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 4px 0;
+}
+
+/* 揃え（&）は、Typst が mtable に aligned を付けて出力する。奇数列を右、偶数列を左に寄せ、列の間を詰める */
+math mtable.aligned > mtr > mtd {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+math mtable.aligned > mtr > mtd:nth-child(odd) {
+  text-align: right;
+}
+
+math mtable.aligned > mtr > mtd:nth-child(even) {
+  text-align: left;
+}
+
+/* 揃えの組（2列ごと）の間は空ける */
+math mtable.aligned > mtr > mtd:nth-child(odd):not(:first-child) {
+  padding-left: 2em;
+}
+
+math mtable.cases > mtr > mtd {
+  text-align: left;
+}
+
+.oslaf-figure {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+.oslaf-figure svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+/* 図のみの段落は中央揃え（docs/content-schema.md#図の配置） */
+.oslaf-figure-paragraph {
+  display: block;
+  text-align: center;
+}
+
+.prose img {
+  max-width: 100%;
+  height: auto;
+}
+
+/*
+ * ダークテーマで、PNGなどの画像に明るい台紙を付ける（docs/content-schema.md#画像の表示）。
+ * 余白を画像の外側に加えるため content-box とし、max-width から両側の余白を引く
+ */
+@media (prefers-color-scheme: dark) {
+  .prose img {
+    --plate-padding: 8px;
+    box-sizing: content-box;
+    max-width: calc(100% - 2 * var(--plate-padding));
+    padding: var(--plate-padding);
+    border-radius: var(--radius);
+    /* ダークテーマの --bg は使えないため、ライトテーマの --bg と同じ値を直接書く */
+    background: #fafafa;
+  }
+}
+
+/* 選択（docs/lesson-screen.md#選択） */
+.choice {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.choice > * {
+  grid-column: 1 / -1;
+}
+
+.choice > .prompt {
+  order: 0;
+  font-weight: 700;
+}
+
+.choice > .choice-hint {
+  order: 1;
+  margin: -8px 0 0;
+  color: var(--fg-muted);
+  font-size: 0.875rem;
+}
+
+.choice > .option {
+  order: 2;
+  grid-column: auto;
+}
+
+.choice > .feedback-slot {
+  order: 3;
+}
+
+.choice > .explanation {
+  order: 4;
+}
+
+/* 図を含む選択肢は2列。幅40rem未満では1列 */
+@media (min-width: 40rem) {
+  .choice:has(> .option :is(.oslaf-figure, img)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--fg-faint);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.option:hover {
+  border-color: var(--fg-muted);
+}
+
+.option:has(input:checked) {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.option:has(input:disabled) {
+  cursor: default;
+}
+
+.option-control {
+  display: inline-flex;
+  flex: none;
+}
+
+.option-control input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.option-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.option-mark {
+  display: inline-flex;
+  flex: none;
+}
+
+.mark-correct {
+  color: var(--correct);
+}
+
+.mark-incorrect {
+  color: var(--incorrect);
+}
+
+/* 並び替え・組み合わせ（docs/lesson-screen.md#並び替え、#組み合わせ）。
+   フィードバックの位置は本文（Prompt、項目、Explanation）の後に出力するため、CSS の order で解説の前に置く */
+.order,
+.match {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.order > .prompt,
+.match > .prompt {
+  order: 0;
+  font-weight: 700;
+}
+
+.order > .order-list,
+.match > .match-board {
+  order: 1;
+}
+
+.order > .feedback-slot,
+.match > .feedback-slot {
+  order: 2;
+}
+
+.order > .explanation,
+.match > .explanation {
+  order: 3;
+}
+
+.order-list {
+  /* 項目の offsetParent にする（ドラッグの移動先をレイアウト上の位置で求めるため） */
+  position: relative;
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.order-item {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--fg-faint);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.order-item.is-dragging {
+  position: relative;
+  z-index: 1;
+  border-color: var(--accent);
+  box-shadow:
+    inset 0 0 0 1px var(--accent),
+    0 4px 12px rgb(0 0 0 / 0.25);
+}
+
+.order-item.is-correct,
+.match-item.is-correct {
+  border-color: var(--correct);
+  box-shadow: inset 0 0 0 1px var(--correct);
+}
+
+.order-item.is-incorrect,
+.match-item.is-incorrect {
+  border-color: var(--incorrect);
+  box-shadow: inset 0 0 0 1px var(--incorrect);
+}
+
+.order-number {
+  color: var(--accent);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.order-body,
+.match-body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.order-note,
+.match-note {
+  color: var(--incorrect);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.order-handle {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: grab;
+  /* タッチでのドラッグ中に、ページをスクロールさせない */
+  touch-action: none;
+  user-select: none;
+}
+
+.order-handle:hover {
+  background: var(--fg-faint);
+  color: var(--fg);
+}
+
+.order-item.is-dragging .order-handle {
+  cursor: grabbing;
+}
+
+.order-mark,
+.match-mark {
+  display: inline-flex;
+  flex: none;
+}
+
+.order-mark:empty,
+.match-mark:empty {
+  display: none;
+}
+
+/* 組み合わせは、幅400pxでも2列を横に並べる */
+.match-board {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.match-column {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.match-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 8px;
+  border: 1px solid var(--fg-faint);
+  border-radius: var(--radius);
+  background: var(--bg);
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.match-column-right .match-item {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.match-item:hover:not([aria-disabled='true']) {
+  border-color: var(--fg-muted);
+}
+
+.match-item.is-selected {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.match-item[aria-disabled='true'] {
+  cursor: default;
+}
+
+.badge {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.625rem;
+  height: 1.625rem;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--bg);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.badge.badge-empty {
+  border: 1px dashed var(--fg-muted);
+  background: transparent;
+}
+
+/* フィードバック（docs/lesson-screen.md#フィードバック） */
+.feedback {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  border: 2px solid currentColor;
+  font-weight: 700;
+  scroll-margin-bottom: calc(var(--footer-height) + 16px);
+}
+
+.feedback-correct {
+  color: var(--correct);
+}
+
+.feedback-incorrect {
+  color: var(--incorrect);
+}
+
+.explanation {
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  background: var(--fg-faint);
+  scroll-margin-bottom: calc(var(--footer-height) + 16px);
+}
+
+/* 完了画面 */
+.complete {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 48px 0;
+  text-align: center;
+}
+
+.complete-title {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.complete-label {
+  margin: 0;
+  color: var(--fg-muted);
+}
+
+.complete-score {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 700;
+}
+
+/* 完了画面の保存の失敗と、未ログインの案内（docs/auth.md#未ログインでの学習） */
+.save-error,
+.login-notice {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+/* アイコンと文言の1行の表示（保存の失敗、未ログインの案内、ログイン・ログアウトの失敗） */
+.save-error-message,
+.login-hint,
+.auth-error {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+}
+
+.save-error-message,
+.auth-error {
+  color: var(--incorrect);
+  font-weight: 700;
+}
+
+.login-hint {
+  color: var(--fg-muted);
+}
+
+/* フッター（主ボタン。画面下端に固定） */
+.app-footer {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 10;
+  background: var(--bg);
+  border-top: 1px solid var(--fg-faint);
+}
+
+.app-footer .primary-button {
+  display: block;
+  width: calc(100% - 2 * var(--gutter));
+  max-width: calc(var(--content-width) - 2 * var(--gutter));
+  margin: 12px auto;
+}
+
+.primary-button,
+.secondary-button {
+  min-height: 48px;
+  padding: 0 24px;
+  border-radius: 999px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.primary-button {
+  border: none;
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.primary-button:disabled {
+  background: var(--fg-faint);
+  color: var(--fg-muted);
+  cursor: default;
+}
+
+.secondary-button {
+  border: 2px solid var(--accent);
+  background: transparent;
+  color: var(--accent);
+}
+
+.secondary-button:disabled {
+  border-color: var(--fg-faint);
+  color: var(--fg-muted);
+  cursor: default;
+}
+
+/* リンクを副ボタンの見た目にする（ログインの案内、ヘッダーの「ログイン」） */
+a.secondary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  line-height: 1.5;
+}
+
+/*
+ * 認証（docs/auth.md#画面）。ヘッダーの右端のボタン、ログイン画面とアカウント画面
+ */
+.header-login,
+.header-account {
+  margin-left: auto;
+}
+
+/* ヘッダーのアカウントのボタンの、プロバイダーの画像（docs/auth.md#ヘッダー） */
+.header-account-image {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+/* アイコンの下に行の余白を出さず、ボタンの中央に揃える。[hidden] は !important のため、非表示は保たれる */
+.header-account-fallback {
+  display: inline-flex;
+}
+
+/* 副ボタンの小さい版（ヘッダーに収めるため、高さ36px） */
+.header-login {
+  flex: none;
+  min-height: 36px;
+  padding: 0 16px;
+  font-size: 0.875rem;
+}
+
+/* ログイン画面とアカウント画面の、戻るボタンの右の1段の表示 */
+.header-single {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.auth-main {
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: 24px var(--gutter);
+}
+
+/* ボタンと失敗の表示。失敗の表示はボタンの位置を動かさないよう、ボタンの下に置く */
+.auth-actions {
+  display: grid;
+  gap: 12px;
+}
+
+.auth-wide {
+  width: 100%;
+}
+
+.auth-error {
+  justify-self: center;
+}
+
+.account-profile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 8px 0 24px;
+  text-align: center;
+  line-height: 1.6;
+}
+
+.account-image {
+  width: 72px;
+  height: 72px;
+  margin-bottom: 8px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.account-fallback {
+  display: inline-flex;
+  margin-bottom: 8px;
+  color: var(--fg-muted);
+}
+
+.account-fallback .icon {
+  width: 72px;
+  height: 72px;
+}
+
+.account-name {
+  font-weight: 700;
+}
+
+.account-sub {
+  color: var(--fg-muted);
+  font-size: 0.875rem;
+}
+
+/*
+ * アニメーション（docs/lesson-screen.md#アニメーション）。prefers-reduced-motion: reduce では付けない。
+ * 並び替えの入れ替え（A）、ドラッグの追従（B）、バッジ（D）、ページの切り替え（I）、完了画面（J）、マップ（L）はJSで付ける。
+ * ドラッグの追従は直接の操作のため reduce でも行い、定位置へ戻る動きのみ省く
+ */
+@keyframes oslaf-enter {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+
+@keyframes oslaf-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* C: ドラッグの開始・終了。判定後の正誤の枠線はトランジションしない */
+  .order-item:not(.is-correct, .is-incorrect) {
+    transition:
+      border-color var(--motion-fast) var(--ease-out),
+      box-shadow var(--motion-fast) var(--ease-out),
+      scale var(--motion-fast) var(--ease-out);
+  }
+
+  .order-item.is-dragging {
+    scale: 1.02;
+  }
+
+  /* E: フィードバック */
+  .feedback,
+  .explanation:not([hidden]) {
+    animation: oslaf-enter var(--motion-base) var(--ease-out) both;
+  }
+
+  .explanation:not([hidden]) {
+    animation-delay: 60ms;
+  }
+
+  /* G: 主ボタン */
+  .primary-button {
+    transition:
+      background-color var(--motion-fast) var(--ease-out),
+      color var(--motion-fast) var(--ease-out);
+  }
+
+  .primary-button-label {
+    animation: oslaf-fade-in var(--motion-fast) var(--ease-out);
+  }
+
+  /* H: ヘッダーの進捗バー */
+  .lesson-progress .bar-fill {
+    transition: width var(--motion-slow) var(--ease-out);
+  }
+}

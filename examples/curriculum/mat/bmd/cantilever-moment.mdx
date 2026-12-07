@@ -1,0 +1,48 @@
+---
+title: 片持ちはりの曲げモーメント
+---
+
+<Explain title="片持ちはり">
+一端を固定し、他端を自由にしたはりを片持ちはりといいます。長さ$L$の片持ちはりの自由端に、集中荷重$P$がかかる場合を考えます。
+
+![左端を壁に固定した長さLのはりの右端に、下向きの荷重Pがかかる図](./figures/cantilever.typ)
+
+固定端から距離$x$の断面で、断面より自由端側の力のつり合いを考えると、曲げモーメントは次の式になります。
+
+$$
+M(x) = -P(L - x)
+$$
+
+曲げモーメントの大きさは、断面から自由端までの距離に比例します。
+</Explain>
+
+<Choice>
+  <Prompt>固定端（$x = 0$）での曲げモーメントの大きさはどれですか。</Prompt>
+  <Option correct>$P L$</Option>
+  <Option>$(P L)/2$</Option>
+  <Option>$P/L$</Option>
+  <Option>$(P L^2)/2$</Option>
+  <Explanation>$M(x) = -P(L - x)$に$x = 0$を代入すると$M(0) = -P L$となり、大きさは$P L$です。</Explanation>
+</Choice>
+
+<Choice>
+  <Prompt>
+  ![左端を壁に固定した長さLのはりの右端に、下向きの荷重Pがかかる図](./figures/cantilever.typ)
+
+  このはりの曲げモーメントの大きさを表した図はどれですか。
+  </Prompt>
+  <Option>![固定端で0、自由端で最大になる直線](./figures/bmd-free-max.typ)</Option>
+  <Option correct>![固定端で最大、自由端で0になる直線](./figures/bmd-fixed-max.typ)</Option>
+  <Option>![固定端で最大、自由端で0になる放物線](./figures/bmd-parabola.typ)</Option>
+  <Option>![全長で一定の大きさ](./figures/bmd-constant.typ)</Option>
+  <Explanation>$M(x)$は$x$の1次式なので、図は直線になります。大きさは固定端で$P L$、自由端で$0$です。</Explanation>
+</Choice>
+
+<Choice multiple>
+  <Prompt>長さ$L$の片持ちはりの自由端に集中荷重$P$がかかるときの記述として、正しいものはどれですか。</Prompt>
+  <Option correct>せん断力の大きさは、どの断面でも$P$である</Option>
+  <Option>曲げモーメントの大きさは、自由端で最大になる</Option>
+  <Option correct>固定端の反力モーメントの大きさは$P L$である</Option>
+  <Option>$P$を2倍にすると、固定端の曲げモーメントの大きさは4倍になる</Option>
+  <Explanation>$(dif M)/(dif x) = F$より、$M(x) = -P(L - x)$の傾き$P$がせん断力で、どの断面でも一定です。曲げモーメントの大きさは固定端で最大の$P L$で、$P$に比例するため、$P$を2倍にすると2倍になります。</Explanation>
+</Choice>

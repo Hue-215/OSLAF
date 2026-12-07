@@ -1,0 +1,14 @@
+---
+// 選択肢。正解には data-correct を付ける（学習用のため、正解がHTMLに含まれることを許容する）
+interface Props {
+  correct?: boolean;
+}
+const { correct = false } = Astro.props;
+---
+
+{/* biome-ignore lint/a11y/noLabelWithoutControl: ラジオボタン・チェックボックスは、ハイドレーション後に LessonPlayer が [data-option-control] に描画するため、実行時には label が入力要素を含む */}
+<label class="option" data-option data-correct={correct ? '' : undefined}>
+  <span class="option-control" data-option-control></span>
+  <span class="option-body prose"><slot /></span>
+  <span class="option-mark" data-option-mark></span>
+</label>

@@ -1,0 +1,121 @@
+---
+// ユニット一覧の本体（docs/unit-list.md#ユニット一覧）。表示状態の保存は docs/progress.md#表示状態の保存。
+// 構成ごとの入口のページ（pages/unit-list.astro、pages/static/unit-list.astro）が、進捗とマップから最後に選んだユニットを渡す
+// （docs/progress.md#ページの生成）。reflect を指定すると、ブラウザ保存の構成の反映のスクリプトを、画面のスクリプトより前に置く
+import { getCollection } from 'astro:content';
+import curriculum from 'virtual:oslaf/curriculum';
+import type { CurriculumSubject } from '../curriculum.ts';
+import { computeUnitProgress, unmetPrereqLabeler } from '../unit-status.ts';
+import Icon from './Icon.astro';
+import InlineScript from './InlineScript.astro';
+import Layout from './Layout.astro';
+import ReflectScript from './ReflectScript.astro';
+import StatusText from './StatusText.astro';
+
+interface Props {
+  subject: CurriculumSubject;
+  /** 完了したレッスンの完全ID */
+  completed: ReadonlySet<string>;
+  /** マップから最後に選んだユニットの完全ID（教材にあるもの） */
+  mapUnit: string | undefined;
+  /** ブラウザ保存の構成で、反映のスクリプトを置く */
+  reflect?: boolean;
+}
+const { subject, completed, mapUnit, reflect = false } = Astro.props;
+
+const entries = new Map((await getCollection('lessons')).map((entry) => [entry.id, entry.data]));
+const progress = computeUnitProgress(curriculum.subjects, completed);
+const unmetLabelsOf = unmetPrereqLabeler(curriculum.subjects);
+
+const units = subject.units.map((unit) => {
+  const unitProgress = progress.get(unit.fullId)!;
+  const lessons = unit.lessons.map((lesson) => {
+    const data = entries.get(lesson.fullId);
+    return {
+      fullId: lesson.fullId,
+      href: `/${subject.id}/${unit.id}/${lesson.id}/`,
+      title: data?.title ?? lesson.id,
+      questionCount: data?.questionCount ?? 0,
+      completed: completed.has(lesson.fullId),
+      next: unitProgress.nextLessonId === lesson.fullId,
+    };
+  });
+  const unmetLabels = unmetLabelsOf(unitProgress.unmetPrereqs);
+  return { ...unit, ...unitProgress, lessons, picked: unit.fullId === mapUnit, unmetLabels };
+});
+---
+
+<Layout title={`${subject.name}｜ユニット一覧`}>
+  <header class="app-header">
+    <div class="header-row">
+      <a class="icon-button" href="/map/">
+        <Icon name="arrow_back" />
+        <span class="visually-hidden">マップに戻る</span>
+      </a>
+      <div class="header-titles">
+        <span class="header-title">ユニット一覧</span>
+        <span class="header-subtitle">{subject.name}</span>
+      </div>
+      {/* サーバー保存の構成のログイン・アカウントのボタン（docs/auth.md#ヘッダー） */}
+      <slot name="header-end" />
+    </div>
+  </header>
+  <main class="unit-list" data-subject={subject.id}>
+    {
+      units.map((unit) => (
+        <section
+          class="unit"
+          aria-labelledby={`unit-${unit.id}`}
+          data-unit-id={unit.fullId}
+          data-map-unit={unit.picked ? '' : undefined}
+        >
+          <div class="unit-head">
+            <h2 id={`unit-${unit.id}`} class="unit-name">
+              {unit.name}
+            </h2>
+            {unit.state === 'done' && (
+              <Icon name="check_circle" class="unit-done" />
+            )}
+            <span class="unit-progress" data-testid="unit-progress">
+              {unit.done} / {unit.total}
+            </span>
+          </div>
+          <div
+            class="bar"
+            role="progressbar"
+            aria-label={`${unit.name}の完了数`}
+            aria-valuemin="0"
+            aria-valuemax={unit.total}
+            aria-valuenow={unit.done}
+          >
+            <span class="bar-fill" style={`width: ${(unit.done / unit.total) * 100}%`} />
+          </div>
+          {unit.unmetLabels && (
+            <StatusText kind="unit-prereqs" labels={unit.unmetLabels} />
+          )}
+          <ul class="lessons">
+            {unit.lessons.map((lesson) => (
+              <li>
+                <a class="lesson-row" href={lesson.href} data-lesson-id={lesson.fullId} data-next={lesson.next ? '' : undefined}>
+                  <Icon name="check" class={['lesson-check', { hidden: !lesson.completed }]} />
+                  <span class="lesson-title">
+                    {lesson.title}
+                    {lesson.completed && <StatusText kind="lesson-done" />}
+                    {lesson.next && <StatusText kind="lesson-next" />}
+                  </span>
+                  <span class="lesson-end" data-testid="lesson-end">
+                    <span>{lesson.questionCount}問</span>
+                    <Icon name="chevron_right" />
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))
+    }
+  </main>
+  {reflect && <ReflectScript view="unit-list" />}
+  <InlineScript name="unitList" />
+</Layout>
+

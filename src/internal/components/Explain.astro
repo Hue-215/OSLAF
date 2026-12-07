@@ -1,0 +1,12 @@
+---
+// 説明ページ（docs/content-schema.md#コンポーネント）
+interface Props {
+  title: string;
+}
+const { title } = Astro.props;
+---
+
+<section class="page explain" data-page data-type="explain">
+  <h2 class="explain-title">{title}</h2>
+  <div class="prose"><slot /></div>
+</section>

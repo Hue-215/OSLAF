@@ -1,0 +1,21 @@
+---
+// 組み合わせの左列の項目。pair（Pair の位置）は remark-questions が付ける。
+// 本文に段落を書けるよう、<button> でなく role="button" の要素とする（docs/lesson-screen.md#組み合わせ）
+import { matchLetter } from '../questions/answer.ts';
+
+interface Props {
+  pair: string;
+}
+const { pair } = Astro.props;
+const letter = matchLetter(Number(pair));
+---
+
+{/* biome-ignore lint/a11y/useSemanticElements: 本文に段落やディスプレイ数式を書けるよう、button の内容モデル（記述コンテンツのみ）に縛られない role="button" の要素とする */}
+<div class="match-item" role="button" tabindex="0" aria-pressed="false" data-match-item data-side="left" data-pair={pair}>
+  <span class="badge" data-match-badge>{letter}</span>
+  <div class="match-body">
+    <div class="prose" data-match-content><slot /></div>
+    <div data-match-note-slot></div>
+  </div>
+  <span class="match-mark" data-match-mark-slot></span>
+</div>

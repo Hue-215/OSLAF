@@ -1,0 +1,80 @@
+# Cloudflare Workers への自動デプロイ。手順と必要な設定は、フレームワークの docs/distribution.md の「自動デプロイ」を参照する。
+# ビルドでは依存のコードが動くため、トークンを渡さないよう、公開とは別のジョブとする
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 実行中の公開は中断しない。待機中の古い実行は、同じブランチの新しい実行で取り消される。
+# ブランチごとに分け、main 以外を選んだ手動の実行が、待機中の main の実行を取り消さないようにする
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # 手動の実行は、main を選んだ場合のみビルドと公開を行う（deploy も同じ条件）
+    if: github.ref == 'refs/heads/main'
+    # ビルドは Node.js のみで行える（数式と図の変換を含む）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: 依存の導入
+        run: npm ci --no-audit --no-fund
+      - name: ビルド
+        run: npx astro build
+      # dist/client/.assetsignore は . で始まるため、include-hidden-files がないと抜ける
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: 設定の確認
+        run: |
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::Set the repository secret CLOUDFLARE_API_TOKEN"; exit 1; }
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || { echo "::error::Set the repository variable CLOUDFLARE_ACCOUNT_ID"; exit 1; }
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      # トークンを渡すステップと分けて依存を導入する。インストールスクリプトは、後に実行する wrangler を改ざんできるため実行しない
+      - name: 依存の導入
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      # artifact は dist にのみ展開し、node_modules とリポジトリのファイルを上書きさせない
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      # build のジョブで書き換えられた設定から、トークンを持つステップでコマンドの実行やファイルの読み取りをさせないよう、トークンを渡さずに確認する
+      - name: artifactの確認
+        run: node .github/scripts/check-artifact.mjs dist
+      # 確認した設定を --config で直接指定する。--env は付けない（公開する環境は、ビルド時の CLOUDFLARE_ENV で決まる）
+      # node_modules/.bin のリンクは、同じ名前の bin を宣言したほかの依存を指すことがあるため、wrangler のパッケージのファイルを直接実行する
+      - name: 公開
+        run: node node_modules/wrangler/bin/wrangler.js deploy --config dist/server/wrangler.json
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}

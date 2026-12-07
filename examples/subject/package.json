@@ -1,0 +1,13 @@
+{
+  "name": "@oslaf-examples/math",
+  "version": "0.1.0",
+  "type": "module",
+  "files": ["subject.yaml", "*/*.mdx", "*/figures/*"],
+  "scripts": { "dev": "astro dev", "build": "astro build" },
+  "peerDependencies": { "oslaf": "^0.1.0" },
+  "devDependencies": {
+    "oslaf": "file:../..",
+    "astro": "^7.4.13",
+    "@astrojs/node": "^11.1.14"
+  }
+}

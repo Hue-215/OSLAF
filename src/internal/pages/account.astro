@@ -1,0 +1,65 @@
+---
+// アカウント画面（docs/auth.md#アカウント画面）。認証なしのモードでは404、未ログインはログイン画面へリダイレクトする
+import { linkedProviderLabels, resolveReturnPath } from '../auth.ts';
+import Icon from '../components/Icon.astro';
+import InlineScript from '../components/InlineScript.astro';
+import Layout from '../components/Layout.astro';
+
+export const prerender = false;
+
+// Cache-Control: no-store（メールアドレスをキャッシュさせないため）と、延長したセッションの Set-Cookie（無効なセッションの削除を含む）は、
+// ミドルウェアが応答に加える（docs/auth.md#サーバーの構成）
+const { config, db, user } = await Astro.locals.oslafAuth();
+if (!config.enabled) {
+  return new Response(null, { status: 404 });
+}
+const returnPath = resolveReturnPath(Astro.url.searchParams.get('return'), config.url);
+if (!user) {
+  return Astro.redirect(`/login/?return=${encodeURIComponent(returnPath)}`);
+}
+const providerLabels = (await linkedProviderLabels(db, user.id)).join('・');
+---
+
+<Layout title="アカウント">
+  <header class="app-header">
+    <div class="header-row">
+      <a class="icon-button" href={returnPath}>
+        <Icon name="arrow_back" />
+        <span class="visually-hidden">戻る</span>
+      </a>
+      <h1 class="header-single">アカウント</h1>
+    </div>
+  </header>
+  <main class="auth-main" data-return={returnPath}>
+    <div class="account-profile">
+      {
+        user.image && (
+          // プロバイダーの画像は、例外としてブラウザが外部から読み込む。表示中のURLを送らない（docs/auth.md#アカウント画面）
+          <img
+            class="account-image"
+            data-testid="account-image"
+            src={user.image}
+            alt=""
+            width="72"
+            height="72"
+            referrerpolicy="no-referrer"
+          />
+        )
+      }
+      <span class="account-fallback" hidden={Boolean(user.image)}>
+        <Icon name="account_circle" />
+      </span>
+      <span class="account-name" data-testid="account-name">{user.name}</span>
+      <span class="account-sub" data-testid="account-email">{user.email}</span>
+      {providerLabels && <span class="account-sub" data-testid="account-providers">{`${providerLabels}と連携中`}</span>}
+    </div>
+    <div class="auth-actions">
+      <button type="button" class="secondary-button auth-wide" data-logout>ログアウト</button>
+      <p class="auth-error" role="alert" hidden>
+        <Icon name="error" />
+        ログアウトに失敗しました
+      </p>
+    </div>
+  </main>
+  <InlineScript name="account" />
+</Layout>

@@ -1,0 +1,135 @@
+---
+// マップの本体（docs/unit-list.md#マップ）。配置は map-layout.ts、画面を開いた時点の強調は描画時に付ける
+// （ブラウザ保存の構成では、反映のスクリプトが付け直す）。
+// 構成ごとの入口のページ（pages/map.astro、pages/static/map.astro）が、進捗・遷移元の科目・マップから最後に選んだユニットを渡す
+// （docs/progress.md#ページの生成）。reflect を指定すると、ブラウザ保存の構成の反映のスクリプトを、画面のスクリプトより前に置く
+import curriculum from 'virtual:oslaf/curriculum';
+import type { CurriculumSubject } from '../curriculum.ts';
+import { HEAD_HEIGHT, layoutMap, NODE_HEIGHT, NODE_WIDTH } from '../map-layout.ts';
+import { computeUnitProgress, withAncestors } from '../unit-status.ts';
+import Icon from './Icon.astro';
+import InlineScript from './InlineScript.astro';
+import Layout from './Layout.astro';
+import ReflectScript from './ReflectScript.astro';
+import StatusText from './StatusText.astro';
+
+interface Props {
+  /** 完了したレッスンの完全ID */
+  completed: ReadonlySet<string>;
+  /** 遷移元の科目 */
+  source: CurriculumSubject;
+  /** マップから最後に選んだユニットの完全ID（教材にあるもの） */
+  mapUnit: string | undefined;
+  /** ブラウザ保存の構成で、反映のスクリプトを置く */
+  reflect?: boolean;
+}
+const { completed, source, mapUnit, reflect = false } = Astro.props;
+
+const progress = computeUnitProgress(curriculum.subjects, completed);
+const layout = layoutMap(curriculum.subjects);
+const units = new Map(curriculum.subjects.flatMap((subject) => subject.units.map((unit) => [unit.fullId, { unit, subject }] as const)));
+
+// ポインターもフォーカスもないときは、マップから最後に選んだユニットを強調の対象とする
+const highlight = mapUnit ? withAncestors((id) => units.get(id)?.unit.prereqs, mapUnit) : new Set<string>();
+// 強調した矢印を前面に描くため、SVGの後ろに置く
+const edges = layout.edges
+  .map((edge) => ({ ...edge, highlighted: highlight.has(edge.from) && highlight.has(edge.to) }))
+  .sort((a, b) => Number(a.highlighted) - Number(b.highlighted));
+const nodes = layout.nodes.map((node) => {
+  const { unit, subject } = units.get(node.fullId)!;
+  return {
+    ...node,
+    name: unit.name,
+    href: `/${subject.id}/?from=map`,
+    prereqs: unit.prereqs.join(' '),
+    progress: progress.get(node.fullId)!,
+    picked: node.fullId === mapUnit,
+    highlighted: highlight.has(node.fullId) && node.fullId !== mapUnit,
+  };
+});
+---
+
+<Layout title="全科目｜マップ">
+  <header class="app-header">
+    <div class="header-row">
+      <a class="icon-button" href={`/${source.id}/?from=map`} data-source-link>
+        <Icon name="arrow_back" />
+        <span class="visually-hidden">ユニット一覧に戻る</span>
+      </a>
+      <div class="header-titles">
+        <span class="header-title">マップ</span>
+        <span class="header-subtitle">全科目</span>
+      </div>
+      {/* サーバー保存の構成のログイン・アカウントのボタン（docs/auth.md#ヘッダー） */}
+      <slot name="header-end" />
+    </div>
+  </header>
+  <main class="map-main">
+    <div class="map-scroll" data-testid="map-scroll">
+      <div class="map" style={`width: ${layout.width}px; height: ${layout.height}px`}>
+        <svg class="map-edges" width={layout.width} height={layout.height} aria-hidden="true">
+          <defs>
+            <marker id="oslaf-arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path class="arrow-head" d="M0 0 L10 5 L0 10 Z"></path>
+            </marker>
+            <marker id="oslaf-arrow-highlight" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+              <path class="arrow-head-highlight" d="M0 0 L10 5 L0 10 Z"></path>
+            </marker>
+          </defs>
+          <g data-edges>
+            {
+              edges.map((edge) => (
+                <path class="edge" d={edge.d} data-from={edge.from} data-to={edge.to} data-highlight={edge.highlighted ? '' : undefined} />
+              ))
+            }
+          </g>
+        </svg>
+        {
+          // layout.columns は curriculum.subjects と同じ順に並ぶ
+          layout.columns.map((column, col) => {
+            const subject = curriculum.subjects[col];
+            return (
+              <div
+                class="map-column"
+                data-testid="map-column"
+                data-subject={column.subjectId}
+                aria-current={column.subjectId === source.id ? 'true' : undefined}
+                style={`left: ${column.x}px; width: ${NODE_WIDTH}px; height: ${HEAD_HEIGHT}px`}
+              >
+                {subject.name}
+              </div>
+            );
+          })
+        }
+        {
+          nodes.map((node) => (
+            <button
+              type="button"
+              class="map-node"
+              data-unit={node.fullId}
+              data-href={node.href}
+              data-prereqs={node.prereqs}
+              data-highlight={node.highlighted ? '' : undefined}
+              aria-current={node.picked ? 'true' : undefined}
+              style={`left: ${node.x}px; top: ${node.y}px; width: ${NODE_WIDTH}px; height: ${NODE_HEIGHT}px`}
+            >
+              <span class="map-node-name">{node.name}</span>
+              <span class="map-node-state">
+                {node.progress.state === 'doing' && `${node.progress.done} / ${node.progress.total}`}
+                {node.progress.state === 'done' && (
+                  <>
+                    <Icon name="check_circle" />
+                    <StatusText kind="map-done" />
+                  </>
+                )}
+              </span>
+            </button>
+          ))
+        }
+      </div>
+    </div>
+  </main>
+  {reflect && <ReflectScript view="map" />}
+  <InlineScript name="map" />
+</Layout>
+

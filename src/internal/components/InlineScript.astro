@@ -1,0 +1,19 @@
+---
+// ページのスクリプト（docs/distribution.md#ページのスクリプト）。integration が rolldown でまとめたスクリプトを、インラインで同期的に実行する。
+// パッケージの .astro のバンドルするスクリプトは使わない。node_modules がシンボリックリンクの場合に開発サーバーで読み込めず、
+// また、モジュールのスクリプトは文書の解析の後に実行され、反映のスクリプトを他のスクリプトより前に実行できないため
+import scripts from 'virtual:oslaf/browser-scripts';
+import type { BrowserScriptName } from '../browser-scripts.ts';
+
+interface Props {
+  name: BrowserScriptName;
+  /** スクリプトが document.currentScript から読む値 */
+  [data: `data-${string}`]: string;
+}
+const { name, ...attributes } = Astro.props;
+const code = scripts[name];
+// 空のスクリプトを黙って出力しない
+if (code === undefined) throw new Error(`Browser script "${name}" is not bundled for this configuration`);
+---
+
+<script is:inline {...attributes} set:html={code} />

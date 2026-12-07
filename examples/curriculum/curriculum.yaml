@@ -1,0 +1,7 @@
+subjects: [math, phys, mat]
+sources:
+  math: '@oslaf-examples/math'
+  phys: ./subjects/phys
+prereqs:
+  phys/mech: [math/trig]
+  mat/bmd: [phys/mech, math/calc]

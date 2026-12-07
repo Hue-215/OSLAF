@@ -1,0 +1,678 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>アニメーションの候補</title>
+<link rel="stylesheet" href="/_astro/__LESSON_CSS__">
+<style>
+/* テーマの上書き（本番のCSSはOSの設定のみに従うため、プレビューでのみ切り替える） */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #fafafa; --fg: #1f1b1a; --fg-muted: #6e6461; --fg-faint: #e4dedb;
+  --accent: #8d3a1f; --correct: #1e7a4c; --incorrect: #b4234f;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #000000; --fg: #ede7e4; --fg-muted: #a0938e; --fg-faint: #2a2422;
+  --accent: #d9805f; --correct: #5cc48e; --incorrect: #f0789a;
+}
+/* 候補のトークン */
+:root {
+  --motion-fast: 150ms;
+  --motion-base: 250ms;
+  --motion-slow: 400ms;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* プレビューのページの枠 */
+.pv-header .header-row { flex-wrap: wrap; row-gap: 4px; }
+.pv-controls { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-left: auto; font-size: 0.875rem; }
+.pv-controls label { display: inline-flex; align-items: center; gap: 4px; }
+.pv-controls select { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--fg-faint); border-radius: 6px; padding: 2px 6px; }
+.pv-main { max-width: var(--content-width); margin: 0 auto; padding: 8px var(--gutter) 64px; }
+.pv-lead { color: var(--fg-muted); font-size: 0.875rem; line-height: 1.6; }
+.pv-section { padding: 24px 0; border-bottom: 1px solid var(--fg-faint); }
+.pv-section h2 { display: flex; gap: 8px; align-items: baseline; margin: 0 0 4px; font-size: 1.125rem; line-height: 1.4; }
+.pv-id { color: var(--accent); font-variant-numeric: tabular-nums; }
+.pv-desc { margin: 0 0 4px; font-size: 0.875rem; line-height: 1.6; }
+.pv-desc b { color: var(--fg-muted); font-weight: 700; }
+.pv-note { margin: 0 0 12px; color: var(--fg-muted); font-size: 0.8125rem; line-height: 1.6; }
+.pv-demo { display: grid; gap: 12px; padding: 16px; border: 1px dashed var(--fg-faint); border-radius: var(--radius); }
+.pv-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pv-row .primary-button, .pv-row .secondary-button { min-height: 40px; padding: 0 20px; }
+.pv-small { color: var(--fg-muted); font-size: 0.8125rem; }
+.pv-tag { margin-left: auto; padding: 0 8px; border: 1px solid var(--fg-faint); border-radius: 999px; color: var(--fg-muted); font-size: 0.75rem; font-weight: 700; white-space: nowrap; }
+.pv-tag-on { border-color: var(--accent); color: var(--accent); }
+.pv-toc { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 0.875rem; }
+
+/* ===== アニメーション（data-motion="on" のときのみ） ===== */
+/* A〜C: 並び替え */
+.order-list { position: relative; }
+.order-item { touch-action: auto; }
+[data-motion='on'] .pv-lift .order-item { transition: border-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out), scale var(--motion-fast) var(--ease-out); }
+[data-motion='on'] .pv-lift .order-item.is-dragging { scale: 1.02; }
+/* D: バッジ */
+@keyframes pv-pop { from { scale: 0.4; opacity: 0; } to { scale: 1; opacity: 1; } }
+[data-motion='on'] .pv-pop { animation: pv-pop var(--motion-base) var(--ease-out); }
+/* E: フィードバック */
+@keyframes pv-enter { from { opacity: 0; translate: 0 8px; } to { opacity: 1; translate: 0 0; } }
+[data-motion='on'] .pv-feedback-anim .feedback,
+[data-motion='on'] .pv-feedback-anim .explanation:not([hidden]) { animation: pv-enter var(--motion-base) var(--ease-out) both; }
+[data-motion='on'] .pv-feedback-anim .explanation:not([hidden]) { animation-delay: 60ms; }
+/* F: 正誤のアイコンと枠線 */
+@keyframes pv-mark { from { scale: 0.5; opacity: 0; } 60% { scale: 1.15; opacity: 1; } to { scale: 1; } }
+[data-motion='on'] .pv-mark-anim .option { transition: border-color var(--motion-base) var(--ease-out), box-shadow var(--motion-base) var(--ease-out); }
+[data-motion='on'] .pv-mark-anim .option-mark .mark { animation: pv-mark var(--motion-slow) var(--ease-out) both; }
+.option.pv-correct, .option.pv-correct:has(input:checked) { border-color: var(--correct); box-shadow: inset 0 0 0 1px var(--correct); }
+.option.pv-incorrect, .option.pv-incorrect:has(input:checked) { border-color: var(--incorrect); box-shadow: inset 0 0 0 1px var(--incorrect); }
+/* G: 主ボタン */
+[data-motion='on'] .pv-button-anim .primary-button { transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out); }
+@keyframes pv-label { from { opacity: 0; } to { opacity: 1; } }
+[data-motion='on'] .pv-button-anim .pv-label-swap { animation: pv-label var(--motion-fast) var(--ease-out); }
+/* H: 進捗バー */
+[data-motion='on'] .pv-bar-anim .bar-fill { transition: width var(--motion-slow) var(--ease-out); }
+/* I: ページの切り替え */
+.pv-phone { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: min(100%, 360px); height: 480px; margin: 0 auto; border: 1px solid var(--fg-faint); border-radius: 16px; overflow: hidden; background: var(--bg); }
+.pv-phone-head { display: grid; gap: 2px; padding: 8px 12px 0; border-bottom: 1px solid var(--fg-faint); line-height: 1.4; }
+.pv-phone-head .bar { margin: 6px -12px 0; border-radius: 0; height: 4px; }
+[data-motion='on'] .pv-phone-head .bar-fill { transition: width var(--motion-slow) var(--ease-out); }
+.pv-phone-scroll { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 16px; }
+.pv-phone-foot { padding: 10px 12px; border-top: 1px solid var(--fg-faint); }
+.pv-phone-foot .primary-button { width: 100%; min-height: 44px; }
+.pv-page { display: grid; gap: 8px; }
+.pv-page h3 { margin: 0; font-size: 1.125rem; }
+.pv-page p { margin: 0; }
+/* K: ホバーとフォーカス */
+[data-motion='on'] .pv-hover-anim :is(.lesson-row, .option, .icon-button, .match-item) { transition: border-color var(--motion-fast) var(--ease-out), background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out); }
+/* L: マップ */
+.pv-map { position: relative; width: 320px; height: 216px; margin: 0 auto; }
+.pv-map .map-node { width: 130px; height: 40px; }
+[data-motion='on'] .pv-map .map-node { transition: border-color var(--motion-base) var(--ease-out); }
+[data-motion='on'] .pv-map .edge { transition: stroke var(--motion-base) var(--ease-out), stroke-width var(--motion-base) var(--ease-out); }
+/* M: View Transitions */
+.pv-vt { border: 1px solid var(--fg-faint); border-radius: var(--radius); overflow: hidden; }
+.pv-vt-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--fg-faint); view-transition-name: pv-vt-head; }
+.pv-vt-body { padding: 12px; view-transition-name: pv-vt-body; }
+.pv-vt-body .lessons { margin: 0; }
+::view-transition-old(pv-vt-body), ::view-transition-new(pv-vt-body) { animation-duration: var(--motion-base); }
+</style>
+</head>
+<body data-motion="on">
+<header class="app-header pv-header">
+  <div class="header-row">
+    <div class="header-titles">
+      <span class="header-title">Issue #33 プレビュー</span>
+      <span class="header-subtitle">アニメーションの候補</span>
+    </div>
+    <div class="pv-controls">
+      <label>アニメーション
+        <select id="pv-motion"><option value="on">あり</option><option value="off">なし</option></select>
+      </label>
+      <label>テーマ
+        <select id="pv-theme"><option value="os">OSに従う</option><option value="light">ライト</option><option value="dark">ダーク</option></select>
+      </label>
+    </div>
+  </div>
+</header>
+<main class="pv-main">
+  <p class="pv-lead">
+    Issue #33 で候補を比較した時点の記録です。「今」は Issue #33 の実装の前の動作を指します。
+    各候補を実際の部品の見た目で試せます。上の「アニメーション」を「なし」にすると、今の動作になります。OSで視差効果を減らす設定にしていると、最初から「なし」になります。
+    時間は短い順に 150ms・250ms・400ms の3段階、加減速は ease-out を基本にしています。
+  </p>
+  <ul class="pv-toc">
+    <li><a href="#A">A</a></li><li><a href="#B">B</a></li><li><a href="#C">C</a></li><li><a href="#D">D</a></li><li><a href="#E">E</a></li><li><a href="#F">F</a></li><li><a href="#G">G</a></li><li><a href="#H">H</a></li><li><a href="#I">I</a></li><li><a href="#J">J</a></li><li><a href="#K">K</a></li><li><a href="#L">L</a></li><li><a href="#M">M</a></li>
+  </ul>
+
+  <section class="pv-section" id="A">
+    <h2><span class="pv-id">A</span>並び替えの入れ替え<span class="pv-tag pv-tag-on">採用</span></h2>
+    <p class="pv-desc"><b>今：</b>その場で入れ替わる　<b>候補：</b>FLIPで移動（250ms）</p>
+    <p class="pv-note">ドラッグ中の項目はポインターに追従しません（今の仕様のまま）。ハンドルにフォーカスして↑↓キーでも動かせます。</p>
+    <div class="pv-demo"><ol class="order-list" data-pv-order="flip"></ol></div>
+  </section>
+
+  <section class="pv-section" id="B">
+    <h2><span class="pv-id">B</span>ドラッグ中の項目の追従<span class="pv-tag pv-tag-on">採用</span></h2>
+    <p class="pv-desc"><b>今：</b>追従しない　<b>候補：</b>ポインターに追従し、離すと定位置に戻る</p>
+    <p class="pv-note">A に追従を加えたものです。ほかの項目は FLIP で避けます。</p>
+    <div class="pv-demo"><ol class="order-list" data-pv-order="follow"></ol></div>
+  </section>
+
+  <section class="pv-section" id="C">
+    <h2><span class="pv-id">C</span>ドラッグの開始と終了<span class="pv-tag pv-tag-on">採用</span></h2>
+    <p class="pv-desc"><b>今：</b>影と枠線が瞬時に出る　<b>候補：</b>掴むとわずかに拡大し、枠線と影をトランジション（150ms）</p>
+    <p class="pv-note">B に加えたものです。B と比較してください。</p>
+    <div class="pv-demo pv-lift"><ol class="order-list" data-pv-order="follow"></ol></div>
+  </section>
+
+  <section class="pv-section" id="D">
+    <h2><span class="pv-id">D</span>組み合わせのバッジ<span class="pv-tag pv-tag-on">採用</span></h2>
+    <p class="pv-desc"><b>今：</b>バッジが瞬時に変わる　<b>候補：</b>組になると、右列のバッジが拡大して現れる（250ms）</p>
+    <p class="pv-note">左列 → 右列の順に選ぶと組になります。組になった項目を選ぶと解除します。</p>
+    <div class="pv-demo"><div class="match-board" data-pv-match></div></div>
+  </section>
+
+  <section class="pv-section" id="E">
+    <h2><span class="pv-id">E</span>フィードバックの表示<span class="pv-tag pv-tag-on">採用</span></h2>
+    <p class="pv-desc"><b>今：</b>瞬時に出る　<b>候補：</b>下から8pxのスライドとフェード（250ms）。解説は少し遅らせる</p>
+    <p class="pv-note">2番目の選択肢が正解です。1回目に不正解だと「もう一度」になります。</p>
+    <div class="pv-demo pv-feedback-anim" data-pv-choice></div>
+  </section>
+
+  <section class="pv-section" id="F">
+    <h2><span class="pv-id">F</span>正誤のアイコンと枠線<span class="pv-tag">不採用</span></h2>
+    <p class="pv-desc"><b>今：</b>瞬時に出る　<b>候補：</b>アイコンが弾むように現れ（400ms）、枠線の色をトランジション</p>
+    <p class="pv-note">正解と解説を表示したときの動きです。本番の選択の問題は枠線の色を変えないため、ここでは並び替え・組み合わせの正誤の枠線を選択肢に当てはめています。</p>
+    <div class="pv-demo pv-mark-anim" data-pv-choice></div>
+  </section>
+
+  <section class="pv-section" id="G">
+    <h2><span class="pv-id">G</span>主ボタンの切り替え<span class="pv-tag pv-tag-on">採用</span></h2>
+    <p class="pv-desc"><b>今：</b>瞬時に切り替わる　<b>候補：</b>有効・無効の色をトランジションし、文言をフェードで切り替える（150ms）</p>
+    <div class="pv-demo pv-button-anim" data-pv-choice></div>
+  </section>
+
+  <section class="pv-section" id="H">
+    <h2><span class="pv-id">H</span>ヘッダーの進捗バー<span class="pv-tag pv-tag-on">採用</span></h2>
+    <p class="pv-desc"><b>今：</b>瞬時に伸びる　<b>候補：</b>幅をトランジション（400ms）</p>
+    <div class="pv-demo pv-bar-anim">
+      <div class="bar lesson-progress" role="progressbar" aria-label="レッスンの進捗" aria-valuemin="1" aria-valuemax="5" aria-valuenow="1"><span class="bar-fill" style="width:20%"></span></div>
+      <div class="pv-row"><button type="button" class="primary-button" data-pv-bar-next>次へ</button><span class="pv-small" data-pv-bar-label>1 / 5</span></div>
+    </div>
+  </section>
+
+  <section class="pv-section" id="I">
+    <h2><span class="pv-id">I</span>ページの切り替え<span class="pv-tag pv-tag-on">採用</span></h2>
+    <p class="pv-desc"><b>今：</b>中身が差し替わり、先頭に戻る　<b>候補：</b>左へスライド（250ms）</p>
+    <p class="pv-note">ページの先頭へのスクロールとの重ね方を比較します。枠の中を出題画面とみなします。枠の中を下までスクロールしてから「次へ」を押してください。スクロールはどちらも、枠の中で同じ加減速で行います。</p>
+    <div class="pv-demo">
+      <div class="pv-row">
+        <label class="pv-small"><input type="radio" id="pv-scroll-separate" name="pv-page-scroll" value="separate" checked> 重ねない（前半と後半の間に、瞬時にスクロール）</label>
+        <label class="pv-small"><input type="radio" id="pv-scroll-overlap" name="pv-page-scroll" value="overlap"> 重ねる（前半の開始と同時にスクロール）</label>
+      </div>
+      <div class="pv-row">
+        <label class="pv-small">速さ
+          <select id="pv-page-speed"><option value="1">等速</option><option value="0.25">1/4（確認用）</option></select>
+        </label>
+      </div>
+      <div class="pv-phone">
+        <div class="pv-phone-head"><span class="header-title">数学（サンプル）</span><span class="header-subtitle">導関数</span><div class="bar"><span class="bar-fill" data-pv-page-bar></span></div></div>
+        <div class="pv-phone-scroll" data-pv-page-scroll><div class="pv-page" data-pv-page></div></div>
+        <div class="pv-phone-foot"><button type="button" class="primary-button" data-pv-page-next>次へ</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="pv-section" id="J">
+    <h2><span class="pv-id">J</span>完了画面<span class="pv-tag pv-tag-on">採用</span></h2>
+    <p class="pv-desc"><b>今：</b>静的　<b>候補：</b>見出しのフェードと、正解数のカウントアップ（600ms）</p>
+    <div class="pv-demo">
+      <div class="complete" data-pv-complete>
+        <h2 class="complete-title">レッスン完了</h2>
+        <p class="complete-label">1回目で正解した問題</p>
+        <p class="complete-score"><span data-pv-score>4</span> / 5</p>
+      </div>
+      <div class="pv-row"><button type="button" class="secondary-button" data-pv-complete-replay>もう一度再生</button></div>
+    </div>
+  </section>
+
+  <section class="pv-section" id="K">
+    <h2><span class="pv-id">K</span>ホバーとフォーカス<span class="pv-tag">不採用</span></h2>
+    <p class="pv-desc"><b>今：</b>瞬時に変わる　<b>候補：</b>枠線と背景の色をトランジション（150ms）</p>
+    <p class="pv-note">ポインターを乗せたり Tab キーで移動したりして比較してください。</p>
+    <div class="pv-demo pv-hover-anim">
+      <ul class="lessons" style="margin:0">
+        <li><a class="lesson-row" href="#K"><span class="material-symbols-outlined lesson-check" aria-hidden="true">check</span><span class="lesson-title">導関数</span><span class="lesson-end">1問<span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></span></a></li>
+        <li><a class="lesson-row" href="#K" data-next><span class="material-symbols-outlined lesson-check hidden" aria-hidden="true">check</span><span class="lesson-title">微分の公式</span><span class="lesson-end">2問<span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></span></a></li>
+        <li><a class="lesson-row" href="#K"><span class="material-symbols-outlined lesson-check hidden" aria-hidden="true">check</span><span class="lesson-title">接線の方程式</span><span class="lesson-end">10問<span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></span></a></li>
+      </ul>
+      <div class="pv-row"><a class="icon-button" href="#K" aria-label="戻る"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span></a><span class="pv-small">戻るボタン</span></div>
+    </div>
+  </section>
+
+  <section class="pv-section" id="L">
+    <h2><span class="pv-id">L</span>マップの前提の強調<span class="pv-tag pv-tag-on">採用</span></h2>
+    <p class="pv-desc"><b>今：</b>瞬時に変わる　<b>候補：</b>枠線と矢印の色をトランジション（250ms）</p>
+    <p class="pv-note">ユニットにポインターを乗せるか、フォーカスしてください。</p>
+    <div class="pv-demo">
+      <div class="pv-map map" data-pv-map>
+        <svg class="map-edges" width="320" height="216" viewBox="0 0 320 216" aria-hidden="true">
+          <defs>
+            <marker id="pv-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path class="arrow-head" d="M0 0 8 4 0 8z"/></marker>
+            <marker id="pv-arrow-hl" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path class="arrow-head-highlight" d="M0 0 8 4 0 8z"/></marker>
+          </defs>
+          <path class="edge" data-from="u1" data-to="u2" d="M65 44 V86" style="marker-end:url(#pv-arrow)"/>
+          <path class="edge" data-from="u2" data-to="u3" d="M65 128 V170" style="marker-end:url(#pv-arrow)"/>
+          <path class="edge" data-from="u1" data-to="u4" d="M130 24 H150 V150 H240 V170" style="marker-end:url(#pv-arrow)"/>
+          <path class="edge" data-from="u2" data-to="u4" d="M130 108 H160 V140 H260 V170" style="marker-end:url(#pv-arrow)"/>
+        </svg>
+        <button type="button" class="map-node" data-unit="u1" style="left:10px;top:4px"><span class="map-node-name">三角比</span><span class="map-node-state"><span class="material-symbols-outlined" aria-hidden="true">check_circle</span></span></button>
+        <button type="button" class="map-node" data-unit="u2" data-pre="u1" style="left:10px;top:88px"><span class="map-node-name">三角関数</span><span class="map-node-state">1 / 2</span></button>
+        <button type="button" class="map-node" data-unit="u3" data-pre="u2" style="left:10px;top:172px"><span class="map-node-name">加法定理</span><span class="map-node-state"></span></button>
+        <button type="button" class="map-node" data-unit="u4" data-pre="u1 u2" style="left:180px;top:172px"><span class="map-node-name">微分</span><span class="map-node-state"></span></button>
+      </div>
+    </div>
+  </section>
+
+  <section class="pv-section" id="M">
+    <h2><span class="pv-id">M</span>画面遷移（View Transitions）<span class="pv-tag">不採用</span></h2>
+    <p class="pv-desc"><b>今：</b>通常のページ遷移　<b>候補：</b>ヘッダーを残したまま、本文をクロスフェード</p>
+    <p class="pv-note">本番はページ間の遷移（MPA）なので、<code>@view-transition { navigation: auto; }</code> で実装します。ここでは同じページの中で再現しています。対応していないブラウザでは、「あり」でも瞬時に切り替わります。</p>
+    <div class="pv-demo">
+      <div class="pv-vt" data-pv-vt>
+        <div class="pv-vt-head"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span><span class="header-titles"><span class="header-title" data-pv-vt-title>ユニット一覧</span><span class="header-subtitle" data-pv-vt-sub>数学（サンプル）</span></span></div>
+        <div class="pv-vt-body" data-pv-vt-body></div>
+      </div>
+      <div class="pv-row"><button type="button" class="primary-button" data-pv-vt-toggle>出題画面へ</button></div>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const root = document.documentElement;
+  const motionSelect = document.getElementById('pv-motion');
+  const themeSelect = document.getElementById('pv-theme');
+  const motionOn = () => document.body.dataset.motion === 'on';
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  };
+
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  motionSelect.value = reduce ? 'off' : 'on';
+  document.body.dataset.motion = motionSelect.value;
+  motionSelect.addEventListener('change', () => { document.body.dataset.motion = motionSelect.value; });
+  themeSelect.value = store.get('pv-theme') || 'os';
+  const applyTheme = () => {
+    if (themeSelect.value === 'os') delete root.dataset.theme; else root.dataset.theme = themeSelect.value;
+    store.set('pv-theme', themeSelect.value);
+  };
+  applyTheme();
+  themeSelect.addEventListener('change', applyTheme);
+
+  const ms = (name) => parseFloat(getComputedStyle(root).getPropertyValue(name)) || 0;
+  const icon = (name, cls = '') => `<span class="material-symbols-outlined ${cls}" aria-hidden="true">${name}</span>`;
+
+  /* ===== A〜C: 並び替え ===== */
+  const orderTexts = ['式を整理して、分母のhを約分する', 'xからx+hまでの関数の変化量を求める', 'hを0に近づけた極限を求める', '変化量をhで割り、平均変化率を求める'];
+  document.querySelectorAll('[data-pv-order]').forEach((list) => {
+    const follow = list.dataset.pvOrder === 'follow';
+    let items = orderTexts.map((text) => {
+      const li = document.createElement('li');
+      li.className = 'order-item';
+      li.innerHTML = `<span class="order-number"></span><div class="order-body"><div class="prose">${text}</div></div><button type="button" class="order-handle">${icon('drag_indicator')}</button>`;
+      list.appendChild(li);
+      return li;
+    });
+    const renumber = () => items.forEach((li, i) => {
+      li.querySelector('.order-number').textContent = i + 1;
+      li.querySelector('.order-handle').setAttribute('aria-label', `${i + 1}番目 / ${items.length}。↑↓キーで移動`);
+    });
+    renumber();
+
+    // FLIP: 並べ替えの前後の位置の差から、移動のアニメーションをつける
+    const reorder = (next, skip) => {
+      const before = new Map(items.map((li) => [li, li.getBoundingClientRect().top]));
+      const focused = document.activeElement;
+      items = next;
+      items.forEach((li) => list.appendChild(li));
+      if (focused && list.contains(focused)) focused.focus({ preventScroll: true });
+      renumber();
+      if (!motionOn()) return;
+      items.forEach((li) => {
+        if (li === skip) return;
+        const dy = before.get(li) - li.getBoundingClientRect().top;
+        if (!dy) return;
+        li.getAnimations().forEach((a) => a.cancel());
+        li.animate([{ transform: `translateY(${dy}px)` }, { transform: 'translateY(0)' }], { duration: ms('--motion-base'), easing: 'cubic-bezier(0.2, 0, 0, 1)' });
+      });
+    };
+
+    list.addEventListener('keydown', (e) => {
+      const handle = e.target.closest('.order-handle');
+      if (!handle || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+      e.preventDefault();
+      const li = handle.closest('.order-item');
+      const i = items.indexOf(li);
+      const j = e.key === 'ArrowUp' ? i - 1 : i + 1;
+      if (j < 0 || j >= items.length) return;
+      const next = items.slice();
+      next.splice(i, 1);
+      next.splice(j, 0, li);
+      reorder(next);
+    });
+
+    let drag = null;
+    list.addEventListener('pointerdown', (e) => {
+      const handle = e.target.closest('.order-handle');
+      if (!handle || e.button !== 0) return;
+      e.preventDefault();
+      const li = handle.closest('.order-item');
+      handle.setPointerCapture(e.pointerId);
+      li.classList.add('is-dragging');
+      drag = { li, handle, grab: e.clientY - li.getBoundingClientRect().top };
+    });
+    const place = (clientY) => {
+      if (!follow) return;
+      const { li, grab } = drag;
+      const listTop = list.getBoundingClientRect().top;
+      li.style.transform = `translateY(${clientY - grab - listTop - li.offsetTop}px)`;
+    };
+    list.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const { li } = drag;
+      const listTop = list.getBoundingClientRect().top;
+      const y = e.clientY - listTop;
+      // ほかの項目の中心（レイアウト上の位置）とポインターのY座標を比較する
+      const others = items.filter((x) => x !== li);
+      const index = others.filter((x) => x.offsetTop + x.offsetHeight / 2 < y).length;
+      if (index !== items.indexOf(li)) {
+        const next = others.slice();
+        next.splice(index, 0, li);
+        reorder(next, follow ? li : undefined);
+      }
+      place(e.clientY);
+    });
+    const end = () => {
+      if (!drag) return;
+      const { li } = drag;
+      drag = null;
+      li.classList.remove('is-dragging');
+      if (!follow) return;
+      const from = li.style.transform;
+      li.style.transform = '';
+      if (motionOn() && from) li.animate([{ transform: from }, { transform: 'translateY(0)' }], { duration: ms('--motion-base'), easing: 'cubic-bezier(0.2, 0, 0, 1)' });
+    };
+    list.addEventListener('pointerup', end);
+    list.addEventListener('pointercancel', end);
+  });
+
+  /* ===== D: 組み合わせ ===== */
+  document.querySelectorAll('[data-pv-match]').forEach((board) => {
+    const left = ['sin x', 'cos x', 'eˣ'];
+    const right = ['−sin x', 'eˣ', 'cos x'];
+    const letters = ['A', 'B', 'C'];
+    const pairOf = new Map(); // 右列の添字 → 左列の添字
+    let selected = null; // { side, i }
+    board.innerHTML = `<div class="match-column match-column-left" role="group" aria-label="左列">${left.map((t, i) => `<div class="match-item" role="button" tabindex="0" aria-pressed="false" data-side="left" data-i="${i}"><span class="badge">${letters[i]}</span><div class="match-body"><div class="prose">${t}</div></div></div>`).join('')}</div>`
+      + `<div class="match-column match-column-right" role="group" aria-label="右列">${right.map((t, i) => `<div class="match-item" role="button" tabindex="0" aria-pressed="false" data-side="right" data-i="${i}"><div class="match-body"><div class="prose">${t}</div></div><span class="badge badge-empty" aria-hidden="true"></span></div>`).join('')}</div>`;
+    const el = (side, i) => board.querySelector(`[data-side="${side}"][data-i="${i}"]`);
+    const findPair = (side, i) => {
+      if (side === 'right') return pairOf.has(i) ? { r: i, l: pairOf.get(i) } : null;
+      for (const [r, l] of pairOf) if (l === i) return { r, l };
+      return null;
+    };
+    const render = (added) => {
+      board.querySelectorAll('.match-item').forEach((item) => {
+        const on = selected && item.dataset.side === selected.side && +item.dataset.i === selected.i;
+        item.classList.toggle('is-selected', !!on);
+        item.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      right.forEach((_, r) => {
+        const badge = el('right', r).querySelector('.badge');
+        const l = pairOf.get(r);
+        badge.classList.remove('pv-pop');
+        if (l === undefined) { badge.className = 'badge badge-empty'; badge.textContent = ''; }
+        else {
+          badge.className = 'badge'; badge.textContent = letters[l];
+          if (added === r) { void badge.offsetWidth; badge.classList.add('pv-pop'); }
+        }
+      });
+    };
+    const choose = (side, i) => {
+      if (!selected) {
+        const p = findPair(side, i);
+        if (p) pairOf.delete(p.r);
+        selected = { side, i };
+        return render();
+      }
+      if (selected.side === side) {
+        selected = selected.i === i ? null : { side, i };
+        return render();
+      }
+      const p = findPair(side, i);
+      if (p) pairOf.delete(p.r);
+      const prev = findPair(selected.side, selected.i);
+      if (prev) pairOf.delete(prev.r);
+      const r = side === 'right' ? i : selected.i;
+      const l = side === 'left' ? i : selected.i;
+      pairOf.set(r, l);
+      selected = null;
+      render(r);
+    };
+    board.addEventListener('click', (e) => {
+      const item = e.target.closest('.match-item');
+      if (item) choose(item.dataset.side, +item.dataset.i);
+    });
+    board.addEventListener('keydown', (e) => {
+      const item = e.target.closest('.match-item');
+      if (item && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); choose(item.dataset.side, +item.dataset.i); }
+    });
+  });
+
+  /* ===== E〜G: 選択の問題 ===== */
+  let choiceId = 0;
+  document.querySelectorAll('[data-pv-choice]').forEach((demo) => {
+    const name = `pv-choice-${choiceId++}`;
+    const options = ['f(x) の値', 'f(x) の接線の傾き', 'f(x) の面積'];
+    const correctIndex = 1;
+    demo.innerHTML = `<div class="page choice">
+        <div class="prompt prose">x = a における微分係数 f′(a) が表すものはどれですか。</div>
+        ${options.map((t, i) => `<label class="option"><span class="option-control"><input type="radio" name="${name}" value="${i}"></span><span class="option-body">${t}</span><span class="option-mark"></span></label>`).join('')}
+        <div class="feedback-slot" role="status"></div>
+        <div class="explanation prose" hidden>微分係数は、その点での接線の傾きです。</div>
+      </div>
+      <div class="pv-row"><button type="button" class="primary-button" disabled><span class="pv-label">回答する</span></button></div>`;
+    const inputs = [...demo.querySelectorAll('input')];
+    const labels = [...demo.querySelectorAll('.option')];
+    const slot = demo.querySelector('.feedback-slot');
+    const explanation = demo.querySelector('.explanation');
+    const button = demo.querySelector('.primary-button');
+    const label = button.querySelector('.pv-label');
+    let state = 'answer';
+    let tries = 0;
+    const setLabel = (text) => {
+      if (label.textContent === text) return;
+      label.textContent = text;
+      label.classList.remove('pv-label-swap'); void label.offsetWidth; label.classList.add('pv-label-swap');
+    };
+    const clearMarks = () => labels.forEach((l) => { l.classList.remove('pv-correct', 'pv-incorrect'); l.querySelector('.option-mark').innerHTML = ''; });
+    const reset = (keep) => {
+      state = 'answer';
+      slot.innerHTML = '';
+      explanation.hidden = true;
+      clearMarks();
+      inputs.forEach((i) => { i.disabled = false; if (!keep) i.checked = false; });
+      button.disabled = !inputs.some((i) => i.checked);
+      setLabel('回答する');
+    };
+    demo.addEventListener('change', () => { if (state === 'answer') button.disabled = false; });
+    button.addEventListener('click', () => {
+      if (state === 'retry') return reset(true);
+      if (state === 'next') { tries = 0; return reset(false); }
+      const chosen = inputs.findIndex((i) => i.checked);
+      const correct = chosen === correctIndex;
+      tries += 1;
+      inputs.forEach((i) => { i.disabled = true; });
+      const reveal = correct || tries >= 2;
+      slot.innerHTML = `<div class="feedback ${correct ? 'feedback-correct' : 'feedback-incorrect'}">${icon(correct ? 'check' : 'close', 'feedback-icon')}<span>${correct ? '正解' : '不正解'}</span></div>`;
+      if (reveal) {
+        explanation.hidden = false;
+        labels.forEach((l, i) => {
+          const mark = l.querySelector('.option-mark');
+          if (i === correctIndex) { mark.innerHTML = icon('check', 'mark mark-correct'); l.classList.add('pv-correct'); }
+          else if (i === chosen) { mark.innerHTML = icon('close', 'mark mark-incorrect'); l.classList.add('pv-incorrect'); }
+        });
+        state = 'next';
+        setLabel('次へ');
+      } else {
+        state = 'retry';
+        setLabel('もう一度');
+      }
+    });
+  });
+
+  /* ===== H: 進捗バー ===== */
+  {
+    const fill = document.querySelector('#H .bar-fill');
+    const bar = document.querySelector('#H .bar');
+    const text = document.querySelector('[data-pv-bar-label]');
+    let n = 1;
+    document.querySelector('[data-pv-bar-next]').addEventListener('click', () => {
+      n = n >= 5 ? 1 : n + 1;
+      fill.style.width = `${n * 20}%`;
+      bar.setAttribute('aria-valuenow', n);
+      text.textContent = `${n} / 5`;
+    });
+  }
+
+  /* ===== I: ページの切り替え ===== */
+  {
+    const pages = [
+      ['導関数', [
+        '関数 f(x) の各点 x に、その点での微分係数 f′(x) を対応させた関数を、f(x) の導関数といいます。',
+        '導関数は、定義の式 f′(x) = lim[h→0] {f(x+h) − f(x)} / h から求められます。h を 0 に近づけるとき、分母の h がそのまま残ると極限が求められないため、まず分子を展開して h で約分します。',
+        'たとえば f(x) = x² では、f(x+h) − f(x) = 2xh + h² です。これを h で割ると 2x + h になり、h を 0 に近づけると 2x になります。したがって、f′(x) = 2x です。',
+        '同じ手順で、f(x) = x³ の導関数は 3x²、定数関数の導関数は 0 になります。一般に、xⁿ の導関数は nxⁿ⁻¹ です。',
+        '導関数を求めることを、微分するといいます。微分の結果は、元の関数のグラフの各点での接線の傾きを表します。',
+        '次のページから、導関数を定義から求める手順と、よく使う関数の導関数を確認します。',
+      ]],
+      ['問題 1', [
+        '導関数を定義から求める手順を、正しい順に並べてください。',
+        '式を整理して分母の h を約分する、x から x+h までの関数の変化量を求める、h を 0 に近づけた極限を求める、変化量を h で割って平均変化率を求める、の4つの手順があります。',
+        '並べ替えたら「回答する」を押します。1回目に不正解の場合は、もう一度だけ回答できます。',
+        '判定の後は、回答の下にフィードバックが表示され、その位置までスクロールします。正解と解説を表示した後に「次へ」を押すと、次のページへ進みます。',
+        'このように、問題のページは判定の後にページの下のほうまでスクロールした状態になりやすく、「次へ」を押したときに先頭へ戻る動きが目立ちます。',
+        '（プレビューのため、回答の操作は省略しています）',
+      ]],
+      ['問題 2', [
+        '関数と、その導関数を組み合わせてください。',
+        '左列の sin x、cos x、eˣ に、右列の cos x、−sin x、eˣ から対応するものを選びます。',
+        '左列の項目を選んでから右列の項目を選ぶと、組になります。',
+        '判定の後は、回答の下にフィードバックが表示され、その位置までスクロールします。正解と解説を表示した後に「次へ」を押すと、次のページへ進みます。',
+        'このように、問題のページは判定の後にページの下のほうまでスクロールした状態になりやすく、「次へ」を押したときに先頭へ戻る動きが目立ちます。',
+        '（プレビューのため、回答の操作は省略しています）',
+      ]],
+    ];
+    const section = document.getElementById('I');
+    const page = section.querySelector('[data-pv-page]');
+    const scroller = section.querySelector('[data-pv-page-scroll]');
+    const bar = section.querySelector('[data-pv-page-bar]');
+    const speed = section.querySelector('#pv-page-speed');
+    let n = 0;
+    const render = () => {
+      page.innerHTML = `<h3>${pages[n][0]}</h3>${pages[n][1].map((t) => `<p>${t}</p>`).join('')}`;
+      bar.style.width = `${((n + 1) / pages.length) * 100}%`;
+    };
+    render();
+    // 枠の中を先頭へスクロールする（ブラウザのスムーズスクロールは時間が環境ごとに異なるため、自前で動かす）
+    const scrollTop = (duration) => new Promise((resolve) => {
+      const from = scroller.scrollTop;
+      if (!duration || !from) { scroller.scrollTop = 0; return resolve(); }
+      const start = performance.now();
+      const step = (t) => {
+        const p = Math.min(1, (t - start) / duration);
+        scroller.scrollTop = from * (1 - (1 - (1 - p) ** 3));
+        if (p < 1) requestAnimationFrame(step); else resolve();
+      };
+      requestAnimationFrame(step);
+    });
+    let busy = false;
+    section.querySelector('[data-pv-page-next]').addEventListener('click', async () => {
+      if (busy) return;
+      const next = () => { n = (n + 1) % pages.length; render(); };
+      if (!motionOn()) { next(); scroller.scrollTop = 0; return; }
+      busy = true;
+      const overlap = section.querySelector('input[name="pv-page-scroll"]:checked').value === 'overlap';
+      const d = ms('--motion-base') / 2 / Number(speed.value);
+      const scrolling = overlap ? scrollTop(d * 2) : null;
+      await page.animate([{ opacity: 1, translate: '0 0' }, { opacity: 0, translate: '-24px 0' }], { duration: d, easing: 'ease-in', fill: 'forwards' }).finished;
+      next();
+      if (!overlap) scroller.scrollTop = 0;
+      page.getAnimations().forEach((a) => a.cancel());
+      await Promise.all([page.animate([{ opacity: 0, translate: '24px 0' }, { opacity: 1, translate: '0 0' }], { duration: d, easing: 'cubic-bezier(0.2, 0, 0, 1)' }).finished, scrolling]);
+      busy = false;
+    });
+  }
+
+  /* ===== J: 完了画面 ===== */
+  {
+    const box = document.querySelector('[data-pv-complete]');
+    const score = document.querySelector('[data-pv-score]');
+    const play = () => {
+      if (!motionOn()) { score.textContent = '4'; return; }
+      box.querySelector('.complete-title').animate([{ opacity: 0, translate: '0 8px' }, { opacity: 1, translate: '0 0' }], { duration: ms('--motion-base'), easing: 'cubic-bezier(0.2, 0, 0, 1)' });
+      const start = performance.now();
+      const total = 600;
+      const step = (t) => {
+        const p = Math.min(1, (t - start) / total);
+        score.textContent = Math.round(4 * (1 - (1 - p) ** 3));
+        if (p < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    };
+    document.querySelector('[data-pv-complete-replay]').addEventListener('click', play);
+  }
+
+  /* ===== L: マップ ===== */
+  {
+    const map = document.querySelector('[data-pv-map]');
+    const nodes = [...map.querySelectorAll('.map-node')];
+    const edges = [...map.querySelectorAll('.edge')];
+    const ancestors = (id, acc = new Set()) => {
+      acc.add(id);
+      const pre = map.querySelector(`[data-unit="${id}"]`).dataset.pre;
+      if (pre) pre.split(' ').forEach((p) => ancestors(p, acc));
+      return acc;
+    };
+    const highlight = (id) => {
+      const set = id ? ancestors(id) : new Set();
+      nodes.forEach((n) => n.toggleAttribute('data-highlight', set.has(n.dataset.unit)));
+      edges.forEach((e) => {
+        const on = set.has(e.dataset.from) && set.has(e.dataset.to);
+        e.toggleAttribute('data-highlight', on);
+        e.style.markerEnd = on ? 'url(#pv-arrow-hl)' : 'url(#pv-arrow)';
+      });
+    };
+    nodes.forEach((n) => {
+      n.addEventListener('pointerenter', () => highlight(n.dataset.unit));
+      n.addEventListener('pointerleave', () => highlight(map.contains(document.activeElement) ? document.activeElement.dataset.unit : null));
+      n.addEventListener('focus', () => highlight(n.dataset.unit));
+      n.addEventListener('blur', () => highlight(null));
+    });
+  }
+
+  /* ===== M: View Transitions ===== */
+  {
+    const body = document.querySelector('[data-pv-vt-body]');
+    const title = document.querySelector('[data-pv-vt-title]');
+    const sub = document.querySelector('[data-pv-vt-sub]');
+    const toggle = document.querySelector('[data-pv-vt-toggle]');
+    let lesson = false;
+    const render = () => {
+      if (lesson) {
+        title.textContent = '数学（サンプル）'; sub.textContent = '微分の公式';
+        body.innerHTML = '<div class="bar" style="margin-bottom:12px"><span class="bar-fill" style="width:33%"></span></div><h3 style="margin:0 0 4px;font-size:1.125rem">微分の公式</h3><p style="margin:0">導関数は、定義から求められます。よく使う関数の導関数は、公式として覚えておくと便利です。</p>';
+        toggle.textContent = 'ユニット一覧へ';
+      } else {
+        title.textContent = 'ユニット一覧'; sub.textContent = '数学（サンプル）';
+        body.innerHTML = `<ul class="lessons"><li><span class="lesson-row"><span class="material-symbols-outlined lesson-check" aria-hidden="true">check</span><span class="lesson-title">導関数</span><span class="lesson-end">1問</span></span></li><li><span class="lesson-row" data-next><span class="material-symbols-outlined lesson-check hidden" aria-hidden="true">check</span><span class="lesson-title">微分の公式</span><span class="lesson-end">2問</span></span></li></ul>`;
+        toggle.textContent = '出題画面へ';
+      }
+    };
+    render();
+    toggle.addEventListener('click', () => {
+      const swap = () => { lesson = !lesson; render(); };
+      if (motionOn() && document.startViewTransition) document.startViewTransition(swap);
+      else swap();
+    });
+  }
+})();
+</script>
+</body>
+</html>

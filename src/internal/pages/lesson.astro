@@ -1,0 +1,55 @@
+---
+// 出題画面（docs/lesson-screen.md）。ページは静的生成し、island が出題を制御する
+import { getEntry, render } from 'astro:content';
+import curriculum from 'virtual:oslaf/curriculum';
+import Choice from '../components/Choice.astro';
+import Explain from '../components/Explain.astro';
+import Explanation from '../components/Explanation.astro';
+import Item from '../components/Item.astro';
+import Layout from '../components/Layout.astro';
+import Left from '../components/Left.astro';
+import LessonPlayer from '../components/LessonPlayer.tsx';
+import Match from '../components/Match.astro';
+import MatchBoard from '../components/MatchBoard.astro';
+import MatchColumn from '../components/MatchColumn.astro';
+import Option from '../components/Option.astro';
+import Order from '../components/Order.astro';
+import OrderList from '../components/OrderList.astro';
+import Prompt from '../components/Prompt.astro';
+import Right from '../components/Right.astro';
+
+export function getStaticPaths() {
+  return curriculum.subjects.flatMap((subject) =>
+    subject.units.flatMap((unit) =>
+      unit.lessons.map((lesson) => ({
+        params: { subject: subject.id, unit: unit.id, lesson: lesson.id },
+        props: { subjectName: subject.name, lessonId: lesson.fullId },
+      })),
+    ),
+  );
+}
+
+interface Props {
+  subjectName: string;
+  lessonId: string;
+}
+const { subjectName, lessonId } = Astro.props;
+const entry = await getEntry('lessons', lessonId);
+if (!entry) throw new Error(`Lesson "${lessonId}" was not found. Check whether content validation errors were reported`);
+const { Content } = await render(entry);
+// OrderList・MatchBoard・MatchColumn は、remark-questions が生成する内部のコンポーネント
+const components = { Explain, Choice, Order, Match, Prompt, Option, Item, Left, Right, Explanation, OrderList, MatchBoard, MatchColumn };
+---
+
+<Layout title={`${entry.data.title}｜${subjectName}`}>
+  <LessonPlayer
+    client:load
+    subjectName={subjectName}
+    lessonTitle={entry.data.title}
+    lessonId={lessonId}
+    backHref={`/${Astro.params.subject}/`}
+    pageTypes={entry.data.pageTypes}
+  >
+    <Content components={components} />
+  </LessonPlayer>
+</Layout>

@@ -1,0 +1,16 @@
+---
+// ブラウザ保存の構成の起動時のページ（docs/progress.md#表示状態の読み書き）。
+// 反映のスクリプトが、前回の科目のユニット一覧へ移る。スクリプトが動かない場合は、先頭の科目へのリンクを示す
+import curriculum from 'virtual:oslaf/curriculum';
+import Layout from '../../components/Layout.astro';
+import ReflectScript from '../../components/ReflectScript.astro';
+
+const first = curriculum.subjects[0];
+---
+
+<Layout title={first.name}>
+  <noscript>
+    <p><a href={`/${first.id}/`}>{`${first.name}のユニット一覧`}</a></p>
+  </noscript>
+  <ReflectScript view="index" />
+</Layout>

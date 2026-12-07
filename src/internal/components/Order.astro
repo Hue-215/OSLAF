@@ -1,0 +1,10 @@
+---
+// 並び替えの問題（docs/content-schema.md#コンポーネント）。
+// Item は remark-questions が初期表示の順に並べ替えて OrderList で包む。
+// 順序の操作・正誤の表示・フィードバックは、出題画面の island が data-* の要素を制御して描画する
+---
+
+<section class="page order" data-page data-type="order">
+  <slot />
+  <div class="feedback-slot" data-feedback-slot role="status"></div>
+</section>

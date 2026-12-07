@@ -1,0 +1,5 @@
+name: 物理基礎
+units:
+  - id: mech
+    name: 力学
+    lessons: [force]

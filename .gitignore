@@ -1,0 +1,8 @@
+node_modules/
+dist/
+data/
+.astro/
+tests/.tmp/
+test-results/
+playwright-report/
+examples/*/package-lock.json

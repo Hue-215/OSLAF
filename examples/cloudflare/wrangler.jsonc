@@ -1,0 +1,8 @@
+{
+  "name": "oslaf-example",
+  "compatibility_date": "2026-11-01",
+  "d1_databases": [
+    // database_id は `npx wrangler d1 create oslaf` の出力に置き換える。ローカルでの実行では任意の値でよい
+    { "binding": "OSLAF_DB", "database_name": "oslaf", "database_id": "00000000-0000-0000-0000-000000000000" }
+  ]
+}

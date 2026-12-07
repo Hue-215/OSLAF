@@ -1,0 +1,18 @@
+---
+// ブラウザ保存の構成のユニット一覧（docs/progress.md#ページの生成）。
+// 教材の科目ごとに、完了なし・Cookieなしの状態で静的に生成し、反映のスクリプトがブラウザの保存先の状態を反映する
+import curriculum from 'virtual:oslaf/curriculum';
+import UnitListView from '../../components/UnitListView.astro';
+import type { CurriculumSubject } from '../../curriculum.ts';
+
+export function getStaticPaths() {
+  return curriculum.subjects.map((subject) => ({ params: { subject: subject.id }, props: { subject } }));
+}
+
+interface Props {
+  subject: CurriculumSubject;
+}
+const { subject } = Astro.props;
+---
+
+<UnitListView subject={subject} completed={new Set()} mapUnit={undefined} reflect />

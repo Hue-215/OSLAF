@@ -1,0 +1,81 @@
+{
+  "name": "oslaf",
+  "version": "0.1.0",
+  "description": "Open-source learning application framework",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./content": "./src/content.ts",
+    "./actions": "./src/actions.ts",
+    "./internal/*": "./src/internal/*"
+  },
+  "files": [
+    "src"
+  ],
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "scripts": {
+    "test": "npm run test:unit && npm run test:e2e",
+    "test:unit": "vitest run",
+    "test:e2e": "playwright test",
+    "check:licenses": "node tests/check-licenses.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check --error-on-warnings .",
+    "format": "biome check --write ."
+  },
+  "peerDependencies": {
+    "@astrojs/cloudflare": ">=14.4.9 <15",
+    "@astrojs/node": ">=11.1.14 <12",
+    "astro": ">=7.4.13 <8"
+  },
+  "peerDependenciesMeta": {
+    "@astrojs/cloudflare": {
+      "optional": true
+    },
+    "@astrojs/node": {
+      "optional": true
+    }
+  },
+  "dependencies": {
+    "@astrojs/markdown-remark": "^7.3.10",
+    "@astrojs/mdx": "^8.1.6",
+    "@astrojs/react": "^7.1.9",
+    "@fontsource-variable/noto-sans-jp": "^5.3.1",
+    "@material-symbols/svg-400": "^0.49.0",
+    "@material-symbols/svg-600": "^0.49.0",
+    "@myriaddreamin/typst-ts-node-compiler": "0.8.0-rc4",
+    "better-auth": "1.7.29",
+    "drizzle-orm": "^0.45.4",
+    "hast-util-from-html": "^2.1.0",
+    "property-information": "^7.2.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remark-gfm": "^4.0.1",
+    "remark-math": "^6.0.0",
+    "remark-mdx": "^3.1.1",
+    "remark-parse": "^11.0.0",
+    "rolldown": "~1.3.2",
+    "unified": "^11.0.5",
+    "unist-util-visit": "^5.2.0",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@astrojs/node": "^11.1.14",
+    "@axe-core/playwright": "^4.14.1",
+    "@biomejs/biome": "2.6.9",
+    "@playwright/test": "^1.65.1",
+    "@types/hast": "^3.0.5",
+    "@types/mdast": "^4.0.4",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "astro": "^7.4.13",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "katex": "^0.19.1"
+  }
+}
