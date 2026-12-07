@@ -18,8 +18,6 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-          # キャッシュは e2e のみで使う（docs/testing.md#npmのキャッシュ）
-          package-manager-cache: false
       - name: 依存の導入
         run: npm ci --no-audit --no-fund
       - name: 型チェック
@@ -40,8 +38,6 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-          # examples/ の npm install も同じキャッシュを使う（docs/testing.md#npmのキャッシュ）
-          cache: npm
       - name: 依存の導入
         run: npm ci --no-audit --no-fund
       - name: E2EのChromiumの導入

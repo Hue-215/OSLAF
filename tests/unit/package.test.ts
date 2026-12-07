@@ -143,11 +143,6 @@ describe('CI', () => {
     return step.uses?.split('@')[0] === name;
   }
 
-  /** job の actions/setup-node の手順 */
-  function setupNode(job: Job | undefined): Step | undefined {
-    return job?.steps?.find((step) => usesAction(step, 'actions/setup-node'));
-  }
-
   it('ジョブが check・e2e・test である', () => {
     expect(Object.keys(workflow.jobs).sort()).toEqual(['check', 'e2e', 'test']);
   });
@@ -191,19 +186,6 @@ describe('CI', () => {
 
     expectRunning(e2e, install);
     expect(stepIndex(e2e, install)).toBeLessThan(stepIndex(e2e, 'npm run test:e2e'));
-  });
-
-  it('e2e ジョブだけが npm のキャッシュを使う', () => {
-    const e2eSetup = setupNode(e2e);
-    const checkSetup = setupNode(check);
-
-    expect(e2eSetup?.with?.cache).toBe('npm');
-    // キャッシュのキーは package-lock.json から求める（docs/testing.md#npmのキャッシュ）
-    expect(e2eSetup?.with?.['cache-dependency-path']).toBeUndefined();
-    expect(checkSetup).toBeDefined();
-    expect(checkSetup?.with?.cache).toBeUndefined();
-    // package.json に packageManager を指定した場合の、自動のキャッシュも止める
-    expect(checkSetup?.with?.['package-manager-cache']).toBe(false);
   });
 
   describe('test ジョブ', () => {

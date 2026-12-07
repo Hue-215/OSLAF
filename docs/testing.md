@@ -155,7 +155,7 @@ GitHub Actionsで、pull requestと`develop`・`main`へのpushのたびに次�
 | ジョブ | `needs` | 内容 |
 | --- | --- | --- |
 | `check` | なし | 型チェック、リンター、ライセンスの確認と、単体・ビルドのテスト（`npm run test:unit`）を実行する |
-| `e2e` | なし | PlaywrightのChromiumを導入し、E2E（`npm run test:e2e`）を実行する。npmのキャッシュを使う（[npmのキャッシュ](#npmのキャッシュ)） |
+| `e2e` | なし | PlaywrightのChromiumを導入し、E2E（`npm run test:e2e`）を実行する |
 | `test` | `check`、`e2e` | `check`と`e2e`の結果をまとめる。両方が成功した場合のみ成功し、失敗・取り消し・スキップのいずれかがあれば失敗する |
 
 `check`と`e2e`は`needs`を持たず、並列に実行する。E2Eの前に単体・ビルドのテストを待たないため。`npm test`を構成するコマンド（`npm run test:unit`、`npm run test:e2e`）は、上の表のジョブで実行する。`npm test`に別のテストを加えた場合は、ジョブにも加える。
@@ -164,10 +164,3 @@ GitHub Actionsで、pull requestと`develop`・`main`へのpushのたびに次�
 
 ジョブ名の`test`は、公開後のブランチのRulesetで必須のチェックとして参照する（[ブランチとタグの保護](repository.md#ブランチとタグの保護)）。ジョブ名を変える場合は、Rulesetも変更する。変更しないと、PRを取り込めなくなる。ワークフローのアクションは、コミットのSHAで固定する（[アクションの固定](repository.md#アクションの固定)）。ワークフローの`GITHUB_TOKEN`の権限は`contents: read`のみとし、すべてのジョブのcheckoutは認証情報を残さない（`persist-credentials: false`）。`permissions`は、リポジトリの既定の権限が変わった場合の備えである。`persist-credentials: false`は、後続のステップ（依存のコードを含む）がトークンを読めないようにするためである。
 
-### npmのキャッシュ
-
-`e2e`では、`actions/setup-node`のnpmのキャッシュ（`~/.npm`）を使う。グローバルのセットアップの`examples/`の`npm install`も同じキャッシュを使うため、キャッシュにあるパッケージはレジストリから取得し直さない。パッケージのメタデータは、npmの既定のとおりレジストリに再確認する。
-
-キャッシュのキーは、リポジトリの`package-lock.json`から求められる。キャッシュは、キーが一致するものがなく、ジョブが成功した場合のみ、ジョブの終了時に保存される。`examples/`はロックファイルで依存を固定しないため、保存の後に公開された版のパッケージはキャッシュになく、`package-lock.json`が変わるまでレジストリから取得する。`package-lock.json`は通常Dependabotの更新で変わるため、キャッシュが古いままの期間は限られる。
-
-`check`ではキャッシュを使わない。`check`でも使うと、`check`が先に終わった場合に`examples/`の依存を含まないキャッシュが保存され、同じキーの`e2e`のキャッシュが保存されなくなるため。`actions/setup-node`は、`package.json`の`packageManager`などでnpmを指定すると、`cache`を指定しなくてもキャッシュを使う。現在は指定していないが、指定した場合にも`check`でキャッシュを使わないよう、`check`では`package-manager-cache: false`を指定する。
