@@ -8,7 +8,7 @@ GitHubのリポジトリの設定。[Issue #61](https://github.com/Hue-215/OSLAF
 | --- | --- |
 | 公開前（非公開のまま） | [Dependabot](#dependabot)、[アクションの固定](#アクションの固定)（固定の必須化を除く） |
 | 固定したワークフローを`develop`に取り込んだ後 | [アクションの固定](#アクションの固定)の必須化 |
-| 公開時（[Issue #64](https://github.com/Hue-215/OSLAF/issues/64)の公開の手順） | [ブランチとタグの保護](#ブランチとタグの保護)、[Secret scanningとPush protection](#secret-scanningとpush-protection)、[脆弱性の報告](#脆弱性の報告) |
+| 公開時（[リリース](release.md#3-公開への切り替え初回のみ)の手順） | [ブランチとタグの保護](#ブランチとタグの保護)、[Secret scanningとPush protection](#secret-scanningとpush-protection)、[脆弱性の報告](#脆弱性の報告) |
 
 ## ブランチの運用
 
