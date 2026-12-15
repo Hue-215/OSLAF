@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -26,7 +26,39 @@ jobs:
         run: npm run lint
       - name: ライセンスの確認
         run: npm run check:licenses
+      - name: 単体・ビルドのテスト
+        run: npm run test:unit
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: 依存の導入
+        run: npm ci --no-audit --no-fund
       - name: E2EのChromiumの導入
         run: npx playwright install --with-deps chromium
-      - name: 単体・ビルド・E2Eのテスト
-        run: npm test
+      - name: E2Eのテスト
+        run: npm run test:e2e
+
+  # 公開後のRulesetで必須のチェックとして参照する。needs のジョブが失敗してもスキップされないよう、常に実行して結果を判定する
+  test:
+    needs: [check, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: すべてのジョブの成功の確認
+        env:
+          NEEDS_RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          test -n "$NEEDS_RESULTS"
+          for result in $NEEDS_RESULTS; do
+            if [ "$result" != success ]; then
+              echo "成功していないジョブがあります: $NEEDS_RESULTS"
+              exit 1
+            fi
+          done

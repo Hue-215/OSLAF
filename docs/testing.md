@@ -152,8 +152,15 @@ E2Eは、外部への通信を遮断して実行する（開発サーバーで�
 
 GitHub Actionsで、pull requestと`develop`・`main`へのpushのたびに次のジョブを実行する。
 
-| ジョブ | 内容 |
-| --- | --- |
-| `test` | ランナーで型チェック、リンター、ライセンスの確認と、単体・ビルド・E2Eのテストを実行する。E2Eの前に、PlaywrightのChromiumを導入する |
+| ジョブ | `needs` | 内容 |
+| --- | --- | --- |
+| `check` | なし | 型チェック、リンター、ライセンスの確認と、単体・ビルドのテスト（`npm run test:unit`）を実行する |
+| `e2e` | なし | PlaywrightのChromiumを導入し、E2E（`npm run test:e2e`）を実行する |
+| `test` | `check`、`e2e` | `check`と`e2e`の結果をまとめる。両方が成功した場合のみ成功し、失敗・取り消し・スキップのいずれかがあれば失敗する |
 
-ジョブ名の`test`は、公開後のブランチのRulesetで必須のチェックとして参照する（[ブランチとタグの保護](repository.md#ブランチとタグの保護)）。ジョブ名を変える場合は、Rulesetも変更する。変更しないと、PRを取り込めなくなる。ワークフローのアクションは、コミットのSHAで固定する（[アクションの固定](repository.md#アクションの固定)）。ワークフローの`GITHUB_TOKEN`の権限は`contents: read`のみとし、checkoutは認証情報を残さない（`persist-credentials: false`）。`permissions`は、リポジトリの既定の権限が変わった場合の備えである。`persist-credentials: false`は、後続のステップ（依存のコードを含む）がトークンを読めないようにするためである。
+`check`と`e2e`は`needs`を持たず、並列に実行する。E2Eの前に単体・ビルドのテストを待たないため。`npm test`を構成するコマンド（`npm run test:unit`、`npm run test:e2e`）は、上の表のジョブで実行する。`npm test`に別のテストを加えた場合は、ジョブにも加える。
+
+`test`の`needs`には、ワークフローのほかのすべてのジョブを指定する。`test`は、ほかのジョブが失敗しても実行する（`if: always()`）。`needs`のジョブが失敗すると、依存するジョブはスキップされ、スキップされたジョブは必須のチェックとして成功と扱われるため。結果は、`needs`の各ジョブの結果を空白で区切った環境変数`NEEDS_RESULTS`（`${{ join(needs.*.result, ' ') }}`）で受け取り、シェルで判定する。結果が1件もない場合と、`success`以外の結果が1件でもある場合は失敗する。`shell`は指定せず、GitHub Actionsの既定のbash（`bash -e`）で実行する。
+
+ジョブ名の`test`は、公開後のブランチのRulesetで必須のチェックとして参照する（[ブランチとタグの保護](repository.md#ブランチとタグの保護)）。ジョブ名を変える場合は、Rulesetも変更する。変更しないと、PRを取り込めなくなる。ワークフローのアクションは、コミットのSHAで固定する（[アクションの固定](repository.md#アクションの固定)）。ワークフローの`GITHUB_TOKEN`の権限は`contents: read`のみとし、すべてのジョブのcheckoutは認証情報を残さない（`persist-credentials: false`）。`permissions`は、リポジトリの既定の権限が変わった場合の備えである。`persist-credentials: false`は、後続のステップ（依存のコードを含む）がトークンを読めないようにするためである。
+
