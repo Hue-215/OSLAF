@@ -46,7 +46,7 @@
     "@material-symbols/svg-400": "^0.50.0",
     "@material-symbols/svg-600": "^0.50.0",
     "@myriaddreamin/typst-ts-node-compiler": "0.8.0-rc4",
-    "better-auth": "1.7.29",
+    "better-auth": "1.7.30",
     "drizzle-orm": "^0.45.4",
     "hast-util-from-html": "^2.1.0",
     "property-information": "^7.2.0",
